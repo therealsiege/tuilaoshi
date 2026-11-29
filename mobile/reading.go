@@ -112,6 +112,7 @@ func (c *Core) Reading(id string) (string, error) {
 	var title, audio string
 	var lines []readingLine
 	var vocab []model.Card
+	dict := pinyin.NewDict() // readings of characters, for words with no other pinyin
 	switch kind {
 	case "page":
 		p, err := c.store.ReadPage(key)
@@ -130,6 +131,9 @@ func (c *Core) Reading(id string) (string, error) {
 		for _, e := range eps {
 			if e.Source == key {
 				title, audio, lines = e.Title, e.Audio, episodeLines(e)
+			}
+			for _, l := range e.Lines {
+				dict.AddText(l.Chinese, l.Pinyin)
 			}
 		}
 	case "episode":
@@ -152,7 +156,6 @@ func (c *Core) Reading(id string) (string, error) {
 	}
 	glossary := map[string]model.Card{}
 	known := map[string]bool{}
-	dict := pinyin.NewDict()
 	for w, cs := range decks {
 		glossary[w], known[w] = cs[0], true
 		dict.Add(w, cs[0].Pinyin)

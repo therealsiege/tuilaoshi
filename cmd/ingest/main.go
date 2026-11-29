@@ -8,6 +8,7 @@
 // wiki/private/courses, which is git-ignored: the course is copyrighted.
 //
 //	go run ./cmd/ingest -source integrated-chinese [-books DIR] [-wiki wiki] [-lessons 1-23] [-dry]
+//	go run ./cmd/ingest -check [-wiki wiki]
 //
 // It needs textutil, opencc, ffmpeg and whisper-cli, and gives each iCloud
 // file back (brctl evict) once read. It prints counts only.
@@ -43,7 +44,15 @@ func main() {
 	flag.BoolVar(&o.dry, "dry", false, "read the lessons and print counts, writing nothing")
 	flag.BoolVar(&o.audio, "audio", true, "cut and time the audio")
 	flag.BoolVar(&o.translate, "translate", true, "have Claude write English the book doesn't give")
+	checkOnly := flag.Bool("check", false, "open the written course in the readers and print counts")
 	flag.Parse()
+	if *checkOnly {
+		if err := check(o.wiki); err != nil {
+			fmt.Fprintln(os.Stderr, "ingest:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if *source != "integrated-chinese" {
 		fmt.Fprintln(os.Stderr, "ingest: give -source integrated-chinese")
 		os.Exit(2)
