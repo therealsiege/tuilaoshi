@@ -11,6 +11,7 @@ import (
 	"github.com/therealsiege/tuilaoshi/internal/claude"
 	"github.com/therealsiege/tuilaoshi/internal/ui/input"
 	"github.com/therealsiege/tuilaoshi/internal/ui/uitest"
+	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
 
 func TestReviewScreens(t *testing.T) {
@@ -71,7 +72,13 @@ func TestALongQueueFitsTheWindow(t *testing.T) {
 	for i := range 40 {
 		pages[fmt.Sprintf("characters/c%02d.md", i)] = strings.Replace(uitest.OverdueCharacter, "book", fmt.Sprintf("book number %d, with a meaning long enough to run past the edge of the window", i), 1)
 	}
-	m := New(uitest.Wiki(t, pages), claude.New(), nil, input.NewDict())
+	store := uitest.Wiki(t, pages)
+	set := wiki.DefaultSettings()
+	set.NewWords = 40 // all forty new words today
+	if err := store.SaveSettings(set); err != nil {
+		t.Fatal(err)
+	}
+	m := New(store, claude.New(), nil, input.NewDict())
 	for _, size := range [][2]int{{80, 24}, {120, 45}} {
 		m = m.SetSize(size[0], size[1])
 		m, _ = m.Update(loadDueMsg{})

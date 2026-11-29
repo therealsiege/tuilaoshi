@@ -8,6 +8,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/therealsiege/tuilaoshi/internal/fight"
 	"github.com/therealsiege/tuilaoshi/internal/journey"
 	rpgengine "github.com/therealsiege/tuilaoshi/internal/rpg"
 	"github.com/therealsiege/tuilaoshi/internal/ui"
@@ -19,28 +20,18 @@ import (
 // and only beating the demon clears the stage. Losing restarts that fight.
 
 // restShare is the share of max HP, in percent, regained between fights.
-const restShare = 25
+const restShare = fight.RestShare
 
 // startGauntlet lines up the stage's soldiers and starts the first fight.
 func (m *Model) startGauntlet() {
-	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
-	m.gauntlet = journey.Gauntlet(m.stage.Number, rng)
-	if m.difficulty == rpgengine.Harder {
-		m.gauntlet = journey.Reinforce(m.stage.Number, m.gauntlet, rng)
-	}
+	m.gauntlet = fight.Gauntlet(m.stage.Number, m.difficulty, rand.New(rand.NewSource(time.Now().UnixNano())))
 	m.foe = 0
 	m.battle = m.stageBattle()
 }
 
 // stageBattle is the fight against the current foe of the stage.
 func (m Model) stageBattle() *rpgengine.Battle {
-	switch {
-	case m.foe < len(m.gauntlet):
-		return rpgengine.NewSoldierBattle(m.cards, m.gauntlet[m.foe], m.mastered)
-	case m.stage.Boss != nil:
-		return rpgengine.NewBossBattle(m.cards, m.stage.Opponent, m.mastered)
-	}
-	return rpgengine.NewBattle(m.cards, m.stage.Opponent, "", m.mastered)
+	return fight.StageBattle(m.cards, *m.stage, m.gauntlet, m.foe, m.mastered)
 }
 
 // lastFoe reports whether this fight is the one that ends the battle: the
@@ -53,114 +44,12 @@ func (m Model) nextFoe() Model {
 	m.foe++
 	m.battle = m.stageBattle()
 	m.applyAbilities(m.cleared)
-	m.battle.Player.HP = min(hp+m.battle.Player.MaxHP*restShare/100, m.battle.Player.MaxHP)
+	m.battle.Player.HP = fight.Rested(hp, m.battle.Player.MaxHP)
 	m.setQuestionKinds()
 	m.battle.Radicals = m.radicals
 	m.state = stateIntro
 	m.log = nil
 	return m.startSession()
-}
-
-// payWin pays the copper a win earns, and a silver ingot for a boss's
-// stage, then works out what this fight paid in all: the right answers
-// (paid when the session was saved), any daily bonus, and the win.
-//
-// A practice win pays only when the fight recalled a word not yet paid for
-// today, so replaying easy battles earns nothing.
-func (m *Model) payWin(before wiki.Wallet) {
-	saved, err := m.store.Wallet()
-	if err != nil {
-		m.saveErr = err
-		return
-	}
-	pay := wiki.Wallet{Tongqian: m.battle.WinCoins()}
-	if m.stage == nil && saved.Tongqian == before.Tongqian {
-		pay.Tongqian = 0
-	}
-	if m.stage != nil && m.stage.Boss != nil && m.lastFoe() && m.battle.PlayerWon() {
-		pay.Yuanbao = 1
-	}
-	if m.spirit != nil && m.battle.PlayerWon() {
-		pay.Yuanbao = 1 // a spirit appears only until it is first beaten
-	}
-	if m.inner && m.battle.PlayerWon() {
-		// The claim records the week's first win; its reward is paid with the win's.
-		first, err := m.store.Claim("innerdemon:"+journey.WeekID(time.Now()), wiki.Wallet{})
-		if err != nil {
-			m.saveErr = err
-			return
-		}
-		if first {
-			pay.Yuanbao++
-			pay.Tongqian += innerDemonPay
-		}
-	}
-	if m.nightmare != nil && m.battle.PlayerWon() {
-		first, err := m.store.RecordNightmare(m.nightmare.Name)
-		if err != nil {
-			m.saveErr = err
-			return
-		}
-		if first {
-			pay.Yuanbao = 1
-		}
-	}
-	if err := m.store.Earn(pay); err != nil {
-		m.saveErr = err
-		return
-	}
-	if m.road && m.battle.PlayerWon() {
-		m.creditHunts()
-	}
-	m.takeLoot()
-	if pay.Tongqian > 0 {
-		if err := m.store.Tally("battle_won", 1); err != nil {
-			m.saveErr = err
-			return
-		}
-		m.bonded = m.creditBonds()
-	}
-	after, err := m.store.Wallet()
-	if err != nil {
-		m.saveErr = err
-		return
-	}
-	m.earned = wiki.Wallet{Tongqian: after.Tongqian - before.Tongqian, Yuanbao: after.Yuanbao - before.Yuanbao}
-	m.wallet = after
-}
-
-// creditBonds gives a bond point to each companion whose assist helped
-// win this fight, and returns their names.
-func (m *Model) creditBonds() []string {
-	var names []string
-	for _, c := range journey.Party(m.cleared) {
-		if !c.Unlocked || c.Effect == "" || !m.battle.Assisted[c.Effect] || journey.BondFor(c.Name) == nil {
-			continue
-		}
-		if err := m.store.AddBond(c.Name, 1); err != nil {
-			m.saveErr = err
-			return names
-		}
-		names = append(names, c.Name)
-	}
-	return names
-}
-
-// creditHunts counts a soldier beaten on the road toward any hunt quest
-// after it.
-func (m *Model) creditHunts() {
-	hunts, err := m.store.Hunts()
-	if err != nil {
-		m.saveErr = err
-		return
-	}
-	for id := range hunts {
-		if q, _ := journey.QuestByID(id); q != nil && q.Target == m.battle.Enemy.Chinese {
-			if err := m.store.AddKill(id, q.Count); err != nil {
-				m.saveErr = err
-			}
-		}
-	}
 }
 
 // onVictoryKey continues the gauntlet, or leaves once the stage is done.

@@ -20,6 +20,11 @@ import (
 // English subtitles and the episode's audio.
 const PrivateEpisodesDir = "private/episodes"
 
+// PrivateCoursesDir holds courses the learner owns, each a folder with
+// its pages and an episodes folder of dialogues (see readEpisodeDir). It
+// is git-ignored too.
+const PrivateCoursesDir = "private/courses"
+
 var audioExts = map[string]bool{".mp3": true, ".m4a": true, ".wav": true, ".aac": true, ".ogg": true}
 
 // PrivateEpisodes reads the learner's episodes, sorted by name. A missing
@@ -28,7 +33,7 @@ func (s *Store) PrivateEpisodes() ([]model.Episode, error) {
 	dir := filepath.Join(s.Dir, PrivateEpisodesDir)
 	entries, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {
-		return nil, nil
+		return s.CourseEpisodes()
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read private episodes: %w", err)
@@ -58,7 +63,63 @@ func (s *Store) PrivateEpisodes() ([]model.Episode, error) {
 		}
 	}
 	sort.Slice(episodes, func(i, j int) bool { return episodes[i].Source < episodes[j].Source })
+	courses, err := s.CourseEpisodes()
+	return append(episodes, courses...), err
+}
+
+// CourseEpisodes reads the dialogues of the learner's courses, in course
+// and then folder order (folders are named to sort by lesson).
+func (s *Store) CourseEpisodes() ([]model.Episode, error) {
+	dirs, err := filepath.Glob(filepath.Join(s.Dir, PrivateCoursesDir, "*", "episodes", "*"))
+	if err != nil {
+		return nil, err
+	}
+	sort.Strings(dirs)
+	var episodes []model.Episode
+	for _, dir := range dirs {
+		if info, err := os.Stat(dir); err != nil || !info.IsDir() || strings.HasPrefix(filepath.Base(dir), ".") {
+			continue
+		}
+		ep, err := readEpisodeDir(dir)
+		if err != nil {
+			return nil, fmt.Errorf("read course episode %s: %w", filepath.Base(dir), err)
+		}
+		if len(ep.Lines) > 0 {
+			episodes = append(episodes, ep)
+		}
+	}
 	return episodes, nil
+}
+
+// Files of an episode folder with a meaning of their own: the pinyin of
+// each line (timed like the dialogue), and the title with the course name.
+const (
+	pinyinSubs = "pinyin.srt"
+	titleFile  = "title.txt"
+)
+
+// readMeta reads an episode folder's title file: its title, then the
+// course it belongs to.
+func readMeta(data []byte) (title, course string) {
+	lines := strings.SplitN(strings.TrimSpace(string(data)), "\n", 3)
+	title = strings.TrimSpace(lines[0])
+	if len(lines) > 1 {
+		course = strings.TrimSpace(lines[1])
+	}
+	return title, course
+}
+
+// matchPinyin gives each line the pinyin cue that starts with it (the
+// pinyin file is timed with the dialogue, cue for cue).
+func matchPinyin(lines []model.DialogueLine, cues []cue) {
+	for _, c := range cues {
+		for i := range lines {
+			if lines[i].Start == c.start && lines[i].Pinyin == "" {
+				lines[i].Pinyin = strings.Join(c.lines, " ")
+				break
+			}
+		}
+	}
 }
 
 // readEpisodeDir builds one episode from a folder: the subtitle file with
@@ -75,12 +136,25 @@ func readEpisodeDir(dir string) (model.Episode, error) {
 		han, all int // Chinese characters, and letters of any script
 	}
 	var files []subs
-	audio := ""
+	var pinyinData []byte
+	audio, title, course := "", filepath.Base(dir), ""
 	for _, e := range entries {
 		if e.IsDir() || strings.HasPrefix(e.Name(), ".") {
 			continue
 		}
 		path := filepath.Join(dir, e.Name())
+		if e.Name() == titleFile || e.Name() == pinyinSubs {
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return model.Episode{}, err
+			}
+			if e.Name() == pinyinSubs {
+				pinyinData = data
+			} else if t, c := readMeta(data); t != "" {
+				title, course = t, c
+			}
+			continue
+		}
 		if audioExts[strings.ToLower(filepath.Ext(e.Name()))] {
 			audio = path
 			continue
@@ -98,12 +172,15 @@ func readEpisodeDir(dir string) (model.Episode, error) {
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].han > files[j].han })
 	ep := ParseSubtitles(filepath.Base(dir), files[0].data)
-	ep.Source, ep.Audio = filepath.Base(dir), audio
+	ep.Title, ep.Source, ep.Audio, ep.Course = title, filepath.Base(dir), audio, course
 	for _, f := range files[1:] {
 		// English subtitles: Chinese is at most a sprinkling (a name in a note).
 		if f.han*20 <= f.all {
 			matchEnglish(ep.Lines, parseCues(f.data))
 		}
+	}
+	if pinyinData != nil {
+		matchPinyin(ep.Lines, parseCues(pinyinData))
 	}
 	return ep, nil
 }

@@ -6,8 +6,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/therealsiege/tuilaoshi/internal/journey"
-	rpgengine "github.com/therealsiege/tuilaoshi/internal/rpg"
+	"github.com/therealsiege/tuilaoshi/internal/fight"
 	"github.com/therealsiege/tuilaoshi/internal/ui"
 )
 
@@ -23,40 +22,15 @@ func (m *Model) applyAbilities(cleared map[int]string) {
 	if m.battle == nil {
 		return
 	}
-	enemy := journey.BestiaryEntry{Name: m.battle.Enemy.Chinese}
-	if d := journey.EnemyLookup(m.battle.Enemy.Chinese); d != nil {
-		enemy = *d
-	}
-	party, ill := m.ableParty(cleared)
-	var e rpgengine.Effects
-	e, m.abilities = rpgengine.EffectsFor(enemy, party)
-	for _, name := range ill {
-		m.abilities = append(m.abilities, name+" is ill on the trail and can't help (rest at an inn)")
-	}
-	if m.store != nil {
-		kit, err := m.store.Kit()
-		if err != nil {
-			m.loadErr = err
-		}
-		m.abilities = append(m.abilities, rpgengine.AddGear(&e, journey.Worn(kit.Worn))...)
-		bonds, err := m.store.BondPoints()
-		if err != nil {
-			m.loadErr = err
-		}
-		m.abilities = append(m.abilities, rpgengine.AddUpgrades(&e, party, bonds)...)
-	}
+	radical := ""
 	if m.spirit != nil {
-		m.abilities = append(m.abilities, "A hidden spirit, drawn out by your mastery of "+m.spirit.Radical+": every question uses "+m.spirit.Radical+" characters")
+		radical = m.spirit.Radical
 	}
-	if says := m.difficulty.Says(m.accuracy); says != "" {
-		if m.difficulty == rpgengine.Easier {
-			e.Reveals++
-		}
-		m.abilities = append(m.abilities, says)
+	var err error
+	m.abilities, err = fight.Abilities(m.store, m.battle, cleared, m.difficulty, m.accuracy, radical)
+	if err != nil {
+		m.loadErr = err
 	}
-	m.battle.SetEffects(e)
-	m.battle.Player.MaxHP += e.BonusHP
-	m.battle.Player.HP = m.battle.Player.MaxHP
 }
 
 func (m Model) clock() time.Time {
@@ -88,12 +62,7 @@ func (m Model) onTimer(msg timerMsg) (Model, tea.Cmd) {
 		return m, timerTick(msg.seq)
 	}
 	q := m.battle.Question
-	var dmg int
-	if len(q.Choices) > 1 {
-		_, dmg = m.battle.Answer((q.Correct + 1) % len(q.Choices))
-	} else {
-		_, dmg = m.battle.AnswerText("")
-	}
+	dmg := m.battle.TimeOut()
 	return m.afterAnswer(q, "(time ran out)", false, dmg)
 }
 
@@ -128,26 +97,4 @@ func (m Model) renderTimer() string {
 		return ""
 	}
 	return ui.WarningStyle.Render(fmt.Sprintf("  ⏳ %ds", m.secondsLeft())) + "\n"
-}
-
-// ableParty is the party as it can help in battle: a companion too ill on
-// the trail (health 0) sits this one out. It also names the ill.
-func (m *Model) ableParty(cleared map[int]string) ([]journey.Companion, []string) {
-	party := journey.Party(cleared)
-	if m.store == nil {
-		return party, nil
-	}
-	t, _, err := journey.LoadTrail(m.store, cleared)
-	if err != nil {
-		m.loadErr = err
-		return party, nil
-	}
-	var ill []string
-	for i, c := range party {
-		if c.Unlocked && t.Ill(c.Name) {
-			party[i].Unlocked = false
-			ill = append(ill, c.Name)
-		}
-	}
-	return party, ill
 }

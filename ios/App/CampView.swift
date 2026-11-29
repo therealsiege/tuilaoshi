@@ -75,7 +75,7 @@ struct CampView: View {
     private func numbers(_ camp: Camp) -> some View {
         Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 12) {
             GridRow {
-                Number(value: "\(camp.due)", label: "Cards due", tint: Theme.cinnabar, id: "camp.due")
+                Number(value: "\(camp.due)", label: (camp.newLeft ?? 0) > 0 ? "Cards due, \(camp.newLeft ?? 0) new" : "Cards due", tint: Theme.cinnabar, id: "camp.due")
                 Number(value: "\(camp.streak)", label: "Day streak", tint: Theme.ochre, id: "camp.streak")
             }
             GridRow {

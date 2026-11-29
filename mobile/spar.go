@@ -11,6 +11,7 @@ import (
 	campnews "github.com/therealsiege/tuilaoshi/internal/camp"
 	"github.com/therealsiege/tuilaoshi/internal/claude"
 	"github.com/therealsiege/tuilaoshi/internal/journey"
+	"github.com/therealsiege/tuilaoshi/internal/pinyin"
 	"github.com/therealsiege/tuilaoshi/internal/segment"
 )
 
@@ -62,7 +63,7 @@ func (c *Core) Chat(server, token, historyJSON, message string) (string, error) 
 		return "", err
 	}
 	out := chatReply{Reply: reply, Spoken: campnews.SpokenChinese(reply), Lines: textLines(reply)}
-	if err := c.gloss(out.Lines, journey.StoryGlossary()); err != nil {
+	if err := c.gloss(out.Lines, journey.StoryGlossary(), pinyin.NewDict()); err != nil {
 		return "", err
 	}
 	readCommon(out.Lines)
