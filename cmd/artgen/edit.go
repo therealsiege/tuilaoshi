@@ -22,9 +22,13 @@ var ratios = []string{"1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "
 // changed part should look.
 type fix struct {
 	Kind, Name, Text string
-	With             []string         // Chinese names; empty is everyone the picture is kept to
+	With             []string         // Chinese names; empty is everyone the picture is kept to (no one, with a Part)
 	Region           *image.Rectangle // only this part is sent and replaced; nil is the whole picture
 	Before           string           // the old picture is kept as NAME.BEFORE.png
+	Feather          int              // a region's edit fades in over this many pixels inside its edges
+	Part             []byte           // an approved part to put in, attached after the picture
+	Paste            []byte           // blend this in locally, with no painter: a same-size picture's Region, or a part at At
+	At               *corners         // where a pasted part's corners go
 }
 
 // picturePath is where a picture of a kind lives: approved refs in
@@ -58,7 +62,7 @@ func (p composer) editPrompt(f fix, out string) (string, [][]byte, error) {
 		return "", nil, fmt.Errorf("bad picture name %q", f.Name)
 	}
 	with := f.With
-	if len(with) == 0 {
+	if len(with) == 0 && f.Part == nil { // an approved part is its own reference
 		switch f.Kind {
 		case "ref", "sheet", "portrait":
 			with = []string{f.Name}
@@ -73,6 +77,10 @@ func (p composer) editPrompt(f fix, out string) (string, [][]byte, error) {
 	editing := picturePath(out, p.direction, f.Kind, f.Name)
 	parts := []string{fmt.Sprintf(editNote, strings.TrimSpace(f.Text))}
 	var refs [][]byte
+	if f.Part != nil {
+		parts = append(parts, partNote)
+		refs = append(refs, f.Part)
+	}
 	var shown []string
 	for _, n := range with {
 		sheet, ok := p.b.Characters[n]
@@ -132,14 +140,17 @@ func (p composer) edit(pt painter, f fix, out string) error {
 		return fmt.Errorf("%s: %w", path, err)
 	}
 	start := time.Now()
-	img, err := pt.paint(prompt, ratio, append([][]byte{send}, refs...))
+	var img []byte
+	switch {
+	case f.Paste != nil:
+		img, err = paste(old, f.Paste, f.Region, f.At, f.Feather)
+	default:
+		if img, err = pt.paint(prompt, ratio, append([][]byte{send}, refs...)); err == nil && f.Region != nil {
+			img, err = pasteBack(full, img, r, f.Feather)
+		}
+	}
 	if err != nil {
 		return err
-	}
-	if f.Region != nil {
-		if img, err = pasteBack(full, img, r); err != nil {
-			return err
-		}
 	}
 	stem := strings.TrimSuffix(path, ".png")
 	before := f.Before
