@@ -25,21 +25,22 @@ type Model struct {
 	streak       int
 	wallet       wiki.Wallet
 	bounties     []wiki.BountyStatus
-	shields      int              // streak shields held
-	missed       int              // words missed this week, which wake the Inner Demon
-	note         string           // what the last key did, when it did nothing
-	newWords     int              // frequency words that joined the reviews today
-	paused       string           // why new frequency words are waiting, or ""
-	assessed     bool             // the level check has been taken
-	letter       *wiki.Letter     // Guanyin's latest letter, or nil (letter.go)
-	reading      bool             // the letter is open
-	writer       GazetteWriter    // Claude writing the court gazette, or nil (gazette.go)
-	gazette      *wiki.Gazette    // the issue open, or nil
-	gazetteOpen  bool             // the gazette is being read
-	gazetteEN    bool             // its English is shown, when the window holds one at a time
-	gazetteTop   int              // its first line shown, when scrolled
-	printing     bool             // Claude is writing this week's issue
-	now          func() time.Time // the clock, fixed in tests
+	shields      int                // streak shields held
+	missed       int                // words missed this week, which wake the Inner Demon
+	note         string             // what the last key did, when it did nothing
+	newWords     int                // frequency words that joined the reviews today
+	paused       string             // why new frequency words are waiting, or ""
+	newToday     wiki.NewWordsToday // today's new words: allowed, learned, left (gentle start)
+	assessed     bool               // the level check has been taken
+	letter       *wiki.Letter       // Guanyin's latest letter, or nil (letter.go)
+	reading      bool               // the letter is open
+	writer       GazetteWriter      // Claude writing the court gazette, or nil (gazette.go)
+	gazette      *wiki.Gazette      // the issue open, or nil
+	gazetteOpen  bool               // the gazette is being read
+	gazetteEN    bool               // its English is shown, when the window holds one at a time
+	gazetteTop   int                // its first line shown, when scrolled
+	printing     bool               // Claude is writing this week's issue
+	now          func() time.Time   // the clock, fixed in tests
 	due          int
 	xp           int   // lifetime battle XP
 	loadErr      error // why the wiki could not be read, shown under the header
@@ -100,6 +101,12 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			return m, ui.SwitchTo(ui.ViewMap) // back on the road
 		case msg.String() == "T":
 			return m, ui.SwitchTo(ui.ViewTitle) // switch journeys
+		case msg.String() == "+": // study ahead: more new words today
+			if err := m.store.StudyAhead(wiki.StudyAheadStep, m.now()); err != nil {
+				m.loadErr = err
+				return m, nil
+			}
+			return m.Refresh(), nil
 		case key.Matches(msg, m.keys.Drill):
 			return m, ui.SwitchTo(ui.ViewDrill)
 		case key.Matches(msg, m.keys.Browse):
@@ -161,8 +168,11 @@ func (m Model) SetSize(w, h int) Model {
 // Refresh reloads data from the wiki store.
 func (m Model) Refresh() Model {
 	var dueErr, journeyErr, walletErr, bountyErr error
-	due, dueErr := wiki.DueItems(m.store, time.Now())
+	due, dueErr := wiki.DueItems(m.store, m.now())
 	m.due = len(due)
+	var newErr error
+	m.newToday, newErr = m.store.NewToday(m.now())
+	dueErr = errors.Join(dueErr, newErr)
 	m.daily = m.store.TodayStats()
 	m.streak = m.store.Streak()
 	m.xp = m.store.TotalXP()

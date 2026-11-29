@@ -148,8 +148,8 @@
   unlock: 500
   theme: trees
 - number: 22
-  name: 宝象国捉僧
-  english: The Monk Seized in Precious Image Kingdom
+  name: 宝象国捎书
+  english: Carrying a Letter to Precious Image Kingdom
   desc: The Yellow Robe Demon brings Tang Sanzang to the Kingdom of Precious Image, where the stolen princess begs for rescue and the monk is imprisoned.
   location: 宝象国
   unlock: 538
@@ -191,8 +191,8 @@
   location: 乌鸡国
   unlock: 741
 - number: 28
-  name: 号山逢大圣
-  english: Meeting the Great Sage at Fire-Cloud Cave
+  name: 号山逢怪
+  english: Meeting a Demon on Mount Hao
   desc: Red Boy, the son of the Bull Demon King, blocks the path at Mount Hao, spewing samadhi true fire that even Sun Wukong's powers cannot extinguish.
   location: 号山
   unlock: 784
@@ -220,8 +220,8 @@
   unlock: 919
   demon: 红孩儿
 - number: 32
-  name: 黑河沼陷
-  english: Sinking in the Black River Marsh
+  name: 黑河沉没
+  english: Sinking in the Black River
   desc: A dragon demon capsizes the pilgrims' boat on the Black River, dragging Tang Sanzang to an underwater palace where the monster plans to eat him.
   location: 黑水河
   unlock: 965
@@ -240,8 +240,8 @@
   location: 车迟国
   unlock: 1060
 - number: 35
-  name: 祈雨凤仙
-  english: Praying for Rain at Phoenix-Immortal Prefecture
+  name: 祛道兴僧
+  english: Driving Out the Daoists, Restoring the Monks
   desc: The Tiger, Deer, and Ram demons compete against Sun Wukong in rain-summoning, head-severing, and oil-boiling contests, each ending in the demons' destruction.
   location: 车迟国
   unlock: 1108
@@ -266,8 +266,8 @@
   unlock: 1258
   theme: marriage
 - number: 39
-  name: 路逢大河
-  english: Encountering a Great River on the Road
+  name: 路逢大水
+  english: Meeting Great Waters on the Road
   desc: The pilgrims reach the vast Heaven-Reaching River, eight hundred li wide and impossibly deep, with no bridge or ferry in sight.
   location: 通天河
   unlock: 1309
@@ -485,22 +485,22 @@
   unlock: 3066
   theme: medicine
 - number: 69
-  name: 无底洞深
-  english: The Bottomless Cave
+  name: 无底洞遭困
+  english: Trapped in the Bottomless Cave
   desc: The Rat Demon, goddaughter of Heavenly King Li, drags Tang Sanzang into the Bottomless Cave to force him into marriage, and even Sun Wukong struggles to navigate its endless tunnels.
   location: 陷空山无底洞
   unlock: 3135
   demon: 白毛鼠精
   theme: caves
 - number: 70
-  name: 灭法国难
-  english: Tribulation in the Kingdom of Dharma-Destruction
+  name: 灭法国难行
+  english: Hard Going in the Kingdom of Dharma-Destruction
   desc: The king of Dharma-Destruction has vowed to kill ten thousand monks, and Tang Sanzang is the last one needed to complete the murderous tally.
   location: 灭法国
   unlock: 3204
   theme: law
 - number: 71
-  name: 隐雾山遇妖
+  name: 隐雾山遇魔
   english: Meeting Demons at Hidden-Mist Mountain
   desc: A leopard demon on Hidden-Mist Mountain transforms into a damsel in distress to lure Tang Sanzang into a trap, nearly succeeding before Sun Wukong sees through the disguise.
   location: 隐雾山

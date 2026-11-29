@@ -17,7 +17,7 @@
   stage: 5
   desc: "大唐的都城。街上人来人往，卖东西的声音从早到晚。"
   desc_english: "The Tang capital. Crowds come and go, and hawkers call from dawn to dusk."
-  stone: {idiom: 一路平安, pinyin: "yí lù píng ān", meaning: "Safe travels all the way", clue: "Said to every traveller leaving the city gate."}
+  stone: {idiom: 一路平安, pinyin: "yī lù píng ān", meaning: "Safe travels all the way", clue: "Said to every traveller leaving the city gate."}
   quests:
     - id: changan-baker
       giver: 卖馒头的老王
@@ -234,13 +234,13 @@
       giver_english: A palace minister
       title: 寻找公主
       text: |
-        三公主十三年前在一个月夜赏花的时候不见了。
+        三公主十三年前在八月十五的晚上赏月的时候不见了。
         谁能带来公主的消息，国王一定重重地感谢他。
       english: |
-        The third princess vanished thirteen years ago while admiring flowers on a moonlit night.
+        The third princess vanished thirteen years ago while admiring the moon on the night of the fifteenth of the eighth month.
         Whoever brings news of the princess will be richly rewarded by the king.
       question: 三公主是什么时候不见的？
-      choices: [十三年前赏花的时候, 去年打仗的时候, 昨天晚上, 她出嫁的那天]
+      choices: [十三年前赏月的时候, 去年打仗的时候, 昨天晚上, 她出嫁的那天]
     - id: baoxiang-road
       giver: 驿站的老板
       giver_english: The post-station keeper
@@ -276,8 +276,8 @@
   name: 乌鸡国
   english: Kingdom of Wuji
   stage: 26
-  desc: "三年前这里大旱，一个道士求来了雨，后来成了国王最好的朋友。"
-  desc_english: "Three years ago a drought struck; a Taoist brought rain and became the king's closest friend."
+  desc: "五年前这里大旱，一个道士求来了雨，后来成了国王最好的朋友。"
+  desc_english: "Five years ago a drought struck; a Taoist brought rain and became the king's closest friend."
   stone: {idiom: 真假难辨, pinyin: "zhēn jiǎ nán biàn", meaning: "Hard to tell the true from the false", clue: "Two kings, one throne."}
   quests:
     - id: wuji-prince
@@ -378,7 +378,7 @@
   stage: 45
   desc: "一个只有女人的国家，国王是一位聪明又美丽的女王。"
   desc_english: "A kingdom of women only, ruled by a wise and beautiful queen."
-  stone: {idiom: 一见钟情, pinyin: "yí jiàn zhōng qíng", meaning: "To fall in love at first sight", clue: "What happened to the queen when the monk arrived."}
+  stone: {idiom: 一见钟情, pinyin: "yī jiàn zhōng qíng", meaning: "To fall in love at first sight", clue: "What happened to the queen when the monk arrived."}
   quests:
     - id: xiliang-register
       giver: 驿馆的女官

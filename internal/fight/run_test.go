@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/therealsiege/tuilaoshi/internal/journey"
 	"github.com/therealsiege/tuilaoshi/internal/road"
@@ -29,14 +30,16 @@ func testWiki(t *testing.T, mastered, cleared int) *wiki.Store {
 			t.Fatal(err)
 		}
 	}
+	// The mastered words were studied (their reviews are kept as the
+	// game's schedule below); the last four are new.
 	for i := 0; i < mastered+4; i++ {
-		interval := 7
+		schedule := "review_interval: 7\nlast_reviewed: 2026-11-20\nnext_review: 2099-01-01\n"
 		if i >= mastered {
-			interval = 1
+			schedule = "review_interval: 1\n"
 		}
 		ch := string(rune(0x4E00 + i))
 		write(fmt.Sprintf("characters/c%d.md", i), fmt.Sprintf(
-			"---\ntype: character\nreview_interval: %d\n---\n\n# %s\n\n- **Character**: %s\n- **Pinyin**: p%d\n- **Meaning**: meaning %d\n", interval, ch, ch, i, i))
+			"---\ntype: character\n%s---\n\n# %s\n\n- **Character**: %s\n- **Pinyin**: p%d\n- **Meaning**: meaning %d\n", schedule, ch, ch, i, i))
 	}
 	if cleared > 0 {
 		var b strings.Builder
@@ -46,7 +49,11 @@ func testWiki(t *testing.T, mastered, cleared int) *wiki.Store {
 		}
 		write("journey.yaml", b.String())
 	}
-	return wiki.NewStore(dir)
+	store := wiki.NewStore(dir)
+	if _, err := store.KeepPageReviews(time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	return store
 }
 
 func placeOf(t *testing.T, store *wiki.Store) wiki.Place {

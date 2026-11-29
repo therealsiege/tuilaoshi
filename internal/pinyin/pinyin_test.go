@@ -1,0 +1,63 @@
+package pinyin
+
+import (
+	"reflect"
+	"testing"
+)
+
+func TestSyllables(t *testing.T) {
+	cases := map[string][]string{
+		"Wǒ xǐhuan chī miàntiáo.":   {"Wǒ", "xǐ", "huan", "chī", "miàn", "tiáo"},
+		"Xī'ān hěn yuǎn":            {"Xī", "ān", "hěn", "yuǎn"},
+		"kěnéng, Shànghǎi!":         {"kě", "néng", "Shàng", "hǎi"},
+		"yìdiǎnr":                   {"yì", "diǎn", "r"},
+		"Mary hé lǜchá":             {"hé", "lǜ", "chá"}, // Mary isn't pinyin
+		"Zhōngguó-rén, xuésheng ma": {"Zhōng", "guó", "rén", "xué", "sheng", "ma"},
+	}
+	for in, want := range cases {
+		if got := Syllables(in); !reflect.DeepEqual(got, want) {
+			t.Errorf("Syllables(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestForHan(t *testing.T) {
+	got := ForHan("我喝一点儿茶。", "Wǒ hē yìdiǎnr chá.")
+	want := []string{"Wǒ", "hē", "yì", "diǎn", "r", "chá"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if got := ForHan("这儿好", "zhèr hǎo"); !reflect.DeepEqual(got, []string{"zhè", "r", "hǎo"}) {
+		t.Errorf("erhua on the syllable: %q", got)
+	}
+	if got := ForHan("你好吗", "nǐ hǎo"); got != nil {
+		t.Errorf("a missing syllable should not pair: %q", got)
+	}
+}
+
+func TestNumberedAndSlug(t *testing.T) {
+	if got := Numbered("lǜ"); got != "lv4" {
+		t.Errorf("Numbered(lǜ) = %q", got)
+	}
+	if got := Numbered("ma"); got != "ma5" {
+		t.Errorf("Numbered(ma) = %q", got)
+	}
+	if got := Slug("Wèn hǎo"); got != "wen4-hao3" {
+		t.Errorf("Slug = %q", got)
+	}
+}
+
+func TestDict(t *testing.T) {
+	d := NewDict()
+	d.Add("老师", "lǎoshī")
+	d.AddText("老人喝水", "lǎorén hē shuǐ")
+	if got := d.Word("老师"); got != "lǎoshī" {
+		t.Errorf("a learned word: %q", got)
+	}
+	if got := d.Word("水老"); got != "shuǐlǎo" {
+		t.Errorf("composed from characters: %q", got)
+	}
+	if got := d.Word("猫"); got != "" {
+		t.Errorf("an unknown character: %q", got)
+	}
+}

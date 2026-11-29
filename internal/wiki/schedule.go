@@ -107,6 +107,7 @@ func (s *Store) saveReview(card *model.Card, difficulty model.DrillDifficulty, w
 	if err != nil {
 		return err
 	}
+	card.New = false // on a schedule of its own now
 	lapse := 0
 	if difficulty == model.DiffAgain {
 		lapse = 1
