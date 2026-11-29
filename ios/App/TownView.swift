@@ -61,6 +61,9 @@ struct TownView: View {
         Group {
             if let town {
                 List {
+                    if painting != nil {
+                        Color.clear.frame(height: 200).listRowBackground(Color.clear).accessibilityHidden(true)
+                    }
                     header(town)
                     if let note {
                         Text(note).font(.callout).foregroundStyle(Theme.ochre)
@@ -71,6 +74,8 @@ struct TownView: View {
                     pastimes(town)
                     papers(town)
                 }
+                .scrollContentBackground(painting == nil ? .automatic : .hidden)
+                .background { backdrop }
             } else if let error {
                 ContentUnavailableView("The town didn't open", systemImage: "building.columns", description: Text(error))
             } else {
@@ -85,6 +90,24 @@ struct TownView: View {
             }
         }
         .onAppear { Task { await load() } }
+    }
+
+    /// The town's painting (scripts/ios-art.sh), where there is one.
+    private var painting: UIImage? { UIImage(named: "town-\(id)") }
+
+    /// The painting behind the town, seen whole above its header and
+    /// fading into the page behind the lists below it.
+    @ViewBuilder private var backdrop: some View {
+        if let painting {
+            Image(uiImage: painting).resizable().scaledToFill()
+                .overlay {
+                    LinearGradient(colors: [.clear, Color(.systemGroupedBackground).opacity(0.92)],
+                                   startPoint: UnitPoint(x: 0.5, y: 0.22), endPoint: UnitPoint(x: 0.5, y: 0.5))
+                }
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
+                .accessibilityIdentifier("town.painting")
+        }
     }
 
     private func load() async {
