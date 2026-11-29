@@ -130,8 +130,9 @@ type stepOutcome struct {
 
 // Step walks the pilgrim one cell (dx, dy: one of them ±1, the other 0)
 // by the Mac's rules and returns what came of it as JSON, with where the
-// pilgrim now stands. Battles, towns and crossings are the Mac's for now
-// (#62, #63, #61's second phase): they only say what is there.
+// pilgrim now stands. A town is opened with Town (see town.go); battles
+// and crossings are the Mac's for now (#63, #61's second phase): they
+// only say what is there.
 func (c *Core) Step(dx, dy int) (string, error) {
 	if dx*dx+dy*dy != 1 {
 		return "", fmt.Errorf("step (%d, %d) is not one cell", dx, dy)

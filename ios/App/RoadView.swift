@@ -38,8 +38,9 @@ struct StepOutcome: Decodable, Equatable, Sendable {
 
 /// The road: the region's tile map over its painting, where there is one,
 /// walked a cell at a time by tapping a neighbouring tile, swiping, or the
-/// direction pad. The camera keeps on the pilgrim. Battles and towns come
-/// to the phone later (#62, #63): meeting one only says so.
+/// direction pad. The camera keeps on the pilgrim. A town walked into
+/// opens from the banner; battles come to the phone later (#63), and
+/// meeting one only says so.
 struct RoadView: View {
     @Environment(Engine.self) private var engine
     @State private var map: RoadMap?
@@ -201,6 +202,13 @@ struct RoadView: View {
             .padding(.horizontal)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("road.banner")
+            if b.kind == "town", let t = b.town {
+                NavigationLink { TownView(id: t.id, title: "\(t.name) \(t.english)") } label: {
+                    Label("Go into \(t.name) \(t.english)", systemImage: "building.columns")
+                }
+                .buttonStyle(.borderedProminent).tint(Theme.ochre)
+                .accessibilityIdentifier("road.enterTown")
+            }
         }
     }
 

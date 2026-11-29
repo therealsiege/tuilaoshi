@@ -110,6 +110,11 @@ final class Engine {
         }
         do {
             handle = try await Self.open(wiki: wiki, progress: progress)
+            // UI tests that need a town start the fresh journey further on.
+            let args = ProcessInfo.processInfo.arguments
+            if args.contains("-fresh-progress"), let i = args.firstIndex(of: "-reach-stage"), i + 1 < args.count, let n = Int(args[i + 1]) {
+                try await call { try $0.core.reachStage(n) }
+            }
             _ = try? await settings()
             await syncNow()
             await refresh()

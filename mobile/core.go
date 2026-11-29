@@ -23,8 +23,9 @@ import (
 type Core struct {
 	store *wiki.Store
 
-	mu   sync.Mutex
-	walk *road.Walk // the road as last loaded (see road.go); nil: load it
+	mu    sync.Mutex
+	walk  *road.Walk // the road as last loaded (see road.go); nil: load it
+	visit *visit     // what is under way in the town last visited (see town.go)
 }
 
 // Open opens the wiki in wikiDir (the app bundle's copy, read-only) with

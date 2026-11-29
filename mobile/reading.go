@@ -116,9 +116,23 @@ func (c *Core) Reading(id string) (string, error) {
 	if title == "" {
 		return "", fmt.Errorf("nothing to read called %q", id)
 	}
-	decks, err := c.decks()
+	gloss, err := c.glosser(vocab)
 	if err != nil {
 		return "", err
+	}
+	for i := range lines {
+		lines[i].Tokens = gloss(lines[i].Tokens[0].Text)
+	}
+	data, err := json.Marshal(map[string]any{"title": title, "lines": lines})
+	return string(data), err
+}
+
+// glosser splits text into words, each glossed by vocab first and then
+// the learner's decks.
+func (c *Core) glosser(vocab []model.Card) (func(string) []token, error) {
+	decks, err := c.decks()
+	if err != nil {
+		return nil, err
 	}
 	glossary := map[string]model.Card{}
 	known := map[string]bool{}
@@ -128,18 +142,28 @@ func (c *Core) Reading(id string) (string, error) {
 	for _, v := range vocab {
 		glossary[v.Chinese], known[v.Chinese] = v, true // the text's own meaning first
 	}
-	for i := range lines {
-		var toks []token
-		for _, t := range segment.Split(lines[i].Tokens[0].Text, known) {
+	return func(text string) []token {
+		toks := []token{}
+		for _, t := range segment.Split(text, known) {
 			tok := token{Text: t.Text, Word: t.Word}
 			if g, ok := glossary[t.Text]; ok && t.Word {
 				tok.Pinyin, tok.English, tok.InDeck = g.Pinyin, g.English, len(decks[t.Text]) > 0
 			}
 			toks = append(toks, tok)
 		}
-		lines[i].Tokens = toks
+		return toks
+	}, nil
+}
+
+// Gloss splits a line of Chinese met on the road or in town into words,
+// as JSON tokens like Reading's, each glossed with pinyin and English by
+// the learner's decks and the journey's story words where they know it.
+func (c *Core) Gloss(text string) (string, error) {
+	gloss, err := c.glosser(journey.StoryGlossary())
+	if err != nil {
+		return "", err
 	}
-	data, err := json.Marshal(map[string]any{"title": title, "lines": lines})
+	data, err := json.Marshal(gloss(text))
 	return string(data), err
 }
 
