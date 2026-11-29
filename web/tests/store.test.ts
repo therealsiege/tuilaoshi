@@ -46,6 +46,32 @@ describe.each(stores)("%s store", (_, make) => {
     expect(await s.listExports(`other-${run}`)).toEqual([]);
   });
 
+  it("keeps content files and the account email", async () => {
+    const s = make();
+    const course = `c-${run}`;
+    const text = { path: `${course}/v/l01.md`, sha256: "a".repeat(64), size: 3, contentType: "text/markdown; charset=utf-8", body: "词\n", blobPath: null, updated: now.toISOString() };
+    const bin = { path: `${course}/e/audio.mp3`, sha256: "b".repeat(64), size: 9, contentType: "audio/mpeg", body: null, blobPath: `content/${"b".repeat(64)}.mp3`, updated: now.toISOString() };
+    expect(await s.putContent(text)).toBeNull();
+    expect(await s.putContent(bin)).toBeNull();
+    expect(await s.getContent(text.path)).toEqual(text);
+    const mine = (await s.listContent()).filter((f) => f.path.startsWith(`${course}/`));
+    expect(mine.map((f) => f.path)).toEqual([bin.path, text.path]);
+    expect(mine[1]).toEqual({ path: text.path, sha256: text.sha256, size: 3, contentType: text.contentType, updated: text.updated });
+    const next = { ...text, sha256: "c".repeat(64), body: "词语\n", updated: later.toISOString() };
+    expect(await s.putContent(next)).toEqual(text);
+    expect(await s.blobInUse(bin.blobPath)).toBe(true);
+    expect(await s.deleteContent(bin.path)).toEqual(bin);
+    expect(await s.blobInUse(bin.blobPath)).toBe(false);
+    expect(await s.deleteContent(bin.path)).toBeNull();
+    expect(await s.deleteContent(next.path)).toEqual(next);
+
+    await s.setAccountEmail(`u-${run}`, "me@example.com", now);
+    expect(await s.accountEmail(`u-${run}`)).toBe("me@example.com");
+    expect(await s.accountEmail(`v-${run}`)).toBeNull();
+    await s.setAccountEmail(`u-${run}`, null, now);
+    expect(await s.accountEmail(`u-${run}`)).toBeNull();
+  });
+
   it("counts up to a cap", async () => {
     const s = make();
     expect(await s.bump(`k-${run}`, "2026-11-27", 2)).toBe(1);

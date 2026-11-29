@@ -1,5 +1,6 @@
-import { allowed, verifyAppleToken } from "@/lib/apple";
+import { allowed, verifiedEmail, verifyAppleToken } from "@/lib/apple";
 import { checkDevice } from "@/lib/config";
+import { getStore } from "@/lib/deps";
 import { HttpError, onlyKeys, readJson, route } from "@/lib/http";
 import { issueToken } from "@/lib/session";
 
@@ -22,6 +23,10 @@ export const POST = route(async (req) => {
     throw new HttpError(403, `this Apple ID (${String(claims.sub)}) is not on the allow list`);
   }
   const user = claims.sub as string;
+  // The content routes check the allow list on each request, and a paired
+  // device's token names only the user, so remember the verified email.
+  const email = verifiedEmail(claims);
+  if (email) await getStore().setAccountEmail(user, email, new Date());
   const { token, expiresAt } = await issueToken({ user, device });
   return Response.json({ token, user, device, expiresAt });
 });

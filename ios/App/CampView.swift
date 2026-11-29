@@ -197,6 +197,7 @@ private struct ProgressSection: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("进度 Progress").font(Theme.heading(20))
             Text(syncLine).font(.footnote).foregroundStyle(.secondary)
+            if !Account.server.isEmpty { ContentStatus() }
             HStack {
                 Button("Sync now") { Task { await engine.syncNow() } }
                 Button("Export") {

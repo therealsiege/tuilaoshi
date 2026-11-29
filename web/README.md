@@ -1,6 +1,6 @@
 # TuiLaoShi server
 
-A Next.js app (App Router, route handlers under `app/api`) that signs people in, syncs progress between their devices, and forwards the game's Claude calls so the API key stays on the server.
+A Next.js app (App Router, route handlers under `app/api`) that signs people in, syncs progress between their devices, serves the course content the phone downloads, and forwards the game's Claude calls so the API key stays on the server.
 
 ## Routes
 
@@ -12,10 +12,16 @@ A Next.js app (App Router, route handlers under `app/api`) that signs people in,
 | `PUT /api/sync/:device` (Bearer) | `{files: {path: contents}}` | `{device, updated, files}` |
 | `GET /api/sync` (Bearer) | none | `{devices: [{device, updated, files}]}` |
 | `POST /api/claude` (Bearer) | `{system?, messages, max_tokens}` | `text/event-stream` |
+| `GET /api/content/manifest` (Bearer, allow-listed) | none | `{files: [{path, sha256, size, contentType, updated}]}` |
+| `GET /api/content/:path` (Bearer, allow-listed) | none | the file's bytes, `X-Content-SHA256` |
+| `PUT /api/content/:path` (Bearer, allow-listed) | raw bytes, `X-Content-SHA256` | `{path, sha256, size, contentType, updated}` |
+| `DELETE /api/content/:path` (Bearer, allow-listed) | none | `{path, deleted}` |
 
 Errors are `{error}` with the status code. Tokens last a year.
 
 **Sync payload.** `files` is one device's export folder as written by `Store.Export` (internal/wiki/backup.go): `schedules.yaml`, `updated.yaml`, `reviews.csv` and each doc under its own name (`journey.yaml`, `saves/<id>.yaml`, ...). Paths are relative, `.yaml` or the root `reviews.csv`, with no `..` or hidden parts. To sync, a device writes each other device's `files` to `<root>/<device>/<path>` and runs `Store.Sync(root, name)`, which merges them and exports its own folder to `<root>/<name>`. It then uploads that folder with `PUT /api/sync/<name>`.
+
+**Course content.** The files of `wiki/private/courses` (written by `cmd/ingest`), by their path there with the course's folder first, e.g. `integrated-chinese/vocabulary/<page>.md`. The course is the learner's own copyrighted library, so every content route needs a session token **and** an account on `ALLOW_LIST` (by Apple id, or by the verified email it last signed in with, kept in `accounts`), checked on every request: no or a bad token is 401, any other account 403. Text (`.md`, `.srt`, `.txt`, ...) is kept in Postgres (`content_files.body`); binary (audio, pictures) goes to Vercel Blob under `content/<sha256>.<ext>` and is streamed back through the route, never linked to. Until a Blob store is linked (it sets `BLOB_READ_WRITE_TOKEN`), binary uploads and reads answer 503 "blob store not linked". The Mac publishes with `go run ./cmd/ingest -publish` (only files whose hash changed); the phone downloads with the manifest. `/api/sync` still refuses anything under `private/`: sync carries progress only.
 
 **Claude stream.** Each Anthropic stream event is passed through as `event: <type>` / `data: <json>`. A failure partway through ends the stream with an `error` event. The `X-Claude-Calls-Left` header counts what's left today. When the cap is reached the route answers 429 with `Retry-After`.
 

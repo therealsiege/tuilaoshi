@@ -21,7 +21,8 @@ import (
 
 // Core is an open wiki and its progress file.
 type Core struct {
-	store *wiki.Store
+	store    *wiki.Store
+	progress string // the app's own folder: progress, pages, downloaded content
 
 	mu   sync.Mutex
 	walk *road.Walk // the road as last loaded (see road.go); nil: load it
@@ -34,12 +35,13 @@ func Open(wikiDir, progressDir string) (*Core, error) {
 	s := wiki.NewStore(wikiDir)
 	s.Progress = progressDir
 	s.Pages = filepath.Join(progressDir, "pages") // the bundled wiki is read-only
+	s.Content = contentDir(progressDir)           // courses downloaded from the server, over the bundle's
 	set, err := s.Settings()
 	if err != nil {
 		return nil, fmt.Errorf("open progress: %w", err)
 	}
 	s.Scheduler = set.Scheduler
-	return &Core{store: s}, nil
+	return &Core{store: s, progress: progressDir}, nil
 }
 
 // Sync merges in every other device's folder under root (the shared

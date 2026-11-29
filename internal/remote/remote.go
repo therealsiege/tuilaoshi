@@ -43,44 +43,66 @@ func (c Client) http() *http.Client {
 // call sends a JSON request and decodes a JSON reply, turning the server's
 // {error} replies into errors.
 func (c Client) call(ctx context.Context, method, path string, in, out any) error {
-	var body io.Reader
+	var body []byte
 	if in != nil {
-		data, err := json.Marshal(in)
-		if err != nil {
+		var err error
+		if body, err = json.Marshal(in); err != nil {
 			return err
 		}
-		body = bytes.NewReader(data)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(c.Base, "/")+path, body)
-	if err != nil {
+	data, _, err := c.send(ctx, method, path, body, map[string]string{"Content-Type": "application/json"})
+	if err != nil || out == nil {
 		return err
 	}
-	req.Header.Set("Content-Type", "application/json")
+	return json.Unmarshal(data, out)
+}
+
+// StatusError is a reply the server refused, with its status code: 401
+// means sign in again, 403 that the account isn't allowed.
+type StatusError struct {
+	Code    int
+	Message string
+}
+
+func (e *StatusError) Error() string { return "server: " + e.Message }
+
+// send makes one request and returns the reply's body and headers,
+// turning the server's {error} replies into a *StatusError.
+func (c Client) send(ctx context.Context, method, path string, body []byte, headers map[string]string) ([]byte, http.Header, error) {
+	var r io.Reader
+	if body != nil {
+		r = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(c.Base, "/")+path, r)
+	if err != nil {
+		return nil, nil, err
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
 	if c.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.Token)
 	}
 	resp, err := c.http().Do(req)
 	if err != nil {
-		return fmt.Errorf("server: %w", err)
+		return nil, nil, fmt.Errorf("server: %w", err)
 	}
 	defer resp.Body.Close() //nolint:errcheck // read-only body
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	if resp.StatusCode >= 300 {
 		var e struct {
 			Error string `json:"error"`
 		}
+		msg := resp.Status
 		if json.Unmarshal(data, &e) == nil && e.Error != "" {
-			return fmt.Errorf("server: %s", e.Error)
+			msg = e.Error
 		}
-		return fmt.Errorf("server: %s", resp.Status)
+		return nil, nil, &StatusError{Code: resp.StatusCode, Message: msg}
 	}
-	if out == nil {
-		return nil
-	}
-	return json.Unmarshal(data, out)
+	return data, resp.Header, nil
 }
 
 // SignInWithApple trades an Apple identity token for this device's session.

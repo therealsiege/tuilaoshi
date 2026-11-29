@@ -9,9 +9,13 @@
 //
 //	go run ./cmd/ingest -source integrated-chinese [-books DIR] [-wiki wiki] [-lessons 1-23] [-dry]
 //	go run ./cmd/ingest -check [-wiki wiki]
+//	go run ./cmd/ingest -publish [-prune] [-wiki wiki]
 //
 // It needs textutil, opencc, ffmpeg and whisper-cli, and gives each iCloud
-// file back (brctl evict) once read. It prints counts only.
+// file back (brctl evict) once read. It prints counts only. -publish
+// uploads the written courses to the game's server, for allow-listed
+// accounts only, with the Mac's pairing (tuilaoshi -pair); the phone
+// downloads them from there.
 package main
 
 import (
@@ -23,6 +27,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/therealsiege/tuilaoshi/internal/remote"
 )
 
 // options are the command's settings.
@@ -45,7 +51,20 @@ func main() {
 	flag.BoolVar(&o.audio, "audio", true, "cut and time the audio")
 	flag.BoolVar(&o.translate, "translate", true, "have Claude write English the book doesn't give")
 	checkOnly := flag.Bool("check", false, "open the written course in the readers and print counts")
+	publishOnly := flag.Bool("publish", false, "upload the written courses to the game's server for the phone, only changed files")
+	prune := flag.Bool("prune", false, "with -publish, also delete files from the server that are gone here")
 	flag.Parse()
+	if *publishOnly {
+		path, err := remote.SavedPath()
+		if err == nil {
+			err = publish(o.wiki, *prune, path)
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "ingest:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if *checkOnly {
 		if err := check(o.wiki); err != nil {
 			fmt.Fprintln(os.Stderr, "ingest:", err)

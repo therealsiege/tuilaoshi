@@ -87,3 +87,12 @@ describe("POST /api/auth/apple", () => {
     expect((await POST(jsonRequest("/api/auth/apple", "POST", "not json"))).status).toBe(400);
   });
 });
+
+describe("the account's email", () => {
+  it("is remembered when verified, so the content routes can match an emailed allow list", async () => {
+    await signIn(await appleToken({ sub: "999.other", email: "Friend@Example.com", email_verified: true }));
+    expect(await env.store().accountEmail("999.other")).toBe("friend@example.com");
+    await signIn(await appleToken({ sub: "001234.allowed", email: "unverified@example.com", email_verified: false }));
+    expect(await env.store().accountEmail("001234.allowed")).toBeNull();
+  });
+});
