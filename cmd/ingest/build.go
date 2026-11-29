@@ -40,6 +40,9 @@ func build(o options, lessons []Lesson, tmp string) error {
 		fmt.Printf("translated %d lines the book gives no English for\n", n)
 	}
 	findExamples(lessons)
+	if o.translate {
+		fmt.Printf("wrote examples for %d words no sentence of the course uses\n", inventExamples(lessons))
+	}
 	if o.audio {
 		if err := placeAudio(o, lessons, tmp); err != nil {
 			return err

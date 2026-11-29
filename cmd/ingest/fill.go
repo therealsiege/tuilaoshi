@@ -214,23 +214,14 @@ func translate(lessons []Lesson) (int, error) {
 		for _, s := range batch {
 			zh = append(zh, s.zh)
 		}
-		in, _ := json.Marshal(zh) //nolint:errcheck // strings
-		var en []string
-		for try := 0; try < 3 && len(en) != len(batch); try++ {
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-			reply, err := client.ChatAs(ctx, translateSystem, nil, string(in))
-			cancel()
-			if err != nil {
-				return done, err
+		en, ok := askJSON(client, translateSystem, zh)
+		if !ok { // one at a time, so one awkward line costs only itself
+			en = make([]string, len(zh))
+			for i := range zh {
+				if one, ok := askJSON(client, translateSystem, zh[i:i+1]); ok {
+					en[i] = one[0]
+				}
 			}
-			en = nil
-			if a, b := strings.Index(reply, "["), strings.LastIndex(reply, "]"); a >= 0 && b > a {
-				_ = json.Unmarshal([]byte(reply[a:b+1]), &en) //nolint:errcheck // checked by length
-			}
-		}
-		if len(en) != len(batch) {
-			fmt.Fprintf(os.Stderr, "ingest: translation batch at %d: %d answers for %d, skipped\n", start, len(en), len(batch))
-			continue
 		}
 		for i, s := range batch {
 			if e := trim(en[i]); e != "" {
@@ -240,4 +231,72 @@ func translate(lessons []Lesson) (int, error) {
 		}
 	}
 	return done, nil
+}
+
+// askJSON sends Claude a JSON array of strings and reads back an array of
+// as many strings, trying three times.
+func askJSON(client *claude.Client, system string, items []string) ([]string, bool) {
+	in, _ := json.Marshal(items) //nolint:errcheck // strings
+	for try := 0; try < 3; try++ {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		reply, err := client.ChatAs(ctx, system, nil, string(in))
+		cancel()
+		if err != nil {
+			continue
+		}
+		var out []string
+		if a, b := strings.Index(reply, "["), strings.LastIndex(reply, "]"); a >= 0 && b > a {
+			if json.Unmarshal([]byte(reply[a:b+1]), &out) == nil && len(out) == len(items) {
+				return out, true
+			}
+		}
+	}
+	return nil, false
+}
+
+const exampleSystem = `For each Chinese word given, write one short, simple sentence in simplified Chinese using it, for a beginner. Reply with only a JSON array of strings, one per word, in order, each "sentence|pinyin with tone marks|English translation".`
+
+// inventExamples has Claude write a sentence for each word no line of the
+// course uses, marked as written for the page. It reports how many.
+func inventExamples(lessons []Lesson) int {
+	var words []*Word
+	for li := range lessons {
+		for ti := range lessons[li].Texts {
+			for wi := range lessons[li].Texts[ti].Vocab {
+				if w := &lessons[li].Texts[ti].Vocab[wi]; w.Example == nil {
+					words = append(words, w)
+				}
+			}
+		}
+	}
+	loadKey()
+	client := claude.New()
+	if len(words) == 0 || !client.Ready() {
+		return 0
+	}
+	done := 0
+	for start := 0; start < len(words); start += 15 {
+		batch := words[start:min(start+15, len(words))]
+		var zh []string
+		for _, w := range batch {
+			zh = append(zh, w.Chinese+" ("+w.Meaning+")")
+		}
+		out, ok := askJSON(client, exampleSystem, zh)
+		if !ok {
+			out = make([]string, len(zh))
+			for i := range zh {
+				if one, ok := askJSON(client, exampleSystem, zh[i:i+1]); ok {
+					out[i] = one[0]
+				}
+			}
+		}
+		for i, w := range batch {
+			parts := strings.Split(out[i], "|")
+			if len(parts) == 3 && hanOf(parts[0]) > 0 {
+				w.Example = &Example{Chinese: trim(parts[0]), Pinyin: trim(parts[1]), English: trim(parts[2]) + " (example written for this page)"}
+				done++
+			}
+		}
+	}
+	return done
 }
