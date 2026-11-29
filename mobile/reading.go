@@ -116,9 +116,19 @@ func (c *Core) Reading(id string) (string, error) {
 	if title == "" {
 		return "", fmt.Errorf("nothing to read called %q", id)
 	}
+	if err := c.gloss(lines, vocab); err != nil {
+		return "", err
+	}
+	data, err := json.Marshal(map[string]any{"title": title, "lines": lines})
+	return string(data), err
+}
+
+// gloss splits each line's text (its one token) into words, each glossed
+// by vocab first and then the learner's decks.
+func (c *Core) gloss(lines []readingLine, vocab []model.Card) error {
 	decks, err := c.decks()
 	if err != nil {
-		return "", err
+		return err
 	}
 	glossary := map[string]model.Card{}
 	known := map[string]bool{}
@@ -139,8 +149,7 @@ func (c *Core) Reading(id string) (string, error) {
 		}
 		lines[i].Tokens = toks
 	}
-	data, err := json.Marshal(map[string]any{"title": title, "lines": lines})
-	return string(data), err
+	return nil
 }
 
 func (c *Core) decks() (map[string][]model.Card, error) {
