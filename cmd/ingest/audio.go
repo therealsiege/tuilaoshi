@@ -31,9 +31,11 @@ func partTracks(books string, part int) ([]string, error) {
 }
 
 // transcribe gives what whisper hears in a recording, from the cache when
-// it has been heard before. The recording is given back to iCloud after.
-func transcribe(path string, o options, tmp string) (track, error) {
-	sum := sha1.Sum([]byte(path))
+// it has been heard before; key names the recording in the cache (its
+// path, or for a recording taken out of an archive, the archive's path and
+// its name in it). The recording is given back to iCloud after.
+func transcribe(path, key string, o options, tmp string) (track, error) {
+	sum := sha1.Sum([]byte(key))
 	cached := filepath.Join(o.cache, hex.EncodeToString(sum[:8])+".json")
 	var segs []segment
 	if data, err := os.ReadFile(cached); err == nil && json.Unmarshal(data, &segs) == nil {

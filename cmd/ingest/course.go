@@ -15,6 +15,7 @@ type Lesson struct {
 	TitlePin string // its pinyin
 	Texts    []Text
 	Grammar  []GrammarPoint
+	OCR      ocrCounts // for a scanned book, how sure the OCR was
 }
 
 // Text is a dialogue or narrative with the vocabulary it introduces.
@@ -38,6 +39,7 @@ type Line struct {
 type Word struct {
 	Chinese, Pinyin, POS, Meaning string
 	Example                       *Example // a sentence of the lesson using it
+	printed                       string   // the pinyin a scan shows, without tone marks
 }
 
 // GrammarPoint is one grammar note of a lesson.

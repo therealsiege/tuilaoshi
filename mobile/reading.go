@@ -102,7 +102,8 @@ func episodeLines(e model.Episode) []readingLine {
 	return lines
 }
 
-// Reading opens one item from Readings as JSON: its title, its audio when
+// Reading opens one item from Readings, or a told chapter ("story:N",
+// see Storyteller), as JSON: its title, its audio when
 // it has a recording, and its lines split into words. Each word is
 // glossed by the text's own vocabulary first and then the learner's
 // decks, and carries its pinyin: from the line's own pinyin, else the
@@ -122,6 +123,11 @@ func (c *Core) Reading(id string) (string, error) {
 		title, vocab = p.Title, wiki.ReadingVocab(p)
 		for _, l := range wiki.ReadingText(p.Body) {
 			lines = append(lines, readingLine{Tokens: []token{{Text: l}}})
+		}
+	case "story":
+		var err error
+		if title, lines, vocab, err = c.storyReading(key); err != nil {
+			return "", err
 		}
 	case "private":
 		eps, err := c.store.PrivateEpisodes()

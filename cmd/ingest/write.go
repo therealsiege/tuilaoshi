@@ -12,19 +12,54 @@ import (
 	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
 
-// courseDir is where the course goes in the wiki (git-ignored).
-const courseDir = wiki.PrivateCoursesDir + "/integrated-chinese"
+// course is what the writer needs to know of a book: where its pages go
+// in the wiki (git-ignored: the books are copyrighted) and its names.
+type course struct {
+	dir   string // its folder under wiki/private/courses
+	name  string // e.g. "Integrated Chinese 1", the reader's course tag
+	title string // the course index's title, for all its levels
+	id    string // prefixes its pages' and episodes' names, e.g. "br1"
+	hsk   func(Lesson) string
+	start int // days from today the first lesson's words are due
+}
 
-const courseName = "Integrated Chinese 1"
+// integratedChinese is Integrated Chinese at a level (1 or 2).
+func integratedChinese(level int) course {
+	return course{
+		dir: "integrated-chinese", name: fmt.Sprintf("Integrated Chinese %d", level), title: "Integrated Chinese",
+		id: fmt.Sprintf("ic%d", level),
+		hsk: func(l Lesson) string {
+			switch {
+			case l.Level >= 2:
+				return "HSK3"
+			case l.Number <= 11:
+				return "HSK1"
+			}
+			return "HSK2"
+		},
+	}
+}
+
+// bridge is Bridge: A Practical Intermediate Chinese Course, volume 1,
+// the learner's reactivation frontier. Its lessons' words are due a day
+// after Integrated Chinese 2's, so the two courses alternate.
+var bridge = course{
+	dir: "bridge", name: "Bridge 1", title: "Bridge: A Practical Intermediate Chinese Course",
+	id: "br1", hsk: func(Lesson) string { return "HSK4" }, start: 1,
+}
+
+// courseDir is where a course goes, relative to the wiki.
+func (c course) courseDir() string { return wiki.PrivateCoursesDir + "/" + c.dir }
 
 // writer writes a course's pages and episodes under a wiki.
 type writer struct {
 	wiki  string    // the wiki directory
+	c     course    // the course
 	today time.Time // the first lesson's words start today, later ones later
 	links map[string]string
 }
 
-func (w writer) path(rel string) string { return filepath.Join(w.wiki, courseDir, rel) }
+func (w writer) path(rel string) string { return filepath.Join(w.wiki, w.c.courseDir(), rel) }
 
 func (w writer) write(rel, content string) error {
 	p := w.path(rel)
@@ -34,18 +69,22 @@ func (w writer) write(rel, content string) error {
 	return os.WriteFile(p, []byte(content), 0644)
 }
 
-func lessonID(l Lesson) string { return fmt.Sprintf("l%d-%02d", l.Level, l.Number) }
-
-func level(l Lesson) string {
-	if l.Number <= 11 {
-		return "HSK1"
+// lessonID names a lesson's pages: "l1-03" for Integrated Chinese 1.
+func (w writer) lessonID(l Lesson) string {
+	if w.c.dir == "integrated-chinese" {
+		return fmt.Sprintf("l%d-%02d", l.Level, l.Number)
 	}
-	return "HSK2"
+	return fmt.Sprintf("%s-%02d", w.c.id, l.Number)
+}
+
+// tags are a lesson's pages' tags.
+func (w writer) tags(l Lesson) string {
+	return fmt.Sprintf("%s, level-%d, lesson-%02d", w.c.dir, l.Level, l.Number)
 }
 
 // due spreads the course's new cards out: a lesson every two days.
 func (w writer) due(l Lesson) string {
-	return wiki.FormatDate(w.today.AddDate(0, 0, 2*(l.Number-1)))
+	return wiki.FormatDate(w.today.AddDate(0, 0, w.c.start+2*(l.Number-1)))
 }
 
 func cell(s string) string { return strings.ReplaceAll(strings.TrimSpace(s), "|", "/") }
@@ -61,15 +100,15 @@ func (w writer) vocabRel(l Lesson) string {
 	if slug == "" {
 		slug = "words"
 	}
-	return fmt.Sprintf("vocabulary/%s-%s.md", lessonID(l), slug)
+	return fmt.Sprintf("vocabulary/%s-%s.md", w.lessonID(l), slug)
 }
 
 // vocabPage writes a lesson's words as a vocabulary table, each with its
 // pinyin, meaning and a sentence of the lesson using it.
 func (w writer) vocabPage(l Lesson) error {
 	var b strings.Builder
-	fmt.Fprintf(&b, "---\ntype: vocabulary\nlevel: %s\nstatus: active\ntags: [integrated-chinese, level-%d, lesson-%02d]\nnext_review: %s\n---\n\n",
-		level(l), l.Level, l.Number, w.due(l))
+	fmt.Fprintf(&b, "---\ntype: vocabulary\nlevel: %s\nstatus: active\ntags: [%s]\nnext_review: %s\n---\n\n",
+		w.c.hsk(l), w.tags(l), w.due(l))
 	fmt.Fprintf(&b, "# %s (%s) %s: words of lesson %d\n\n", l.TitleZh, l.TitlePin, l.Title, l.Number)
 	b.WriteString("| Word | Pinyin | Meaning | Example |\n|------|--------|---------|---------|\n")
 	seen := map[string]bool{}
@@ -99,16 +138,16 @@ func (w writer) grammarPage(l Lesson, g *GrammarPoint) error {
 	if slug == "" {
 		slug = englishSlug(g.Title)
 	}
-	g.Page = fmt.Sprintf("grammar/%s-%d-%s.md", lessonID(l), g.Number, slug)
+	g.Page = fmt.Sprintf("grammar/%s-%d-%s.md", w.lessonID(l), g.Number, slug)
 	var b strings.Builder
-	fmt.Fprintf(&b, "---\ntype: grammar\nlevel: %s\nstatus: active\ntags: [integrated-chinese, level-%d, lesson-%02d]\nnext_review: %s\n---\n\n",
-		level(l), l.Level, l.Number, w.due(l))
+	fmt.Fprintf(&b, "---\ntype: grammar\nlevel: %s\nstatus: active\ntags: [%s]\nnext_review: %s\n---\n\n",
+		w.c.hsk(l), w.tags(l), w.due(l))
 	fmt.Fprintf(&b, "# %s\n\n", g.Title)
 	pattern := strings.Join(hanKeys(g.Title), " / ")
 	if pattern == "" {
 		pattern = g.Title
 	}
-	fmt.Fprintf(&b, "- **Pattern**: %s\n- **Source**: %s, lesson %d, grammar point %d\n\n", pattern, courseName, l.Number, g.Number)
+	fmt.Fprintf(&b, "- **Pattern**: %s\n- **Source**: %s, lesson %d, grammar point %d\n\n", pattern, w.c.name, l.Number, g.Number)
 	if g.Explanation != "" {
 		fmt.Fprintf(&b, "## Explanation\n\n%s\n\n", g.Explanation)
 	}
@@ -164,7 +203,7 @@ func englishSlug(s string) string {
 // lessonPage writes a lesson's own page: its texts, words and grammar.
 func (w writer) lessonPage(l Lesson) error {
 	var b strings.Builder
-	fmt.Fprintf(&b, "---\ntype: reference\nlevel: %s\nstatus: active\ntags: [integrated-chinese, level-%d, lesson-%02d]\n---\n\n", level(l), l.Level, l.Number)
+	fmt.Fprintf(&b, "---\ntype: reference\nlevel: %s\nstatus: active\ntags: [%s]\n---\n\n", w.c.hsk(l), w.tags(l))
 	fmt.Fprintf(&b, "# Lesson %d: %s %s (%s)\n\n## Texts\n\n", l.Number, l.Title, l.TitleZh, l.TitlePin)
 	for _, t := range l.Texts {
 		audio := "with its recording"
@@ -173,7 +212,7 @@ func (w writer) lessonPage(l Lesson) error {
 		}
 		fmt.Fprintf(&b, "- %s: %d lines, %s (in the reader)\n", t.Title, len(t.Lines), audio)
 	}
-	fmt.Fprintf(&b, "\n## Vocabulary\n\n- [[%s]]\n\n## Grammar\n\n", strings.TrimSuffix(courseDir+"/"+w.vocabRel(l), ".md"))
+	fmt.Fprintf(&b, "\n## Vocabulary\n\n- [[%s]]\n\n## Grammar\n\n", strings.TrimSuffix(w.c.courseDir()+"/"+w.vocabRel(l), ".md"))
 	for _, g := range l.Grammar {
 		if g.Link != "" {
 			fmt.Fprintf(&b, "### %d. %s\n\nSee [[%s]].\n\n", g.Number, g.Title, g.Link)
@@ -183,7 +222,7 @@ func (w writer) lessonPage(l Lesson) error {
 			writeExamples(&b, g.Examples)
 			continue
 		}
-		fmt.Fprintf(&b, "### %d. %s\n\nSee [[%s]].\n\n", g.Number, g.Title, strings.TrimSuffix(courseDir+"/"+g.Page, ".md"))
+		fmt.Fprintf(&b, "### %d. %s\n\nSee [[%s]].\n\n", g.Number, g.Title, strings.TrimSuffix(w.c.courseDir()+"/"+g.Page, ".md"))
 	}
 	return w.write(fmt.Sprintf("level%d/lesson-%02d.md", l.Level, l.Number), b.String())
 }
@@ -197,8 +236,8 @@ func (w writer) indexPage() error {
 	}
 	sort.Strings(pages)
 	var b strings.Builder
-	b.WriteString("---\ntype: reference\nlevel: HSK2\nstatus: active\ntags: [integrated-chinese, course]\n---\n\n")
-	fmt.Fprintf(&b, "# %s\n\nThe course's lessons in order: each lesson's dialogues are in the reader with their recording, pinyin and English; its words join the reviews a lesson every two days.\n\n", courseName)
+	fmt.Fprintf(&b, "---\ntype: reference\nlevel: %s\nstatus: active\ntags: [%s, course]\n---\n\n", w.c.hsk(Lesson{Level: 1, Number: 1}), w.c.dir)
+	fmt.Fprintf(&b, "# %s\n\nThe course's lessons in order: each lesson's texts are in the reader with their recording, pinyin and English; its words join the reviews a lesson every two days.\n\n", w.c.title)
 	for _, p := range pages {
 		data, err := os.ReadFile(p)
 		if err != nil {

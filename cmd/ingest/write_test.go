@@ -27,7 +27,7 @@ func TestWriteLesson(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := testLesson()
-	w := writer{wiki: dir, today: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), links: grammarLinks(dir)}
+	w := writer{wiki: dir, c: integratedChinese(1), today: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), links: grammarLinks(dir)}
 	if link := w.linkFor(&l.Grammar[0]); link != "grammar/ma5-questions" {
 		t.Errorf("grammar link %q", link)
 	}
@@ -64,7 +64,7 @@ func TestWriteLesson(t *testing.T) {
 	if park.Pinyin != "gōngyuán" || park.English != "park (n)" || len(park.Examples) != 1 || !strings.Contains(park.Examples[0], "Are you going to the park?") {
 		t.Errorf("the word's card %+v", park)
 	}
-	if !strings.HasPrefix(park.ID, courseDir+"/vocabulary/l1-01-gong1-yuan2.md#") {
+	if !strings.HasPrefix(park.ID, integratedChinese(1).courseDir()+"/vocabulary/l1-01-gong1-yuan2.md#") {
 		t.Errorf("vocabulary page %q", park.ID)
 	}
 
@@ -82,7 +82,7 @@ func TestWriteLesson(t *testing.T) {
 		}
 	}
 
-	index, err := os.ReadFile(filepath.Join(dir, courseDir, "index.md"))
+	index, err := os.ReadFile(filepath.Join(dir, integratedChinese(1).courseDir(), "index.md"))
 	if err != nil || !strings.Contains(string(index), "Lesson 1: At the Park") || !strings.Contains(string(index), "topic: Meeting a Friend") {
 		t.Errorf("index %q %v", index, err)
 	}
