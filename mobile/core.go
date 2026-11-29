@@ -11,8 +11,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/therealsiege/tuilaoshi/internal/bonds"
 	"github.com/therealsiege/tuilaoshi/internal/episode"
 	"github.com/therealsiege/tuilaoshi/internal/fight"
+	"github.com/therealsiege/tuilaoshi/internal/forge"
 	"github.com/therealsiege/tuilaoshi/internal/journey"
 	"github.com/therealsiege/tuilaoshi/internal/model"
 	"github.com/therealsiege/tuilaoshi/internal/remote"
@@ -32,6 +34,11 @@ type Core struct {
 
 	battle *fight.Run // the battle being fought (see battle.go)
 	forced bool       // every step onto wild ground meets a soldier (UI tests)
+
+	talk        *bonds.Talk  // a conversation with a companion (see party.go)
+	duel        *bonds.Duel  // an idiom-chain duel (see duel.go)
+	forge       *forge.Round // a round of the forge (see forge.go)
+	forgeSample bool         // the forge works the sample's characters (UI tests)
 }
 
 // Open opens the wiki in wikiDir (the app bundle's copy, read-only) with
