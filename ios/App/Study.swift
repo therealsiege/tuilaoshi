@@ -9,6 +9,8 @@ struct Card: Decodable, Identifiable, Hashable, Sendable {
     let examples: [String]?
     let cloze: String?
     let sentence: String?
+    /// A new word, first met today: its pinyin shows from the start.
+    let new: Bool?
 }
 
 /// How a session asks about each card.
@@ -54,6 +56,10 @@ final class StudySession {
     private(set) var error: String?
     var revealed = false
     var typed = ""
+    /// Claude's view of a typed answer that wasn't exact, once asked.
+    private(set) var claudeGrade: ClaudeGrade?
+    private(set) var askingClaude = false
+    private(set) var claudeNote: String?
 
     private let engine: Engine
     private let started = Date.now
@@ -79,6 +85,22 @@ final class StudySession {
     /// For production: the typed answer is exactly the word.
     var typedRight: Bool { typed.trimmingCharacters(in: .whitespaces) == card?.chinese }
 
+    /// Asks Claude about a typed answer that wasn't exact, as the Mac's
+    /// drill does; its suggested rating is the learner's to take or not.
+    func askClaude(via claude: ClaudeSession) async {
+        guard let card, !askingClaude else { return }
+        askingClaude = true
+        claudeNote = nil
+        defer { askingClaude = false }
+        do {
+            let answer = typed.trimmingCharacters(in: .whitespaces)
+            let grade = try await engine.gradeAnswer(card: card.id, answer: answer, mode: mode, via: claude)
+            if self.card?.id == card.id { claudeGrade = grade }
+        } catch {
+            claudeNote = ClaudeTrouble.explain(error)
+        }
+    }
+
     func load() async {
         if let preset {
             cards = preset
@@ -96,6 +118,24 @@ final class StudySession {
         loading = false
     }
 
+    /// Brings ten more new words into today and starts on them.
+    func studyAhead() async {
+        do {
+            try await engine.studyAhead()
+        } catch {
+            self.error = "Couldn't add new words: \(error.localizedDescription)"
+            return
+        }
+        await finish() // the answers so far count as their own session
+        cards = []
+        index = 0
+        answers = []
+        finished = false
+        revealed = false
+        loading = true
+        await load()
+    }
+
     /// Records a rating (0 again, 1 hard, 2 good, 3 easy) and moves on.
     func rate(_ rating: Int) async {
         guard let card else { return }
@@ -106,7 +146,9 @@ final class StudySession {
             index += 1
             revealed = false
             typed = ""
-            if card == nil { await finish() }
+            claudeGrade = nil
+            claudeNote = nil
+            if self.card == nil { await finish() } // self.card: the local card is the one just rated
         } catch {
             self.error = "Couldn't save that answer: \(error.localizedDescription)"
         }

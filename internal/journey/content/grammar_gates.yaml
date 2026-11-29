@@ -162,7 +162,7 @@
     - {words: [虽然, 船很小, 但是, 很稳], english: "Although the boat is small, it's steady."}
     - {words: [虽然, 河水很黑, 但是, 师父, 一点儿也不怕], english: "Although the river is black, Master isn't the least afraid."}
     - {words: [虽然, 天黑了, 但是, 我们, 还要, 过河], english: "Although it's dark, we still have to cross the river."}
-    - {words: [船夫, 虽然很客气, 可是, 心里, 很坏], english: "The boatman is polite, but his heart is wicked."}
+    - {words: [船夫, 虽然很客气, 可是, 心肠, 很坏], english: "The boatman is polite, but his heart is wicked."}
     - {words: [虽然, 悟空, 不会游泳, 但是, 很有办法], english: "Although Wukong can't swim, he is full of ideas."}
     - {words: [虽然, 走了一天, 很累, 但是, 大家都很高兴], english: "Although we're tired after a day's walk, everyone is happy."}
 
@@ -174,7 +174,7 @@
   examples:
     - {chinese: "除了他以外，大家都去了。", english: "Except for him, everyone went."}
     - {chinese: "除了中文以外，他还会说法语。", english: "Besides Chinese, he also speaks French."}
-    - {chinese: "除了求雨以外，三个道士还要和悟空比坐禅。", english: "Besides praying for rain, the three Daoists also challenge Wukong at meditation."}
+    - {chinese: "除了求雨以外，三个道士还要和唐僧比坐禅。", english: "Besides praying for rain, the three Daoists also challenge Tang Seng at meditation."}
   sentences:
     - {words: [除了, 和尚, 以外, 大家, 都, 很高兴], english: "Everyone is happy except the monks."}
     - {words: [除了, 求雨, 以外, 他们, 还要, 比, 坐禅], english: "Besides praying for rain, they also want to compete at meditation."}
@@ -219,7 +219,7 @@
 
 - region: xiliang
   pattern: 不但…而且
-  pinyin: búdàn…érqiě
+  pinyin: bùdàn…érqiě
   explain: "不但 A，而且 B: not only A but also B. 还 or 也 can stand in for 而且."
   markers: [不但, "而且|还|也"]
   examples:
@@ -236,7 +236,7 @@
 
 - region: dudi
   pattern: 一边…一边
-  pinyin: yìbiān…yìbiān
+  pinyin: yībiān…yībiān
   explain: "一边 A，一边 B: doing A and B at the same time, both by the same person."
   markers: [一边, 一边]
   examples:
@@ -339,7 +339,7 @@
 
 - region: xiaoleiyin
   pattern: 不是…而是
-  pinyin: búshì…érshì
+  pinyin: bùshì…érshì
   explain: "不是 A，而是 B: not A but B. It corrects a mistaken idea."
   markers: [不是, 而是]
   examples:

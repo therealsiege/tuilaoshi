@@ -14,6 +14,8 @@ struct Camp: Decodable, Equatable {
     }
 
     let due: Int
+    /// Of those due, the new words still to learn today (the gentle start).
+    let newLeft: Int?
     let streak: Int
     let tongqian: Int
     let yuanbao: Int
@@ -292,6 +294,12 @@ final class Engine {
     func dueCards(limit: Int) async throws -> [Card] {
         guard let handle else { throw CocoaError(.fileNoSuchFile) }
         return try await Self.dueCards(handle, limit: limit)
+    }
+
+    /// Lets ten more new words join today's reviews.
+    func studyAhead() async throws {
+        try await call { try $0.core.studyAhead() }
+        await refresh()
     }
 
     /// Saves an answer: rating 0 again, 1 hard, 2 good, 3 easy.

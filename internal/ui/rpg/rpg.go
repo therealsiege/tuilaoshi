@@ -162,10 +162,11 @@ func (m Model) SetSize(w, h int) Model {
 // Refresh reloads battle state with fresh cards from the wiki.
 func (m Model) Refresh() Model {
 	cards, cardsErr := m.store.DrillableCards()
+	pool, poolErr := m.store.StudyPool(m.clock(), journey.MinStageWords) // studied and today's new words
 	pages, pagesErr := m.store.ListPages()
 	cleared, clearedErr := m.store.ClearedStages()
-	m.cards = cards
-	m.loadErr = errors.Join(cardsErr, pagesErr, clearedErr)
+	m.cards = pool
+	m.loadErr = errors.Join(cardsErr, poolErr, pagesErr, clearedErr)
 	m.counts = journey.CountProgress(pages)
 	m.mastered = m.counts.LevelPoints()
 	stages := journey.Stages(m.counts, cleared)
@@ -176,7 +177,7 @@ func (m Model) Refresh() Model {
 	// Battles use the words of the stage being fought, or practise the
 	// coming stage's words.
 	if s := m.next; s != nil {
-		m.cards, m.words = fight.Words(m.store, *s, pages, cards)
+		m.cards, m.words = fight.Words(m.store, *s, pages, pool, cards)
 	}
 	m.gauntlet, m.foe, m.cleared, m.nightmare, m.inner = nil, 0, cleared, nil, false
 	if m.store != nil {

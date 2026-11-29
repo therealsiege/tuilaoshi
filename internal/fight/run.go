@@ -82,17 +82,18 @@ var (
 // Mac), the party, and the difficulty for setting.
 func load(store *wiki.Store, setting string, rng *rand.Rand) (*Run, *journey.Stage, error) {
 	cards, cardsErr := store.DrillableCards()
+	pool, poolErr := store.StudyPool(time.Now(), journey.MinStageWords) // studied and today's new words
 	pages, pagesErr := store.ListPages()
 	cleared, clearedErr := store.ClearedStages()
-	if err := errors.Join(cardsErr, pagesErr, clearedErr); err != nil {
+	if err := errors.Join(cardsErr, poolErr, pagesErr, clearedErr); err != nil {
 		return nil, nil, err
 	}
 	counts := journey.CountProgress(pages)
 	next := journey.CurrentStage(journey.Stages(counts, cleared))
-	r := &Run{Store: store, cards: cards, mastered: counts.LevelPoints(), radicals: journey.RadicalIndex(pages), rng: rng}
+	r := &Run{Store: store, cards: pool, mastered: counts.LevelPoints(), radicals: journey.RadicalIndex(pages), rng: rng}
 	r.For = For{Road: true, LastFoe: true, Cleared: cleared}
 	if next != nil {
-		r.cards, _ = Words(store, *next, pages, cards)
+		r.cards, _ = Words(store, *next, pages, pool, cards)
 		if next.Status == journey.StageOpen && next.Boss != nil {
 			r.cards = rpg.WeakCards(r.cards)
 		}
