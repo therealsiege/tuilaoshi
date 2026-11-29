@@ -112,6 +112,8 @@ final class Engine {
         }
         do {
             handle = try await Self.open(wiki: wiki, progress: progress)
+            // UI tests meet a soldier on every step onto wild ground.
+            if ProcessInfo.processInfo.arguments.contains("-force-encounter") { handle?.core.forceEncounters(true) }
             _ = try? await settings()
             await syncNow()
             await refresh()

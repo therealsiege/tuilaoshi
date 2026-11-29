@@ -150,8 +150,9 @@ type stepOutcome struct {
 // pilgrim now stands. A step spends part of the trail's day; a day's end
 // may bring an event or demons plotting, which open (see trail.go), as do
 // the region's crossing and the grammar gate before its lair (gate.go).
-// Battles and towns are the Mac's for now (#62, #63): they only say what
-// is there.
+// A soldier met (encounter) or the open tribulation (fight) is fought
+// with StartEncounter or StartStage (battle.go); towns only say what is
+// there for now (#62).
 func (c *Core) Step(dx, dy int) (string, error) {
 	if dx*dx+dy*dy != 1 {
 		return "", fmt.Errorf("step (%d, %d) is not one cell", dx, dy)
@@ -181,7 +182,11 @@ func (c *Core) Step(dx, dy int) (string, error) {
 	case o.Kind == road.Tribulation && o.Gate:
 		out.Gate = c.openGate()
 	case o.Kind == road.Moved:
-		out, err = c.walked(w, road.Rate(set.Encounters))
+		rate := road.Rate(set.Encounters)
+		if c.forced {
+			rate = 100
+		}
+		out, err = c.walked(w, rate)
 		if err != nil {
 			return "", err
 		}
