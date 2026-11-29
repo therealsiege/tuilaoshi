@@ -222,3 +222,63 @@ func TestRatioOfIsTheNearestPaintable(t *testing.T) {
 		}
 	}
 }
+
+// A region edit sends only that part, grown to a paintable ratio, and
+// pastes the answer back over it, leaving the rest of the picture alone.
+func TestEditARegionPastesBackOnlyThatPart(t *testing.T) {
+	p := testComposer(t)
+	out := t.TempDir()
+	scene := filepath.Join(out, p.direction, "scene", "bajie-hit.png")
+	write(t, scene, picture(t, 320, 180, color.RGBA{200, 0, 0, 255}, false))
+	var got []gotRequest
+	pt := fakeGemini(t, picture(t, 64, 64, color.RGBA{0, 0, 250, 255}, false), &got)
+	r, err := parseRegion("100,50,40,38")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := fix{Kind: "scene", Name: "bajie-hit", Text: "Nine teeth.", With: []string{"猪八戒"}, Region: &r}
+	if err := p.edit(pt, f, out); err != nil {
+		t.Fatal(err)
+	}
+	if ar := got[0].GenerationConfig.ImageConfig.AspectRatio; ar != "1:1" {
+		t.Errorf("a near-square region should be sent 1:1, got %s", ar)
+	}
+	parts := got[0].Contents[0].Parts
+	if !strings.Contains(parts[0].Text, "close-up of one part") {
+		t.Error("the prompt should say the picture is a close-up")
+	}
+	sent, _, err := image.DecodeConfig(bytes.NewReader(decoded(t, parts[1])))
+	if err != nil || sent.Width != 40 || sent.Height != 40 {
+		t.Errorf("sent a %dx%d crop (%v), want 40x40", sent.Width, sent.Height, err)
+	}
+	img, _, err := image.Decode(bytes.NewReader(read(t, scene)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := img.Bounds(); b.Dx() != 320 || b.Dy() != 180 {
+		t.Fatalf("the picture should keep its size, got %v", b)
+	}
+	blue := func(x, y int) bool { _, _, b, _ := img.At(x, y).RGBA(); return b > 0xc000 }
+	if !blue(120, 69) || blue(50, 20) || blue(300, 170) {
+		t.Error("only the region should be replaced")
+	}
+	if _, err := parseRegion("1,2,3"); err == nil {
+		t.Error("a region needs four numbers")
+	}
+}
+
+func TestFitRegionStaysInsideAtAPaintableRatio(t *testing.T) {
+	bounds := image.Rect(0, 0, 2752, 1536)
+	for _, r := range []image.Rectangle{image.Rect(0, 0, 300, 160), image.Rect(2600, 1400, 2752, 1536), image.Rect(1000, 500, 1010, 900)} {
+		got, ratio, err := fitRegion(r, bounds)
+		if err != nil || !got.In(bounds) || !r.Intersect(bounds).In(got) {
+			t.Errorf("%v: %v %s %v", r, got, ratio, err)
+		}
+		if name, _, _ := nearestRatio(got.Dx(), got.Dy()); name != ratio {
+			t.Errorf("%v: grown to %v, which is not %s", r, got, ratio)
+		}
+	}
+	if _, _, err := fitRegion(image.Rect(3000, 3000, 3100, 3100), bounds); err == nil {
+		t.Error("a region outside the picture should be an error")
+	}
+}

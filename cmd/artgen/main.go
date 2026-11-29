@@ -23,7 +23,9 @@
 // picture (an approved ref with -kind ref) is sent with the -fix
 // instruction and the model sheets, else refs, of the -with characters
 // (default: everyone it is kept to), and the old picture is kept beside it
-// as NAME.before.png, or NAME.<-before>.png.
+// as NAME.before.png, or NAME.<-before>.png. -region x,y,w,h sends only
+// that part of the picture, close up, and pastes the edit back into it, for
+// a detail too small to fix in the whole picture.
 package main
 
 import (
@@ -71,6 +73,7 @@ func main() {
 	fixText := flag.String("fix", "", "with -edit: what to change, and only that")
 	with := flag.String("with", "", "with -edit: comma-separated characters whose sheets show the fix (default: the picture's cast)")
 	before := flag.String("before", "before", "with -edit: keep the old picture as NAME.BEFORE.png")
+	regionFlag := flag.String("region", "", "with -edit: x,y,w,h of the only part to send and replace, in pixels (grown to a paintable ratio)")
 	flag.Parse()
 
 	b, err := loadBible()
@@ -90,6 +93,11 @@ func main() {
 			check(fmt.Errorf("-edit needs -fix, saying what to change"))
 		}
 		f := fix{Kind: *kind, Name: *editName, Text: *fixText, Before: *before}
+		if *regionFlag != "" {
+			r, err := parseRegion(*regionFlag)
+			check(err)
+			f.Region = &r
+		}
 		if *with != "" {
 			for _, n := range strings.Split(*with, ",") {
 				f.With = append(f.With, strings.TrimSpace(n))
@@ -271,23 +279,7 @@ func shrink(data []byte, width int) ([]byte, error) {
 	if b.Dx() <= width {
 		return data, nil
 	}
-	height := b.Dy() * width / b.Dx()
-	dst := image.NewRGBA(image.Rect(0, 0, width, height))
-	for y := 0; y < height; y++ {
-		y0, y1 := b.Min.Y+y*b.Dy()/height, b.Min.Y+(y+1)*b.Dy()/height
-		for x := 0; x < width; x++ {
-			x0, x1 := b.Min.X+x*b.Dx()/width, b.Min.X+(x+1)*b.Dx()/width
-			var r, g, bl, a, n uint64
-			for sy := y0; sy < y1; sy++ {
-				for sx := x0; sx < x1; sx++ {
-					cr, cg, cb, ca := src.At(sx, sy).RGBA()
-					r, g, bl, a, n = r+uint64(cr), g+uint64(cg), bl+uint64(cb), a+uint64(ca), n+1
-				}
-			}
-			i := dst.PixOffset(x, y)
-			dst.Pix[i], dst.Pix[i+1], dst.Pix[i+2], dst.Pix[i+3] = uint8(r/n>>8), uint8(g/n>>8), uint8(bl/n>>8), uint8(a/n>>8)
-		}
-	}
+	dst := resize(src, width, b.Dy()*width/b.Dx())
 	var buf bytes.Buffer
 	err = png.Encode(&buf, dst)
 	return buf.Bytes(), err

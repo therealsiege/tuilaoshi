@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"image"
-	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,8 +22,9 @@ var ratios = []string{"1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "
 // changed part should look.
 type fix struct {
 	Kind, Name, Text string
-	With             []string // Chinese names; empty is everyone the picture is kept to
-	Before           string   // the old picture is kept as NAME.BEFORE.png
+	With             []string         // Chinese names; empty is everyone the picture is kept to
+	Region           *image.Rectangle // only this part is sent and replaced; nil is the whole picture
+	Before           string           // the old picture is kept as NAME.BEFORE.png
 }
 
 // picturePath is where a picture of a kind lives: approved refs in
@@ -42,17 +42,8 @@ func ratioOf(img []byte) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	want, best, bestDiff := float64(cfg.Width)/float64(cfg.Height), "", math.Inf(1)
-	for _, r := range ratios {
-		var w, h float64
-		if _, err := fmt.Sscanf(r, "%g:%g", &w, &h); err != nil {
-			return "", err
-		}
-		if d := math.Abs(math.Log(want * h / w)); d < bestDiff {
-			best, bestDiff = r, d
-		}
-	}
-	return best, nil
+	name, _, _ := nearestRatio(cfg.Width, cfg.Height)
+	return name, nil
 }
 
 // editPrompt is the instruction for a fix, the sheets of the characters it
@@ -126,14 +117,29 @@ func (p composer) edit(pt painter, f fix, out string) error {
 	if err != nil {
 		return err
 	}
-	ratio, err := ratioOf(old)
+	send, ratio := old, ""
+	var full image.Image
+	var r image.Rectangle
+	if f.Region == nil {
+		ratio, err = ratioOf(old)
+	} else if full, _, err = image.Decode(bytes.NewReader(old)); err == nil {
+		if r, ratio, err = fitRegion(*f.Region, full.Bounds()); err == nil {
+			send, err = crop(full, r)
+			prompt = regionNote + "\n\n" + prompt
+		}
+	}
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
 	start := time.Now()
-	img, err := pt.paint(prompt, ratio, append([][]byte{old}, refs...))
+	img, err := pt.paint(prompt, ratio, append([][]byte{send}, refs...))
 	if err != nil {
 		return err
+	}
+	if f.Region != nil {
+		if img, err = pasteBack(full, img, r); err != nil {
+			return err
+		}
 	}
 	stem := strings.TrimSuffix(path, ".png")
 	before := f.Before
