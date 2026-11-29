@@ -149,8 +149,14 @@ func (m Model) renderToday() string {
 	due := ui.SuccessStyle.Render("nothing due")
 	if m.due > 0 {
 		due = ui.WarningStyle.Render(thousands(m.due) + " due")
+		if n := m.newToday.Left; n > 0 {
+			due += ui.WarningStyle.Render(fmt.Sprintf(" (%d new)", n))
+		}
 	}
 	today := "  " + ui.SubtitleStyle.Render("Today") + "  " + strings.Join(parts, " · ") + " · " + due + "\n"
+	if m.newToday.Left == 0 && m.newToday.Waiting > 0 && m.newToday.Learned > 0 {
+		today += ui.MutedStyle.Render(fmt.Sprintf("         Today's %d new words are learned. + studies %d more ahead.", m.newToday.Learned, wiki.StudyAheadStep)) + "\n"
+	}
 	if m.newWords > 0 {
 		today += ui.SuccessStyle.Render(fmt.Sprintf("         +%d new words from your frequency list joined your reviews", m.newWords)) + "\n"
 	} else if m.paused != "" {

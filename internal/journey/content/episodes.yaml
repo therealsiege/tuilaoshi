@@ -17,7 +17,7 @@ episodes:
       - {speaker: 孙悟空, zh: 别着急，俺老孙去打他！, en: "Don't worry. Old Sun will go and beat him!"}
       - {speaker: 观音菩萨, zh: 悟空，住手。这条龙也要去西天。, en: "Wukong, stop. This dragon is going west too."}
       - {speaker: 小白龙, zh: 对不起，我不知道那是师父的马。, en: "I'm sorry. I didn't know that was the master's horse."}
-      - {speaker: 观音菩萨, zh: 你就变成一匹白马，帮唐僧走路吧。, en: "Then turn into a white horse and carry Tang Sanzang."}
+      - {speaker: 观音菩萨, zh: 你就变成一匹白马，驮唐僧去西天吧。, en: "Then turn into a white horse and carry Tang Sanzang to the West."}
       - {speaker: 唐僧, zh: 太好了！我们又有马了。, en: "Wonderful! We have a horse again."}
   - id: stolen-robe
     stage: 11
@@ -162,8 +162,8 @@ episodes:
     lines:
       - {speaker: 玉帝, zh: 这只猴子本领太大了。太白金星，你去请他上天，给他一个官做。, en: "This monkey is far too powerful. Venus, go and invite him up to Heaven and give him a post."}
       - {speaker: 太白金星, zh: 美猴王，玉帝请你上天做官。, en: "Handsome Monkey King, the Jade Emperor invites you up to Heaven to take a post."}
-      - {speaker: 孙悟空, zh: 他们让我做弼马温，每天养马。后来我才知道，这是一个最小的官！, en: "They made me Keeper of the Horses, looking after horses every day. Only later did I find out it was the lowest post of all!"}
-      - {speaker: 孙悟空, zh: 我很生气，就回到花果山，自己叫齐天大圣。, en: "I was furious, so I went back to Flower-Fruit Mountain and called myself the Great Sage Equal to Heaven."}
+      - {speaker: 孙悟空, zh: 他们让我做弼马温，每天养马。后来我才知道，这是天上最小的官！, en: "They made me Keeper of the Horses, looking after horses every day. Only later did I find out it was the lowest post in Heaven!"}
+      - {speaker: 孙悟空, zh: 我很生气，就回到花果山，给自己起名叫齐天大圣。, en: "I was furious, so I went back to Flower-Fruit Mountain and called myself the Great Sage Equal to Heaven."}
       - {speaker: 太白金星, zh: 玉帝同意了，你就做齐天大圣吧。请你去看管蟠桃园。, en: "The Jade Emperor agrees: be the Great Sage Equal to Heaven. Please look after the Garden of Immortal Peaches."}
       - {speaker: 孙悟空, zh: 可是蟠桃会没有请我。我吃了桃子，喝了酒，又吃了太上老君的金丹。, en: "But they didn't invite me to the Peach Banquet. So I ate the peaches, drank the wine, and ate Laozi's golden elixir too."}
       - {speaker: 唐僧, zh: 悟空，这不是好事情。, en: "Wukong, that was not a good thing to do."}
@@ -200,7 +200,7 @@ episodes:
     lines:
       - {speaker: 唐僧, zh: 悟空，我这一日，肚中饥了，你去那里化些斋吃。, en: "Wukong, I've gone all day and I'm hungry. Go and beg some food for me to eat.", original: true}
       - {speaker: 旁白, zh: 悟空去南山摘桃子。这时候，一个年轻的女子提着饭走来了。, en: "Wukong went to the southern hill to pick peaches. Just then a young woman came along carrying food."}
-      - {speaker: 猪八戒, zh: 女菩萨，往那里去？手里提著是甚么东西？, en: "Lady bodhisattva, where are you going? What's that you're carrying?", original: true}
+      - {speaker: 猪八戒, zh: 女菩萨，往那里去？手里提着是甚么东西？, en: "Lady bodhisattva, where are you going? What's that you're carrying?", original: true}
       - {speaker: 孙悟空, zh: 师父，你面前这个女子，莫当做个好人，他是个妖精，要来骗你哩。, en: "Master, don't take this woman in front of you for a good person. She's a demon, come to trick you.", original: true}
       - {speaker: 旁白, zh: 悟空打了妖精三次，唐僧非常生气。, en: "Wukong struck the demon three times, and Tang Sanzang was furious."}
       - {speaker: 唐僧, zh: 我不要你做徒弟。, en: "I don't want you as my disciple.", original: true}
@@ -237,7 +237,7 @@ episodes:
     title: 第一百回 径回东土 Home to the East (novel)
     source: novel, chapter 100
     lines:
-      - {speaker: 旁白, zh: 唐僧带着真经回到长安，皇帝太宗亲自出来迎接。, en: "Tang Sanzang returned to Chang'an with the true scriptures, and Emperor Taizong came out to greet him in person."}
+      - {speaker: 旁白, zh: 唐僧带着真经回到长安，唐太宗亲自出来迎接。, en: "Tang Sanzang returned to Chang'an with the true scriptures, and Emperor Taizong came out to greet him in person."}
       - {speaker: 太宗, zh: 御弟来也？, en: "Has my imperial brother come?", original: true}
       - {speaker: 太宗, zh: 久劳远涉，今已贞观二十七年矣。, en: "After such long labors and far travels, it is now the twenty-seventh year of Zhenguan.", original: true}
       - {speaker: 唐僧, zh: 小徒俱是山村旷野之妖身，未谙中华圣朝之礼数，万望主公赦罪。, en: "My disciples are all demons from wild hills and villages and don't know the manners of the sacred court. I beg Your Majesty to pardon them.", original: true}

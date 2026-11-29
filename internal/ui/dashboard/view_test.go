@@ -5,7 +5,10 @@ import (
 	"testing"
 	"time"
 
+	tea "github.com/charmbracelet/bubbletea"
+
 	"github.com/therealsiege/tuilaoshi/internal/ui/uitest"
+	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
 
 func dashboardFor(t *testing.T, width int) Model {
@@ -63,5 +66,23 @@ func TestThousands(t *testing.T) {
 		if got := thousands(n); got != want {
 			t.Errorf("thousands(%d) = %q, want %q", n, got, want)
 		}
+	}
+}
+
+// With no new words a day nothing is due; + studies ahead, and the new
+// word joins today's reviews.
+func TestPlusStudiesAhead(t *testing.T) {
+	m := dashboardFor(t, 110)
+	set := wiki.DefaultSettings()
+	set.NewWords = 0
+	if err := m.store.SaveSettings(set); err != nil {
+		t.Fatal(err)
+	}
+	if m = m.Refresh(); m.due != 0 {
+		t.Fatalf("%d due with no new words a day", m.due)
+	}
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("+")})
+	if m.due != 1 || m.newToday.Left != 1 || !strings.Contains(uitest.Plain(m.renderToday()), "1 due (1 new)") {
+		t.Errorf("after +: %d due, %+v\n%s", m.due, m.newToday, m.renderToday())
 	}
 }

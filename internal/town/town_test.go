@@ -13,7 +13,7 @@ import (
 	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
 
-var day = time.Date(2026, 11, 22, 9, 0, 0, 0, time.Local)
+var day = time.Date(2026, 11, 22, 9, 0, 0, 0, time.UTC)
 
 // store is a new pilgrim's progress with copper in the purse and stages
 // 1..11 cleared, so the party has joined.

@@ -277,7 +277,7 @@
 - speaker: 孙悟空
   english: Sun Wukong
   line: 不错不错！今天的功课做完了，明天继续！
-  pinyin: Búcuò búcuò! Jīntiān de gōngkè zuò wán le, míngtiān jìxù!
+  pinyin: Bùcuò bùcuò! Jīntiān de gōngkè zuò wán le, míngtiān jìxù!
   translation: Not bad! Today's lesson is done -- continue tomorrow!
   trigger: review_complete
 - speaker: 猪八戒
@@ -289,7 +289,7 @@
 - speaker: 沙悟净
   english: Sha Wujing
   line: 师父今天学得很认真，我来帮师父整理行李。
-  pinyin: Shīfu jīntiān xué de hěn rènzhēn, wǒ lái bāng shīfu zhěnglǐ xínglǐ.
+  pinyin: Shīfu jīntiān xué de hěn rènzhēn, wǒ lái bāng shīfu zhěnglǐ xíngli.
   translation: Master studied very earnestly today -- let me help pack the luggage.
   trigger: review_complete
 - speaker: 孙悟空
@@ -343,7 +343,7 @@
 - speaker: 沙悟净
   english: Sha Wujing
   line: 师父，我已经把行李整理好了，随时可以出发。
-  pinyin: Shīfu, wǒ yǐjīng bǎ xínglǐ zhěnglǐ hǎo le, suíshí kěyǐ chūfā.
+  pinyin: Shīfu, wǒ yǐjīng bǎ xíngli zhěnglǐ hǎo le, suíshí kěyǐ chūfā.
   translation: Master, I've already packed the luggage -- we can depart at any time.
   trigger: idle
 - speaker: 白龙马

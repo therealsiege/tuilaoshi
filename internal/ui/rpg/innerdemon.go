@@ -13,10 +13,9 @@ import (
 // a loss) quizzing only the week's missed words, stronger the more there
 // are. The first win each week pays copper and an ingot.
 
-const (
-	innerDemonHPEach = 4  // boss HP per missed word
-	innerDemonPay    = 40 // copper for the week's first win
-)
+// innerDemonHPEach is the boss HP per missed word; the week's first win
+// pays fight.InnerDemonPay.
+const innerDemonHPEach = 4
 
 // MissedThisWeek returns the cards answered wrong since Monday.
 func MissedThisWeek(store *wiki.Store, now time.Time) ([]model.Card, error) {
