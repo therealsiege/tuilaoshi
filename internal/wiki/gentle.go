@@ -1,0 +1,199 @@
+package wiki
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/therealsiege/tuilaoshi/internal/model"
+)
+
+// A gentle start. A card with a saved schedule (reviewed in the game, or
+// moved out of the way by the level check) keeps it. Every other card is
+// new: it waits in line, easiest first, and the next few join the reviews
+// each day, as many as the new-words setting allows (plus any the learner
+// studies ahead). A page's own schedule frontmatter no longer makes a
+// card due, so a fresh install starts with a day's new words, not the
+// whole wiki. Mac and iPhone share this rule through DueItems and
+// StudyCards.
+
+// StudyAheadStep is how many more new words studying ahead adds to today.
+const StudyAheadStep = 10
+
+// NewWordsToday is how the day's new words stand.
+type NewWordsToday struct {
+	Allowance int // new words allowed today: the setting plus any studied ahead
+	Learned   int // new words first reviewed today
+	Left      int // new words still to learn today
+	Waiting   int // new words not yet learned, today's included
+}
+
+// StudyCards returns the cards being studied: every card with a saved
+// schedule, and today's new cards, marked New and due today with no
+// schedule of their own. The rest of the deck waits its turn.
+func (s *Store) StudyCards(now time.Time) ([]model.Card, error) {
+	studied, waiting, today, err := s.splitDeck(now)
+	if err != nil {
+		return nil, err
+	}
+	return append(studied, waiting[:today.Left]...), nil
+}
+
+// StudyPool is StudyCards topped up from the waiting new cards to at
+// least n, for a battle that needs that many words to ask about.
+func (s *Store) StudyPool(now time.Time, n int) ([]model.Card, error) {
+	studied, waiting, today, err := s.splitDeck(now)
+	if err != nil {
+		return nil, err
+	}
+	take := min(len(waiting), max(today.Left, n-len(studied)))
+	return append(studied, waiting[:take]...), nil
+}
+
+// Deck is every card as the gentle start sees it: the studied cards on
+// their saved schedules, and every other card new, in learning order. A
+// card looked up here to be reviewed starts a new word afresh, not from
+// its page's frontmatter.
+func (s *Store) Deck(now time.Time) ([]model.Card, error) {
+	studied, waiting, _, err := s.splitDeck(now)
+	return append(studied, waiting...), err
+}
+
+// NewToday reports how today's new words stand.
+func (s *Store) NewToday(now time.Time) (NewWordsToday, error) {
+	_, _, today, err := s.splitDeck(now)
+	return today, err
+}
+
+// StudyAhead lets n more new words join today's reviews.
+func (s *Store) StudyAhead(n int, now time.Time) error {
+	if n <= 0 {
+		return nil
+	}
+	rec, err := s.readStudy()
+	if err != nil {
+		return err
+	}
+	if day := now.Format(dateFmt); rec.AheadDay != day {
+		rec.AheadDay, rec.Ahead = day, 0
+	}
+	rec.Ahead += n
+	return s.writeStudy(rec)
+}
+
+// splitDeck sorts the cards into those with a saved schedule and the new
+// ones in the order they are learned, and works out today's allowance.
+// today.Left is never more than len(waiting).
+func (s *Store) splitDeck(now time.Time) (studied, waiting []model.Card, today NewWordsToday, err error) {
+	cards, err := s.DrillableCards()
+	if err != nil {
+		return nil, nil, today, err
+	}
+	schedules, err := s.readSchedules()
+	if err != nil {
+		return nil, nil, today, err
+	}
+	for _, c := range cards {
+		if _, ok := schedules[c.ID]; ok {
+			studied = append(studied, c)
+			continue
+		}
+		// New: no schedule but the one the game gives it.
+		c.New, c.Introduced, c.LastReviewed, c.ReviewInterval = true, time.Time{}, time.Time{}, 0
+		c.NextReview = time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+		waiting = append(waiting, c)
+	}
+	ranks, err := s.newRanks()
+	if err != nil {
+		return nil, nil, today, err
+	}
+	slices.SortStableFunc(waiting, func(a, b model.Card) int { return ranks.of(a) - ranks.of(b) })
+
+	set, err := s.Settings()
+	if err != nil {
+		return nil, nil, today, err
+	}
+	rec, err := s.readStudy()
+	if err != nil {
+		return nil, nil, today, err
+	}
+	today.Allowance = set.NewWords
+	if rec.AheadDay == now.Format(dateFmt) {
+		today.Allowance += rec.Ahead
+	}
+	if today.Learned, err = s.firstReviewedToday(now); err != nil {
+		return nil, nil, today, err
+	}
+	today.Waiting = len(waiting)
+	today.Left = min(max(today.Allowance-today.Learned, 0), len(waiting))
+	return studied, waiting, today, nil
+}
+
+// firstReviewedToday counts the cards whose first review was today.
+func (s *Store) firstReviewedToday(now time.Time) (int, error) {
+	db, err := s.progress()
+	if err != nil {
+		return 0, err
+	}
+	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	var n int
+	err = db.QueryRow(`SELECT count(*) FROM (SELECT min(at) AS first FROM reviews GROUP BY card_id) WHERE first >= ?`,
+		start.Format(time.RFC3339)).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("new words today: %w", err)
+	}
+	return n, nil
+}
+
+// starterPages are learned first, in this order: the words an English
+// speaker meeting Chinese wants on day one.
+var starterPages = []string{"vocabulary/greetings.md", "vocabulary/numbers.md", "vocabulary/family.md"}
+
+// Pages the learner chose words for: kept from a reading, or from their
+// own frequency list. Their words come before the rest.
+var chosenPages = []string{sentencePage, frequencyPage}
+
+// newRank orders the new cards: words the learner chose, then by HSK
+// level (HSK1 first, unlevelled last), the starter pages leading HSK1,
+// then vocabulary before characters before grammar. Ties keep the wiki's
+// order, which keeps a page's words in its table's order.
+type newRank struct{ level map[string]int }
+
+func (s *Store) newRanks() (newRank, error) {
+	pages, err := s.ListPages()
+	if err != nil {
+		return newRank{}, err
+	}
+	r := newRank{level: make(map[string]int, len(pages))}
+	for _, p := range pages {
+		r.level[p.Path] = levelRank(p.Level)
+	}
+	return r, nil
+}
+
+func (r newRank) of(c model.Card) int {
+	page, _, _ := strings.Cut(c.ID, "#")
+	if slices.Contains(chosenPages, page) {
+		return 0
+	}
+	rank := r.level[page] * 100
+	if i := slices.Index(starterPages, page); i >= 0 {
+		return rank + i
+	}
+	switch c.Type {
+	case model.CardVocabulary:
+		return rank + 10
+	case model.CardCharacter:
+		return rank + 20
+	}
+	return rank + 30
+}
+
+// levelRank reads "HSK3" as 3; anything else (unlevelled, "advanced") as 7.
+func levelRank(level string) int {
+	if len(level) == 4 && strings.HasPrefix(level, "HSK") && level[3] >= '1' && level[3] <= '6' {
+		return int(level[3] - '0')
+	}
+	return 7
+}
