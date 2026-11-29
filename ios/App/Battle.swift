@@ -1,7 +1,8 @@
 import AVKit
 import SwiftUI
 
-/// A road battle, as the engine's battle calls report it (mobile/battle.go).
+/// A battle, as the engine's battle calls report it (mobile/battle.go): on
+/// the road, or the Inner Demon or a nightmare at camp.
 struct Battle: Decodable, Equatable, Sendable {
     struct Fighter: Decodable, Equatable, Sendable {
         let name: String
@@ -61,7 +62,7 @@ struct Battle: Decodable, Equatable, Sendable {
         let error: String?
     }
 
-    let kind: String // encounter or stage
+    let kind: String // encounter, stage, baigu, inner or nightmare
     let stage: Stage?
     let foe: Fighter
     let player: Fighter
@@ -76,27 +77,37 @@ struct Battle: Decodable, Equatable, Sendable {
     let phases: [String]?
     let last: Turn?
     let result: Result?
+    let baigu: Baigu? // the White Bone Demon's disguises, in place of questions
 
     /// Whether this fight is against a boss.
     var boss: Bool { foe.rank == "boss" }
 }
 
-/// What a battle is started by: a soldier met, or the open tribulation.
+/// What a battle is started by: a soldier met, the open tribulation, or
+/// a fight at camp.
 enum BattleStart: Identifiable, Equatable, Sendable {
     case encounter(String)
     case stage
+    case innerDemon
+    case nightmare
 
     var id: String {
         switch self {
         case .encounter(let name): "encounter-\(name)"
         case .stage: "stage"
+        case .innerDemon: "inner"
+        case .nightmare: "nightmare"
         }
     }
+
+    /// Whether it is fought at camp, and returns there.
+    var atCamp: Bool { self == .innerDemon || self == .nightmare }
 }
 
 /// A move in a battle.
 enum BattleMove: Sendable {
     case choose(Int), answer(String), lay(Int), undo, timeOut, ability(String), nextFoe, state
+    case unmask(Int), onward // the White Bone Demon's disguises
 
     /// Whether the move answers the question outright.
     var answers: Bool {
@@ -117,6 +128,8 @@ extension Engine {
             switch start {
             case .encounter(let name): h.core.startEncounter(name, error: e)
             case .stage: h.core.startStage(e)
+            case .innerDemon: h.core.startInnerDemon(e)
+            case .nightmare: h.core.startNightmare(e)
             }
         }
     }
@@ -133,6 +146,8 @@ extension Engine {
             case .ability(let name): h.core.useAbility(name, error: e)
             case .nextFoe: h.core.nextFoe(e)
             case .state: h.core.battleState(e)
+            case .unmask(let i): h.core.baiguChoose(i, error: e)
+            case .onward: h.core.baiguNext(e)
             }
         }
     }

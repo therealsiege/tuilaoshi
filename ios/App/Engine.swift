@@ -112,6 +112,11 @@ final class Engine {
             handle = try await Self.open(wiki: wiki, progress: progress)
             // UI tests meet a soldier on every step onto wild ground.
             if ProcessInfo.processInfo.arguments.contains("-force-encounter") { handle?.core.forceEncounters(true) }
+            // UI tests start at a later tribulation: -reach-stage 20.
+            let args = ProcessInfo.processInfo.arguments
+            if let i = args.firstIndex(of: "-reach-stage"), i + 1 < args.count, let n = Int(args[i + 1]) {
+                try? handle?.core.reachStage(n)
+            }
             _ = try? await settings()
             await syncNow()
             await refresh()
