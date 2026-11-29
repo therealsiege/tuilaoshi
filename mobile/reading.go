@@ -5,16 +5,19 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/therealsiege/tuilaoshi/internal/journey"
 	"github.com/therealsiege/tuilaoshi/internal/model"
+	"github.com/therealsiege/tuilaoshi/internal/pinyin"
 	"github.com/therealsiege/tuilaoshi/internal/segment"
 	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
 
-// Reading on the phone: the wiki's readings and the journey episodes the
-// pilgrimage has reached, split into words and glossed, as the Mac's
-// reader does. Private episodes (wiki/private) are never in the app.
+// Reading on the phone: the wiki's readings, the dialogues of the
+// learner's courses and episodes (wiki/private, which ships only in the
+// learner's own build), and the journey episodes the pilgrimage has
+// reached, split into words and glossed, as the Mac's reader does.
 
 type readingItem struct {
 	ID    string `json:"id"`
@@ -34,10 +37,14 @@ type readingLine struct {
 	Speaker string  `json:"speaker,omitempty"`
 	Tokens  []token `json:"tokens"`
 	English string  `json:"english,omitempty"`
+	Pinyin  string  `json:"pinyin,omitempty"`
+	StartMs int64   `json:"startMs,omitempty"` // where the line is spoken in the audio
+	EndMs   int64   `json:"endMs,omitempty"`
 }
 
-// Readings lists what can be read, as JSON: the wiki's readings, then the
-// journey episodes reached so far.
+// Readings lists what can be read, as JSON: the wiki's readings, the
+// learner's course dialogues and episodes, then the journey episodes
+// reached so far.
 func (c *Core) Readings() (string, error) {
 	readings, err := c.store.ListPagesByType("reading")
 	if err != nil {
@@ -46,6 +53,17 @@ func (c *Core) Readings() (string, error) {
 	out := []readingItem{}
 	for _, p := range readings {
 		out = append(out, readingItem{ID: "page:" + p.Path, Title: p.Title, Tag: p.Level})
+	}
+	private, err := c.store.PrivateEpisodes()
+	if err != nil {
+		return "", err
+	}
+	for _, e := range private {
+		tag := e.Course
+		if tag == "" {
+			tag = "your episode"
+		}
+		out = append(out, readingItem{ID: "private:" + e.Source, Title: e.Title, Tag: tag})
 	}
 	eps, err := c.reachedEpisodes()
 	if err != nil {
@@ -70,14 +88,32 @@ func (c *Core) reachedEpisodes() ([]model.Episode, error) {
 	return journey.ReachedEpisodes(journey.Pilgrimage(pages, cleared).Tribulation), nil
 }
 
-// Reading opens one item from Readings as JSON: its title and its lines
-// split into words, each word glossed by the text's own vocabulary first
-// and then the learner's decks.
+// episodeLines are an episode's lines for reading, with their timings.
+func episodeLines(e model.Episode) []readingLine {
+	var lines []readingLine
+	for _, l := range e.Lines {
+		en := l.English
+		if l.Original {
+			en = "原文, from the novel: " + en
+		}
+		lines = append(lines, readingLine{Speaker: l.Speaker, Tokens: []token{{Text: l.Chinese}}, English: en, Pinyin: l.Pinyin,
+			StartMs: l.Start.Milliseconds(), EndMs: l.End.Milliseconds()})
+	}
+	return lines
+}
+
+// Reading opens one item from Readings, or a told chapter ("story:N",
+// see Storyteller), as JSON: its title, its audio when
+// it has a recording, and its lines split into words. Each word is
+// glossed by the text's own vocabulary first and then the learner's
+// decks, and carries its pinyin: from the line's own pinyin, else the
+// glosses, else the characters' readings in the decks.
 func (c *Core) Reading(id string) (string, error) {
 	kind, key, _ := strings.Cut(id, ":")
-	var title string
+	var title, audio string
 	var lines []readingLine
 	var vocab []model.Card
+	dict := pinyin.NewDict() // readings of characters, for words with no other pinyin
 	switch kind {
 	case "page":
 		p, err := c.store.ReadPage(key)
@@ -88,70 +124,108 @@ func (c *Core) Reading(id string) (string, error) {
 		for _, l := range wiki.ReadingText(p.Body) {
 			lines = append(lines, readingLine{Tokens: []token{{Text: l}}})
 		}
+	case "story":
+		var err error
+		if title, lines, vocab, err = c.storyReading(key); err != nil {
+			return "", err
+		}
+	case "private":
+		eps, err := c.store.PrivateEpisodes()
+		if err != nil {
+			return "", err
+		}
+		for _, e := range eps {
+			if e.Source == key {
+				title, audio, lines = e.Title, e.Audio, episodeLines(e)
+			}
+			for _, l := range e.Lines {
+				dict.AddText(l.Chinese, l.Pinyin)
+			}
+		}
 	case "episode":
 		eps, err := c.reachedEpisodes()
 		if err != nil {
 			return "", err
 		}
 		for _, e := range eps {
-			if e.Title != key {
-				continue
-			}
-			title, vocab = e.Title, journey.StoryGlossary()
-			for _, l := range e.Lines {
-				en := l.English
-				if l.Original {
-					en = "原文, from the novel: " + en
-				}
-				lines = append(lines, readingLine{Speaker: l.Speaker, Tokens: []token{{Text: l.Chinese}}, English: en})
+			if e.Title == key {
+				title, vocab, lines = e.Title, journey.StoryGlossary(), episodeLines(e)
 			}
 		}
 	}
 	if title == "" {
 		return "", fmt.Errorf("nothing to read called %q", id)
 	}
-	g, err := c.glosser(vocab)
+	g, err := c.glosser(vocab, dict)
 	if err != nil {
 		return "", err
 	}
 	for i := range lines {
-		lines[i].Tokens = g.split(lines[i].Tokens[0].Text)
+		lines[i].Tokens = g.split(lines[i].Tokens[0].Text, lines[i].Pinyin)
 	}
-	data, err := json.Marshal(map[string]any{"title": title, "lines": lines})
+	data, err := json.Marshal(map[string]any{"title": title, "audio": audio, "lines": lines})
 	return string(data), err
 }
 
 // glosser splits Chinese text into words glossed by a text's own
-// vocabulary first and then the learner's decks.
+// vocabulary first and then the learner's decks, with the characters'
+// readings for words neither glosses.
 type glosser struct {
 	decks    map[string][]model.Card
 	glossary map[string]model.Card
 	known    map[string]bool
+	dict     *pinyin.Dict
 }
 
-func (c *Core) glosser(vocab []model.Card) (glosser, error) {
+// glosser glosses by vocab and the decks, adding both's readings to dict
+// (a new one when dict is nil).
+func (c *Core) glosser(vocab []model.Card, dict *pinyin.Dict) (glosser, error) {
 	decks, err := c.decks()
 	if err != nil {
 		return glosser{}, err
 	}
-	g := glosser{decks: decks, glossary: map[string]model.Card{}, known: map[string]bool{}}
+	if dict == nil {
+		dict = pinyin.NewDict()
+	}
+	g := glosser{decks: decks, glossary: map[string]model.Card{}, known: map[string]bool{}, dict: dict}
 	for w, cs := range decks {
 		g.glossary[w], g.known[w] = cs[0], true
+		dict.Add(w, cs[0].Pinyin)
 	}
 	for _, v := range vocab {
 		g.glossary[v.Chinese], g.known[v.Chinese] = v, true // the text's own meaning first
+		dict.Add(v.Chinese, v.Pinyin)
 	}
 	return g, nil
 }
 
-// split is text in words, each word known glossed with its pinyin and English.
-func (g glosser) split(text string) []token {
+// split is a line in words, each word known glossed with its pinyin and
+// English. A word's pinyin is from linePinyin when it spells the line,
+// else the glosses, else the characters' readings.
+func (g glosser) split(text, linePinyin string) []token {
+	syl := pinyin.ForHan(text, linePinyin) // a syllable a character, when the line's pinyin spells it
+	han := 0
 	toks := []token{}
 	for _, t := range segment.Split(text, g.known) {
 		tok := token{Text: t.Text, Word: t.Word}
+		n := 0
+		for _, r := range t.Text {
+			if unicode.Is(unicode.Han, r) {
+				n++
+			}
+		}
 		if w, ok := g.glossary[t.Text]; ok && t.Word {
 			tok.Pinyin, tok.English, tok.InDeck = w.Pinyin, w.English, len(g.decks[t.Text]) > 0
 		}
+		if t.Word && n > 0 {
+			switch {
+			case syl != nil && han+n <= len(syl):
+				tok.Pinyin = strings.Join(syl[han:han+n], "")
+			case tok.Pinyin == "":
+				tok.Pinyin = g.dict.Word(t.Text)
+			}
+		}
+		han += n
 		toks = append(toks, tok)
 	}
 	return toks

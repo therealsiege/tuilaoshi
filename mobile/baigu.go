@@ -84,8 +84,8 @@ func (c *Core) toBaigu(bg *fight.Baigu) *baiguView {
 	for i, x := range bg.Trial.Disguises {
 		out.Disguises = append(out.Disguises, baiguDisguise{x.Name, x.English, x.Skill, bg.Seen(i)})
 	}
-	if g, err := c.glosser(journey.StoryGlossary()); err == nil {
-		out.Tokens = g.split(r.Text)
+	if g, err := c.glosser(journey.StoryGlossary(), nil); err == nil {
+		out.Tokens = g.split(r.Text, "")
 	}
 	for _, j := range bg.Order {
 		ch := baiguChoice{Chinese: r.Choices[j]}
