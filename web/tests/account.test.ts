@@ -16,6 +16,7 @@ async function seed(user: string) {
   await s.putExport(user, "mac", { "journey.yaml": "gold: 2\n" }, now);
   await s.createPairing(`${user}-code`, user, "iphone", new Date(now.getTime() + 600_000), now);
   await s.bump(claudeKey(user), "2026-11-28", 10);
+  await s.setAccountEmail(user, `${user}@example.com`, now);
 }
 
 describe("DELETE /api/account", () => {
@@ -28,6 +29,7 @@ describe("DELETE /api/account", () => {
     expect(await s.listExports("user-1")).toEqual([]);
     expect(await s.claimPairing("user-1-code", "mac", now)).toEqual({ ok: false, reason: "missing" });
     expect(await s.bump(claudeKey("user-1"), "2026-11-28", 1)).toBe(1); // the count starts again
+    expect(await s.accountEmail("user-1")).toBeNull();
   });
 
   it("refuses every earlier token, from any device, with 401", async () => {

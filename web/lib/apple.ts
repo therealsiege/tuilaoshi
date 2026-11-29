@@ -33,6 +33,12 @@ export async function verifyAppleToken(token: string): Promise<JWTPayload> {
 export function allowed(payload: JWTPayload): boolean {
   const list = config.allowList();
   if (typeof payload.sub === "string" && list.includes(payload.sub.toLowerCase())) return true;
+  const email = verifiedEmail(payload);
+  return email !== null && list.includes(email);
+}
+
+// verifiedEmail is the token's email, lower-cased, when Apple verified it.
+export function verifiedEmail(payload: JWTPayload): string | null {
   const verified = payload.email_verified === true || payload.email_verified === "true";
-  return verified && typeof payload.email === "string" && list.includes(payload.email.toLowerCase());
+  return verified && typeof payload.email === "string" && payload.email ? payload.email.toLowerCase() : null;
 }
