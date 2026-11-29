@@ -18,6 +18,9 @@ import (
 // whole wiki. Mac and iPhone share this rule through DueItems and
 // StudyCards.
 
+// keptPerDay is how many overdue cards KeepPageReviews brings due a day.
+const keptPerDay = 100
+
 // StudyAheadStep is how many more new words studying ahead adds to today.
 const StudyAheadStep = 10
 
@@ -196,4 +199,56 @@ func levelRank(level string) int {
 		return int(level[3] - '0')
 	}
 	return 7
+}
+
+// KeepPageReviews saves, as the game's own schedule, every card whose page
+// frontmatter says it was reviewed (tutoring sessions write last_reviewed)
+// and which has no saved schedule yet. The gentle start ignores page
+// frontmatter, so without this a wiki studied outside the game would start
+// over at a day's new words. It is a one-time step for that wiki, run from
+// the Mac; the iPhone's bundled wiki never runs it. It returns how many
+// cards it kept. Cards already overdue are spread over the coming days,
+// keptPerDay a day from today, so the history doesn't arrive as one pile.
+func (s *Store) KeepPageReviews(now time.Time) (int, error) {
+	cards, err := s.DrillableCards()
+	if err != nil {
+		return 0, err
+	}
+	schedules, err := s.readSchedules()
+	if err != nil {
+		return 0, err
+	}
+	db, err := s.progress()
+	if err != nil {
+		return 0, err
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
+	n, overdue := 0, 0
+	for _, c := range cards {
+		if _, ok := schedules[c.ID]; ok || c.LastReviewed.IsZero() {
+			continue
+		}
+		introduced := c.Introduced
+		if introduced.IsZero() {
+			introduced = c.LastReviewed
+		}
+		next := c.NextReview
+		if next.IsZero() {
+			next = c.LastReviewed.AddDate(0, 0, max(c.ReviewInterval, 1))
+		}
+		if !next.After(now) {
+			next = now.AddDate(0, 0, overdue/keptPerDay)
+			overdue++
+		}
+		if _, err := tx.Exec(`INSERT INTO schedules (card_id, introduced, last_reviewed, review_interval, next_review) VALUES (?, ?, ?, ?, ?)`,
+			c.ID, FormatDate(introduced), FormatDate(c.LastReviewed), c.ReviewInterval, FormatDate(next)); err != nil {
+			return 0, err
+		}
+		n++
+	}
+	return n, tx.Commit()
 }

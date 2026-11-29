@@ -188,3 +188,28 @@ func TestNoNewWordsADayStillReviewsAndBattlesHaveWords(t *testing.T) {
 		t.Errorf("after marking two known: %+v %v", today, err)
 	}
 }
+
+func TestPagesReviewedInTutoringKeepTheirSchedule(t *testing.T) {
+	s := gentleWiki(t)
+	now := time.Date(2026, 11, 29, 9, 0, 0, 0, time.Local)
+	n, err := s.KeepPageReviews(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n == 0 {
+		t.Fatal("no page reviews kept")
+	}
+	if again, err := s.KeepPageReviews(now); err != nil || again != 0 {
+		t.Errorf("a second run kept %d more (%v), want none", again, err)
+	}
+	today, err := s.NewToday(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if today.Waiting != 0 {
+		t.Errorf("%d cards still new after keeping every reviewed page", today.Waiting)
+	}
+	if due := dueIDs(t, s, now); len(due) != min(n, keptPerDay) {
+		t.Errorf("%d due today, want %d of the %d overdue cards", len(due), min(n, keptPerDay), n)
+	}
+}
