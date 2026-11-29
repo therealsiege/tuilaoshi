@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -19,6 +20,7 @@ func main() {
 	export := flag.String("export", "", "write your progress as readable files into this folder, then exit")
 	importDir := flag.String("import", "", "read progress exported with -export (e.g. from another Mac), then exit")
 	deck := flag.String("deck", "", "write your studied and hard words to this CSV file for Anki or Pleco, then exit")
+	keepReviews := flag.Bool("keep-page-reviews", false, "keep the reviews your wiki pages record (from tutoring sessions) as the game's schedule, so the gentle start doesn't treat them as new; then exit")
 	syncDir := flag.String("sync", os.Getenv(SyncDirEnv), "a shared folder (iCloud Drive, say) to sync progress through with your other Macs; alone, sync once and exit")
 	remindNow := flag.Bool("remind", false, "show today's study reminder as a notification, then exit (make reminder schedules it)")
 	pairCode := flag.String("pair", "", "pair this Mac with your account using the code the iPhone app shows, so progress syncs through the game's server; then exit")
@@ -66,6 +68,16 @@ func main() {
 			fmt.Fprintf(os.Stderr, "mandarin: %v\n", err)
 			os.Exit(1)
 		}
+		return
+	}
+
+	if *keepReviews {
+		n, err := wiki.NewStore(dir).KeepPageReviews(time.Now())
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "mandarin: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Printf("Kept the reviews of %d cards from your wiki pages.\n", n)
 		return
 	}
 

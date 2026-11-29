@@ -156,7 +156,7 @@ func TestStoneHintPaysCopper(t *testing.T) {
 	m := worldAt(t, 11)
 	m, _ = m.Update(press("s"))
 	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlH})
-	if !strings.Contains(m.View(), "yí lù píng ān") {
+	if !strings.Contains(m.View(), "yī lù píng ān") {
 		t.Fatalf("hint not shown:\n%s", m.View())
 	}
 	m, _ = m.Update(press("一路平安"))

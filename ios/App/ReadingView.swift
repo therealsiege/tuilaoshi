@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 /// Something to read, as the Go engine's Readings() lists it.
@@ -21,12 +22,36 @@ struct Reading: Decodable {
         let speaker: String?
         let tokens: [Token]
         let english: String?
+        let pinyin: String?
+        let startMs: Int?
+        let endMs: Int?
 
         var text: String { tokens.map(\.text).joined() }
     }
 
     let title: String
+    let audio: String?
     let lines: [Line]
+}
+
+/// Plays a stretch of a text's recording: the line a learner is reading.
+@MainActor final class ClipPlayer {
+    private var player: AVAudioPlayer?
+    private var stop: Task<Void, Never>?
+
+    func play(_ path: String, from start: Int, to end: Int) {
+        stop?.cancel()
+        player?.stop()
+        guard let p = try? AVAudioPlayer(contentsOf: URL(fileURLWithPath: path)) else { return }
+        try? AVAudioSession.sharedInstance().setCategory(.playback)
+        p.currentTime = Double(start) / 1000
+        p.play()
+        player = p
+        stop = Task { [weak p] in
+            try? await Task.sleep(for: .milliseconds(end - start))
+            if !Task.isCancelled { p?.stop() }
+        }
+    }
 }
 
 /// The readings and journey episodes reached so far, then the teahouse
@@ -75,6 +100,8 @@ struct ReaderView: View {
     @State private var reading: Reading?
     @State private var selected: (line: Int, token: Reading.Token)?
     @State private var showEnglish = false
+    @State private var showPinyin = false
+    @State private var clips = ClipPlayer()
     @State private var marked: Set<String> = []
     @State private var status = ""
     @State private var error: String?
@@ -98,7 +125,8 @@ struct ReaderView: View {
         .navigationTitle(item.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Toggle("Pinyin", isOn: $showPinyin).toggleStyle(.button)
                 Toggle("English", isOn: $showEnglish).toggleStyle(.button)
             }
         }
@@ -114,13 +142,19 @@ struct ReaderView: View {
             }
             FlowLayout(spacing: 0, lineSpacing: 6) {
                 ForEach(Array(line.tokens.enumerated()), id: \.offset) { _, tok in
-                    Text(tok.text)
-                        .font(.system(size: 24))
-                        .background(highlight(i, tok), in: .rect(cornerRadius: 4))
-                        .foregroundStyle(marked.contains(tok.text) ? Theme.cinnabar : .primary)
-                        .onTapGesture { if tok.word { selected = (i, tok); status = "" } }
-                        .accessibilityAddTraits(tok.word ? .isButton : [])
-                        .accessibilityIdentifier(tok.word ? "word" : "")
+                    VStack(spacing: 0) {
+                        if showPinyin {
+                            // Pinyin over each word in its tones' colours; a blank over punctuation keeps the row even.
+                            if tok.word, let p = tok.pinyin { Pinyin.coloured(p).font(.caption) } else { Text(" ").font(.caption) }
+                        }
+                        Text(tok.text).font(.system(size: 24))
+                    }
+                    .background(highlight(i, tok), in: .rect(cornerRadius: 4))
+                    .foregroundStyle(marked.contains(tok.text) ? Theme.cinnabar : .primary)
+                    .onTapGesture { if tok.word { selected = (i, tok); status = "" } }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(tok.word ? .isButton : [])
+                    .accessibilityIdentifier(tok.word ? "word" : "")
                 }
             }
             if showEnglish, let en = line.english { Text(en).font(.callout).foregroundStyle(.secondary) }
@@ -138,7 +172,7 @@ struct ReaderView: View {
                 Text(tok.text).font(.system(size: 34))
                 if let p = tok.pinyin { Pinyin.coloured(p).font(.title3.italic()) }
                 Spacer()
-                Button { Speaker.chinese(line.text) } label: { Image(systemName: "speaker.wave.2") }
+                Button { hear(line) } label: { Image(systemName: "speaker.wave.2") }
                     .accessibilityLabel("Read the line aloud")
             }
             Text(tok.english ?? "Not in your decks or this text's word list yet.")
@@ -155,6 +189,15 @@ struct ReaderView: View {
         .padding()
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.background.secondary)
+    }
+
+    /// The line from the text's own recording when it has one, else read aloud.
+    private func hear(_ line: Reading.Line) {
+        if let audio = reading?.audio, !audio.isEmpty, let start = line.startMs, let end = line.endMs, end > start {
+            clips.play(audio, from: start, to: end)
+        } else {
+            Speaker.chinese(line.text)
+        }
     }
 
     private func mark(_ tok: Reading.Token) async {
