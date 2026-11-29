@@ -27,9 +27,10 @@ type report struct {
 	lessons, episodes, withAudio, lines, timed, fallback int
 	words, wordsNoExample, grammarLinked, grammarPages   int
 	noPinyin, noEnglish, translated                      int
+	ocr                                                  ocrCounts
 }
 
-func build(o options, lessons []Lesson, tmp string) error {
+func build(o options, src source, lessons []Lesson, tmp string) error {
 	d := courseDict(o.wiki, lessons)
 	fillPinyin(lessons, d)
 	if o.translate {
@@ -44,11 +45,11 @@ func build(o options, lessons []Lesson, tmp string) error {
 		fmt.Printf("wrote examples for %d words no sentence of the course uses\n", inventExamples(lessons))
 	}
 	if o.audio {
-		if err := placeAudio(o, lessons, tmp); err != nil {
+		if err := placeAudio(o, src, lessons, tmp); err != nil {
 			return err
 		}
 	}
-	w := writer{wiki: o.wiki, today: time.Now(), links: grammarLinks(o.wiki)}
+	w := writer{wiki: o.wiki, c: src.course, today: time.Now(), links: grammarLinks(o.wiki)}
 	var r report
 	for li := range lessons {
 		l := &lessons[li]
@@ -80,43 +81,6 @@ func build(o options, lessons []Lesson, tmp string) error {
 		return err
 	}
 	r.print()
-	return nil
-}
-
-// placeAudio transcribes the CDs of the parts the lessons are in and finds
-// each text's recording among them.
-func placeAudio(o options, lessons []Lesson, tmp string) error {
-	tracks := map[int][]track{}
-	for _, l := range lessons {
-		part := 1
-		if l.Number > 11 {
-			part = 2
-		}
-		if _, done := tracks[part]; done {
-			continue
-		}
-		paths, err := partTracks(o.books, part)
-		if err != nil {
-			return err
-		}
-		for i, p := range paths {
-			tr, err := transcribe(p, o, tmp)
-			if err != nil {
-				return fmt.Errorf("transcribe %s: %w", filepath.Base(p), err)
-			}
-			tracks[part] = append(tracks[part], tr)
-			debugf("  part %d: heard %d of %d\n", part, i+1, len(paths))
-		}
-	}
-	for li := range lessons {
-		part := 1
-		if lessons[li].Number > 11 {
-			part = 2
-		}
-		for ti := range lessons[li].Texts {
-			findAudio(&lessons[li].Texts[ti], tracks[part])
-		}
-	}
 	return nil
 }
 
@@ -163,6 +127,10 @@ func (w writer) linkFor(g *GrammarPoint) string {
 
 func (r *report) add(l Lesson) {
 	r.lessons++
+	r.ocr.lines += l.OCR.lines
+	r.ocr.low += l.OCR.low
+	r.ocr.mid += l.OCR.mid
+	r.ocr.high += l.OCR.high
 	for _, t := range l.Texts {
 		r.episodes++
 		if t.Audio != nil {
@@ -210,4 +178,7 @@ func (r report) print() {
 	fmt.Printf("vocabulary words %d (without pinyin, meaning or example: %d), grammar points linked %d, grammar pages %d\n",
 		r.words, r.wordsNoExample, r.grammarLinked, r.grammarPages)
 	fmt.Printf("lines and examples without pinyin %d, without English %d\n", r.noPinyin, r.noEnglish)
+	if r.ocr.lines > 0 {
+		fmt.Printf("scanned lines read %d: confidence below 0.5 %d, 0.5 to 0.9 %d, 0.9 and up %d\n", r.ocr.lines, r.ocr.low, r.ocr.mid, r.ocr.high)
+	}
 }

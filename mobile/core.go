@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/therealsiege/tuilaoshi/internal/episode"
+	"github.com/therealsiege/tuilaoshi/internal/fight"
 	"github.com/therealsiege/tuilaoshi/internal/journey"
 	"github.com/therealsiege/tuilaoshi/internal/model"
 	"github.com/therealsiege/tuilaoshi/internal/remote"
@@ -29,6 +30,9 @@ type Core struct {
 	event *openEvent // an event or crossing being met (see trail.go)
 	plot  *openPlot  // demons overheard plotting
 	gate  *road.Gate // the grammar gate being taken (see gate.go)
+
+	battle *fight.Run // the battle being fought (see battle.go)
+	forced bool       // every step onto wild ground meets a soldier (UI tests)
 }
 
 // Open opens the wiki in wikiDir (the app bundle's copy, read-only) with

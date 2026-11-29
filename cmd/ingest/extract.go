@@ -91,7 +91,12 @@ func decodeLegacy(text string) string {
 }
 
 // evict gives an iCloud file's download back, keeping it in the cloud.
+// Files outside iCloud (a recording taken out of an archive into scratch)
+// are left alone.
 func evict(path string) {
+	if !strings.Contains(path, "/Documents/") {
+		return
+	}
 	if _, err := run("brctl", "evict", path); err != nil {
 		fmt.Fprintln(os.Stderr, "ingest: evict:", err)
 	}
