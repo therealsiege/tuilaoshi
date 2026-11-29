@@ -33,6 +33,36 @@ final class CoreTests: XCTestCase {
     }
 }
 
+/// The gentle start, from Swift: new words come at the day's allowance,
+/// and studying ahead brings more.
+final class GentleStartTests: XCTestCase {
+    func testNewWordsComeAtTheDailyAllowance() throws {
+        let bundle = Bundle(for: GentleStartTests.self)
+        let wiki = try XCTUnwrap(bundle.url(forResource: "Fixture", withExtension: nil))
+        let progress = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: progress, withIntermediateDirectories: true)
+        var error: NSError?
+        let core = try XCTUnwrap(MobileOpen(wiki.path, progress.path, &error), "\(String(describing: error))")
+        defer { try? core.close() }
+
+        // No new words a day: the fixture's one card, never reviewed, waits.
+        var settings = try JSONDecoder().decode(AppSettings.self, from: Data(core.settings(&error).utf8))
+        XCTAssertEqual(settings.newWords, 10, "ten new words a day by default")
+        settings.newWords = 0
+        try core.saveSettings(String(decoding: try JSONEncoder().encode(settings), as: UTF8.self))
+        var due = -1
+        try core.dueCount(&due)
+        XCTAssertEqual(due, 0)
+
+        try core.studyAhead()
+        try core.dueCount(&due)
+        XCTAssertEqual(due, 1)
+        let cards = try JSONDecoder().decode([Card].self, from: Data(core.dueCards(1, error: &error).utf8))
+        XCTAssertEqual(cards.first?.new, true)
+        XCTAssertEqual(cards.first?.pinyin, "shū")
+    }
+}
+
 /// The journey's content, embedded in the Go engine, loads on iOS.
 final class ContentTests: XCTestCase {
     func testTheEmbeddedContentLoads() throws {
