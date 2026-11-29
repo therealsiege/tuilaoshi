@@ -162,6 +162,54 @@ final class ClaudeTests: XCTestCase {
         XCTAssertTrue(server.bodies.first?.contains("書") ?? false)
     }
 
+    func testTheTutorAnswersWithPinyinOverItsChinese() throws {
+        let (core, h) = try openCore()
+        defer { try? core.close() }
+        let server = try StubServer(reply: "很好！我们读书吧。\nBook is 书 (shū).")
+        let r = try Engine.chat(h, via: ClaudeSession(server: server.url, token: "tok"),
+                                history: [ChatTurn(role: "user", content: "你好"), ChatTurn(role: "assistant", content: "你好！")],
+                                message: "我想读书")
+        XCTAssertEqual(r.spoken, "很好！我们读书吧。")
+        XCTAssertEqual(r.lines.count, 2)
+        let shu = r.lines[0].tokens.first { $0.text == "书" }
+        XCTAssertEqual(shu?.pinyin, "shū")
+        XCTAssertEqual(r.lines[0].tokens.first?.pinyin, "hěn", "a common character is read too")
+        let body = try XCTUnwrap(server.bodies.first)
+        XCTAssertTrue(body.contains("Mandarin Chinese tutor"), "the Mac's tutor prompt")
+        XCTAssertTrue(body.contains("我想读书"))
+    }
+
+    func testSparringOpensAndJudgesAnIdiom() throws {
+        let (core, h) = try openCore()
+        defer { try? core.close() }
+        let server = try StubServer(reply: "VALID: yes\nNOTE: Go on.\nPLAYED: 意气风发 | yì qì fēng fā | high-spirited\nREPLY: 发扬光大 | fā yáng guāng dà | to carry forward")
+        let s = ClaudeSession(server: server.url, token: "tok")
+        let d = try Engine.sparStart(h, via: s, companion: "孙悟空")
+        XCTAssertEqual(d.last.text, "发扬光大")
+        XCTAssertEqual(d.lives, Duel.lives)
+        XCTAssertThrowsError(try Engine.sparPlay(h, via: s, duel: d.json, idiom: "意气"))
+        XCTAssertEqual(server.bodies.count, 1, "a two-character idiom isn't sent")
+        let next = try Engine.sparPlay(h, via: s, duel: d.json, idiom: "意气风发")
+        XCTAssertEqual(next.links, 1)
+        XCTAssertEqual(next.chain.count, 3)
+    }
+
+    func testForbiddenAndOfflineSpendNothingAndSayWhy() throws {
+        let (core, h) = try openCore()
+        defer { try? core.close() }
+        let forbidden = try StubServer(reply: "", status: 403)
+        XCTAssertThrowsError(try Engine.chat(h, via: ClaudeSession(server: forbidden.url, token: "tok"), history: [], message: "你好")) {
+            XCTAssertTrue(ClaudeTrouble.explain($0).contains("invited accounts"), $0.localizedDescription)
+        }
+        XCTAssertThrowsError(try Engine.chat(h, via: ClaudeSession(server: "http://127.0.0.1:1", token: "tok"), history: [], message: "你好")) {
+            XCTAssertTrue(ClaudeTrouble.explain($0).contains("offline"), $0.localizedDescription)
+        }
+        let stub = try StubServer(reply: "x")
+        XCTAssertThrowsError(try Engine.chat(h, via: ClaudeSession(server: stub.url, token: ""), history: [], message: "你好"))
+        XCTAssertThrowsError(try Engine.chat(h, via: ClaudeSession(server: stub.url, token: "tok"), history: [], message: "  "))
+        XCTAssertTrue(stub.bodies.isEmpty, "signed out or empty, nothing reaches the server")
+    }
+
     func testTroubleIsExplained() {
         XCTAssertTrue(ClaudeTrouble.explain(message: "today's Claude limit on the game's server is reached (x)").contains("midnight UTC"))
         XCTAssertTrue(ClaudeTrouble.explain(message: "the game's server didn't accept this device's sign-in; sign in again").contains("Settings"))

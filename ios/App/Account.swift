@@ -12,7 +12,8 @@ final class Account {
     nonisolated static let server = (Bundle.main.object(forInfoDictionaryKey: "TLSServer") as? String ?? "")
         .trimmingCharacters(in: .whitespaces)
 
-    private(set) var token: String? = Keychain.read()
+    /// -signed-out (UI tests) starts signed out, whatever the Keychain holds.
+    private(set) var token: String? = ProcessInfo.processInfo.arguments.contains("-signed-out") ? nil : Keychain.read()
     var error: String?
 
     var signedIn: Bool { token != nil }
