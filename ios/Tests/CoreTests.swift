@@ -99,16 +99,27 @@ final class ShadowTests: XCTestCase {
     }
 }
 
-/// The App Store build carries the wiki's content only: none of the
-/// private material (cartoon episodes, the frequency list) the Mac keeps.
+/// The app goes only to its learner (TestFlight), so it may carry the
+/// courses and episodes he owns (wiki/private/courses, wiki/private/episodes),
+/// but nothing else of the private folder, and never anyone's progress.
 final class BundleTests: XCTestCase {
-    func testTheAppCarriesNoPrivateMaterial() throws {
+    func testTheAppCarriesTheCourseButNoProgress() throws {
         let wiki = try XCTUnwrap(Bundle.main.url(forResource: "wiki", withExtension: nil), "the app should carry the wiki")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: wiki.appending(path: "private").path), "wiki/private must not ship")
         let files = FileManager.default.enumerator(at: wiki, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? []
-        let media = files.filter { ["srt", "mp3", "mp4", "m4a", "wav"].contains($0.pathExtension.lowercased()) }
-        XCTAssertEqual(media.map(\.lastPathComponent), [], "no subtitles or audio may ship")
-        XCTAssertFalse(files.contains { $0.lastPathComponent == "frequency.yaml" }, "the frequency list must not ship")
-        XCTAssertFalse(files.contains { $0.lastPathComponent.hasPrefix("progress.db") }, "nobody's progress may ship")
+        let root = wiki.standardizedFileURL.path + "/"
+        let paths = files.map { $0.standardizedFileURL.path.replacingOccurrences(of: root, with: "") }
+        let privateOther = paths.filter {
+            $0.hasPrefix("private/") && !$0.hasPrefix("private/courses") && !$0.hasPrefix("private/episodes")
+        }
+        XCTAssertEqual(privateOther, [], "only courses and episodes may ship from wiki/private")
+        let media = paths.filter { ["srt", "mp3", "mp4", "m4a", "wav"].contains(($0 as NSString).pathExtension.lowercased()) }
+        XCTAssertEqual(media.filter { !$0.hasPrefix("private/") }, [], "subtitles and audio ship only as the learner's own course")
+        XCTAssertFalse(paths.contains { ($0 as NSString).lastPathComponent == "frequency.yaml" }, "the frequency list must not ship")
+        let progress = paths.filter {
+            let name = ($0 as NSString).lastPathComponent
+            return name.hasPrefix("progress.db") || $0.hasPrefix("backups/") || $0.hasPrefix("saves/") || $0.contains("/saves/")
+                || ["journey.yaml", "study.yaml", "word-schedule.yaml", "settings.yaml", "forge.yaml", "crash.log"].contains($0)
+        }
+        XCTAssertEqual(progress, [], "nobody's progress, backups or saves may ship")
     }
 }
