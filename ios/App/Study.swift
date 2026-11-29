@@ -9,6 +9,8 @@ struct Card: Decodable, Identifiable, Hashable, Sendable {
     let examples: [String]?
     let cloze: String?
     let sentence: String?
+    /// A new word, first met today: its pinyin shows from the start.
+    let new: Bool?
 }
 
 /// How a session asks about each card.
@@ -96,6 +98,24 @@ final class StudySession {
         loading = false
     }
 
+    /// Brings ten more new words into today and starts on them.
+    func studyAhead() async {
+        do {
+            try await engine.studyAhead()
+        } catch {
+            self.error = "Couldn't add new words: \(error.localizedDescription)"
+            return
+        }
+        await finish() // the answers so far count as their own session
+        cards = []
+        index = 0
+        answers = []
+        finished = false
+        revealed = false
+        loading = true
+        await load()
+    }
+
     /// Records a rating (0 again, 1 hard, 2 good, 3 easy) and moves on.
     func rate(_ rating: Int) async {
         guard let card else { return }
@@ -106,7 +126,7 @@ final class StudySession {
             index += 1
             revealed = false
             typed = ""
-            if card == nil { await finish() }
+            if self.card == nil { await finish() } // self.card: the local card is the one just rated
         } catch {
             self.error = "Couldn't save that answer: \(error.localizedDescription)"
         }

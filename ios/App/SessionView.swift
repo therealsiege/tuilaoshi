@@ -48,7 +48,11 @@ struct SessionView: View {
         VStack(spacing: 12) {
             switch session.mode {
             case .review, .recognition:
+                if card.new == true && !session.revealed {
+                    Text("New word").font(.caption.bold()).foregroundStyle(Theme.jade).accessibilityIdentifier("card.new")
+                }
                 Text(card.chinese).font(.system(size: 64))
+                if card.new == true && !session.revealed { Pinyin.coloured(card.pinyin).font(.title2.italic()) }
                 if session.revealed { answer(card, showChinese: false) }
             case .production:
                 Text(card.english).font(.title2).multilineTextAlignment(.center)
@@ -153,6 +157,12 @@ struct SessionView: View {
             Text(session.answers.isEmpty
                  ? "No cards are due for this mode right now."
                  : "\(right) of \(session.answers.count) remembered. They're saved, and camp is updated.")
+        } actions: {
+            if session.mode != .sentence {
+                Button("Study 10 more new words") { Task { await session.studyAhead() } }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("study.ahead")
+            }
         }
     }
 }

@@ -15,7 +15,7 @@ import (
 	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
 
-var day = time.Date(2026, 11, 22, 9, 0, 0, 0, time.Local)
+var day = time.Date(2026, 11, 22, 9, 0, 0, 0, time.UTC)
 
 // worldAt is the road with stages 1..cleared won and nothing mastered.
 func worldAt(t *testing.T, cleared int) Model {
@@ -156,7 +156,7 @@ func TestStoneHintPaysCopper(t *testing.T) {
 	m := worldAt(t, 11)
 	m, _ = m.Update(press("s"))
 	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlH})
-	if !strings.Contains(m.View(), "yí lù píng ān") {
+	if !strings.Contains(m.View(), "yī lù píng ān") {
 		t.Fatalf("hint not shown:\n%s", m.View())
 	}
 	m, _ = m.Update(press("一路平安"))

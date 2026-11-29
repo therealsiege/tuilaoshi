@@ -45,6 +45,7 @@ type Card struct {
 	LastReviewed   time.Time
 	ReviewInterval int // days
 	NextReview     time.Time
+	New            bool // never reviewed in the game: one of today's new words
 }
 
 // IsDue reports whether the card is due for review on or before the given date.
