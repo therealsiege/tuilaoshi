@@ -56,7 +56,7 @@
 - town: jisai
   officer: 守城的士兵
   officer_english: a soldier on the city wall
-  greeting: 我们的宝塔被偷了，现在外人进城都要检查。
+  greeting: 我们宝塔上的宝贝被偷了，现在外人进城都要检查。
   greeting_english: Our pagoda's treasure was stolen; outsiders entering the city are all checked now.
   questions:
     - {kind: name, ask: "报上你的名字。", english: "State your name."}

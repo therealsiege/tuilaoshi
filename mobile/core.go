@@ -24,8 +24,11 @@ type Core struct {
 	store    *wiki.Store
 	progress string // the app's own folder: progress, pages, downloaded content
 
-	mu   sync.Mutex
-	walk *road.Walk // the road as last loaded (see road.go); nil: load it
+	mu    sync.Mutex
+	walk  *road.Walk // the road as last loaded (see road.go); nil: load it
+	event *openEvent // an event or crossing being met (see trail.go)
+	plot  *openPlot  // demons overheard plotting
+	gate  *road.Gate // the grammar gate being taken (see gate.go)
 }
 
 // Open opens the wiki in wikiDir (the app bundle's copy, read-only) with
@@ -69,10 +72,11 @@ type card struct {
 	Next     string   `json:"next,omitempty"`
 	Cloze    string   `json:"cloze,omitempty"` // an example with the word blanked, for sentence mode
 	Sentence string   `json:"sentence,omitempty"`
+	New      bool     `json:"new,omitempty"` // a new word, first seen today: show its pinyin
 }
 
 func toCard(c model.Card) card {
-	out := card{ID: c.ID, Chinese: c.Chinese, Pinyin: c.Pinyin, English: c.English, Examples: c.Examples, Interval: c.ReviewInterval}
+	out := card{ID: c.ID, Chinese: c.Chinese, Pinyin: c.Pinyin, English: c.English, Examples: c.Examples, Interval: c.ReviewInterval, New: c.New}
 	if !c.NextReview.IsZero() {
 		out.Next = wiki.FormatDate(c.NextReview)
 	}
@@ -105,13 +109,16 @@ func (c *Core) DueCards(limit int) (string, error) {
 	return string(data), err
 }
 
+// StudyAhead lets ten more new words join today's reviews.
+func (c *Core) StudyAhead() error { return c.store.StudyAhead(wiki.StudyAheadStep, time.Now()) }
+
 // Review records an answer to a card (rating 0 again, 1 hard, 2 good,
 // 3 easy) and returns the card's new schedule as JSON.
 func (c *Core) Review(cardID string, rating int) (string, error) {
 	if rating < 0 || rating > 3 {
 		return "", fmt.Errorf("rating %d is not 0-3", rating)
 	}
-	cards, err := c.store.DrillableCards()
+	cards, err := c.store.Deck(time.Now()) // a new word starts afresh
 	if err != nil {
 		return "", err
 	}
@@ -174,6 +181,8 @@ func Today() (string, error) {
 // camp is the numbers camp shows, as the app reads them.
 type camp struct {
 	Due      int        `json:"due"`
+	NewLeft  int        `json:"newLeft"`    // of those due, new words still to learn today
+	Waiting  int        `json:"newWaiting"` // new words not yet learned
 	Streak   int        `json:"streak"`
 	Tongqian int        `json:"tongqian"`
 	Yuanbao  int        `json:"yuanbao"`
@@ -206,6 +215,10 @@ func (c *Core) Camp() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	today, err := c.store.NewToday(time.Now())
+	if err != nil {
+		return "", err
+	}
 	state, err := journey.Calculate(c.store)
 	if err != nil {
 		return "", err
@@ -220,7 +233,7 @@ func (c *Core) Camp() (string, error) {
 	}
 	term, _ := journey.TermOn(time.Now())
 	out := camp{
-		Due: len(due), Streak: c.store.Streak(), Tongqian: purse.Tongqian, Yuanbao: purse.Yuanbao,
+		Due: len(due), NewLeft: today.Left, Waiting: today.Waiting, Streak: c.store.Streak(), Tongqian: purse.Tongqian, Yuanbao: purse.Yuanbao,
 		Rank: state.Rank.Name, RankEN: state.Rank.English, Level: state.Level.N,
 		Learned: state.Counts.Learned, Mastered: state.Counts.Mastered,
 		Party: []string{}, Term: term.Name, TermEN: term.English,
@@ -287,4 +300,12 @@ func PairingCode(server, token string) (string, error) {
 	defer cancel()
 	code, _, err := remote.Client{Base: server, Token: token}.PairingCode(ctx)
 	return code, err
+}
+
+// DeleteAccount deletes the account on the game's server, with everything
+// it keeps for every device. The progress on this device stays.
+func DeleteAccount(server, token string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	return remote.Client{Base: server, Token: token}.DeleteAccount(ctx)
 }
