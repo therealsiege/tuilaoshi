@@ -84,7 +84,11 @@ func TestASoldierMetOnWildGroundIsFought(t *testing.T) {
 	if rm.Tiles[o.Pos.Y][o.Pos.X] != 'G' || o.Kind != "encounter" || o.Soldier == nil {
 		t.Fatalf("a forced encounter on wild ground: %+v", o)
 	}
-	b := must[battleState](t)(c.StartEncounter(o.Soldier.Name))
+	data, err := c.StartEncounter(o.Soldier.Name)
+	if err != nil || !strings.Contains(data, `"abilities":[]`) || !strings.Contains(data, `"party":[]`) {
+		t.Errorf("lists cross as lists, empty or not: %s %v", data, err)
+	}
+	b := must[battleState](t)(c.BattleState())
 	if b.Kind != "encounter" || b.Foe.Name != o.Soldier.Name || b.Foe.HP != b.Foe.MaxHP || b.Foe.Portrait != "portrait-"+o.Soldier.Name || b.Foe.Rank == "" {
 		t.Errorf("the foe: %+v", b.Foe)
 	}
@@ -117,7 +121,7 @@ func TestASoldierMetOnWildGroundIsFought(t *testing.T) {
 		t.Fatal(err)
 	}
 	var tr trailState
-	data, err := c.Trail()
+	data, err = c.Trail()
 	if err != nil || json.Unmarshal([]byte(data), &tr) != nil || tr.HP < b.Player.HP || tr.HP >= tr.MaxHP {
 		t.Errorf("the wounds carry onto the road, healed a little by the answers: trail HP %d, battle %d (%v)", tr.HP, b.Player.HP, err)
 	}

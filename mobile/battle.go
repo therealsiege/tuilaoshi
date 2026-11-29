@@ -247,7 +247,7 @@ func (c *Core) battleJSON() (string, error) {
 
 func (c *Core) toBattle(r *fight.Run) battleState {
 	b := r.Battle
-	out := battleState{Kind: "encounter", Fight: 1, Foes: []string{b.Enemy.Chinese}, Abilities: r.Abilities, Combo: b.Combo, MaxCombo: b.MaxCombo,
+	out := battleState{Kind: "encounter", Fight: 1, Foes: []string{b.Enemy.Chinese}, Abilities: append([]string{}, r.Abilities...), Combo: b.Combo, MaxCombo: b.MaxCombo,
 		Foe:    battleFighter{b.Enemy.Chinese, b.Enemy.Name, b.Rank, portrait(b.Enemy.ImagePath), b.Enemy.HP, b.Enemy.MaxHP},
 		Player: battleFighter{Name: b.Player.Name, HP: b.Player.HP, MaxHP: b.Player.MaxHP}, Party: c.toParty(r)}
 	if s := r.For.Stage; s != nil {
