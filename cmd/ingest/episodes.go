@@ -9,8 +9,11 @@ import (
 )
 
 // episodeDir names a text's episode folder so they sort by lesson.
-func episodeDir(l Lesson, k int) string {
-	return fmt.Sprintf("episodes/ic%d-l%02d-%d", l.Level, l.Number, k+1)
+func (w writer) episodeDir(l Lesson, k int) string {
+	if w.c.dir == "integrated-chinese" {
+		return fmt.Sprintf("episodes/ic%d-l%02d-%d", l.Level, l.Number, k+1)
+	}
+	return fmt.Sprintf("episodes/%s-l%02d-%d", w.c.id, l.Number, k+1)
 }
 
 func srtTime(d time.Duration) string {
@@ -42,7 +45,7 @@ func untimed(lines []Line) {
 // English and pinyin subtitles timed alike, a title file and the audio.
 func (w writer) episode(l Lesson, k int) error {
 	t := l.Texts[k]
-	dir := w.path(episodeDir(l, k))
+	dir := w.path(w.episodeDir(l, k))
 	if err := os.RemoveAll(dir); err != nil {
 		return err
 	}
@@ -64,7 +67,7 @@ func (w writer) episode(l Lesson, k int) error {
 		"en.srt":     srt(t.Lines, func(x Line) string { return x.English }),
 		"pinyin.srt": srt(t.Lines, func(x Line) string { return x.Pinyin }),
 		"title.txt": fmt.Sprintf("Lesson %d · %s\n%s · Lesson %d: %s\n",
-			l.Number, t.Title, courseName, l.Number, l.Title),
+			l.Number, t.Title, w.c.name, l.Number, l.Title),
 	}
 	for name, content := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0644); err != nil {
