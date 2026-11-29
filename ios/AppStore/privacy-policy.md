@@ -17,11 +17,11 @@ Your study progress (review schedules, answers, saves and settings) is kept in t
 ## What the server keeps when you sign in
 
 - **Your Apple user id.** Sign in with Apple gives the app an identity token. The server checks it and keeps the anonymous user id Apple assigns to you for this app. It uses that id as your account key.
-- **Your email address is not kept.** If the token carries a verified email, the server reads it once, to check whether your account is on the list of people allowed to sign in, and then drops it. While the game is in testing, only accounts on that list can sign in.
+- **Your email address is kept only for invited accounts.** If the token carries a verified email, the server reads it to check whether your account is on the invite list for the Claude features. It keeps the email only if the list names it, so your other devices are recognised too, and otherwise drops it. Any Apple Account can sign in, sync and pair a Mac.
 - **A device label**, "iphone" on every iPhone, and the Mac's computer name on a Mac, so your devices can tell their progress apart.
 - **Your study progress**, as each device uploads it when you sync: review schedules, your answers with their times and ratings, and the game's other records (the journey, saves, settings). It is kept so your other devices can download it.
 - **Pairing codes.** When you pair a Mac, the server keeps a six-digit code with your user id for ten minutes. It deletes the code a day after it expires.
-- **Counts against abuse.** The server counts each account's Claude calls per day, to apply a daily limit, and counts pairing attempts per network address per hour, to stop codes being guessed.
+- **Counts against abuse.** The server counts each account's Claude calls per day, to apply a daily limit, each account's sync requests and pairing codes per hour, and pairing attempts per network address per hour, to stop codes being guessed.
 
 ## Claude
 
@@ -38,7 +38,7 @@ Nothing is shared with anyone else, and nothing is sold.
 
 ## How long it is kept
 
-Your study progress and account id are kept until you ask for them to be deleted. Pairing codes are deleted a day after they expire. Signing out removes the session from your device; it does not delete what the server holds.
+Your study progress and account id are kept until you delete your account. You can do that in the app (Settings, Account and sync, Delete account), which removes your progress, any recorded email and the counts, or ask through the support page below. Pairing codes are deleted a day after they expire. Signing out removes the session from your device; it does not delete what the server holds.
 
 ## Your choices
 

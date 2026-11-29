@@ -22,12 +22,11 @@ in syncs study progress with the TuiLaoShi game on a Mac and lets you pair one
 (Pair a Mac shows a code for the Mac's terminal). There are no purchases and
 no other accounts.
 
-[Pick one of the endings below, per Clint's decision.]
-
-- Option A ending: "Any Apple Account can sign in."
-- Option B ending: "The game is in a closed beta: sign-in is limited to an allow-list. Your review account, ACCOUNT, has been added." (Only possible if Apple gives the account in advance; see below.)
+Any Apple Account can sign in. An account can be deleted in Settings, Account and sync, Delete account. Claude-backed features (diary feedback, the storyteller, the Claude gazette) are for invited accounts; a review account sees them explained as invite-only, and every other feature works without them.
 
 ## The sign-in problem
+
+**Decided (Clint, 2026-11-29): Option A.** Open sign-in and sync, the allow-list kept on Claude and the course content (PR #81, on top of account deletion in #70). The rest of this section is the reasoning, kept for reference.
 
 The server admits only Apple accounts on its allow-list (`ALLOW_LIST` in
 Vercel: Apple user ids, or verified emails). A reviewer's Apple Account is
@@ -73,8 +72,7 @@ for the beta testers.
 ### Account deletion
 
 With A, accounts can be made in the app, so the app must also offer to delete
-one (Guideline 5.1.1(v)). The server has no delete route today. The fix: a
-`DELETE /api/account` that removes the user's `device_exports`, `pair_codes`
+one (Guideline 5.1.1(v)). PR #70 adds it: `DELETE /api/account` that removes the user's `device_exports`, `pair_codes`
 and Claude counters, and a Delete account button in Settings, Account and sync.
 The privacy policy promises deletion on request through the support page in
 the meantime.
