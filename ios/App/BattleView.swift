@@ -1,0 +1,369 @@
+import SwiftUI
+import UIKit
+
+/// A road battle, by the Mac's rules: the foe's portrait and HP, the
+/// pilgrim's, the question answered by how well the word is known (picked
+/// from four while learning, its pinyin typed once known, the character
+/// written against a boss: typed for now, handwriting comes later), the
+/// party's abilities and the combo. A boss shows its two phases, its words
+/// and then a sentence laid in tiles as the finishing blow. The end opens
+/// a sheet that goes on to a stage's next foe or back to the road.
+struct BattleView: View {
+    let start: BattleStart
+    /// Back to the road, which reloads, and camp.
+    let done: () async -> Void
+    @Environment(Engine.self) private var engine
+    @State private var battle: Battle?
+    @State private var typed = ""
+    @State private var error: String?
+    @State private var turns = 0 // answers given, for the haptics
+    @State private var busy = false
+    @State private var clip: URL?
+    @State private var shownEntrance = false
+    @State private var secondsLeft = 0
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let battle {
+                    ScrollView {
+                        VStack(spacing: 14) {
+                            header(battle)
+                            foe(battle)
+                            if let phases = battle.phases { PhaseStrip(phases: phases, now: battle.phase ?? "") }
+                            HPBar(label: battle.player.name, hp: battle.player.hp, maxHP: battle.player.maxHP, tint: Theme.jade, id: "battle.player.hp")
+                            if let last = battle.last { TurnBanner(turn: last) }
+                            if let q = battle.question, battle.result == nil { question(q, battle) }
+                            party(battle)
+                            if let error { Text(error).font(.footnote).foregroundStyle(Theme.cinnabar) }
+                        }
+                        .padding()
+                    }
+                } else if let error {
+                    ContentUnavailableView("The battle didn't start", systemImage: "flame", description: Text(error))
+                } else {
+                    ProgressView("A foe approaches…")
+                }
+            }
+            .navigationTitle(start == .stage ? "渡劫 Tribulation" : "遭遇 Encounter")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(battle?.result == nil && battle != nil ? "Flee" : "Close") { Task { await leave() } }
+                        .accessibilityIdentifier("battle.flee")
+                }
+            }
+        }
+        .task { await begin() }
+        .sheet(item: Binding(get: { battle?.result.map { ResultItem(result: $0) } }, set: { _ in })) { item in
+            ResultSheet(result: item.result, stage: battle?.stage, foe: battle?.foe.name ?? "",
+                        next: { Task { await move(.nextFoe) } }, back: { Task { await leave() } })
+                .interactiveDismissDisabled()
+        }
+        .fullScreenCover(item: Binding(get: { clip.map { Clip(url: $0) } }, set: { if $0 == nil { clip = nil } })) { c in
+            CutScenePlayer(url: c.url) { clip = nil }
+        }
+        .sensoryFeedback(trigger: turns) { _, _ in
+            guard let last = battle?.last else { return nil }
+            return last.correct ? .impact(weight: .light, intensity: 0.6) : .impact(flexibility: .soft, intensity: 0.5)
+        }
+        .sensoryFeedback(trigger: battle?.result?.won) { _, won in won == true ? .success : nil }
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in tick() }
+    }
+
+    // MARK: Moves
+
+    private func begin() async {
+        do {
+            let b = try await engine.startBattle(start)
+            show(b)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func move(_ m: BattleMove) async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            let before = battle?.last
+            let b = try await engine.battle(m)
+            error = nil
+            if m.answers || (m.lays && (b.last != before || b.result != nil)), let last = b.last {
+                turns += 1
+                (last.correct ? Cue.right : Cue.wrong).play()
+            }
+            if let r = b.result, battle?.result == nil { (r.won ? Cue.coins : Cue.wrong).play() }
+            show(b)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// Shows the battle, readying the answer box and the timer, and a
+    /// boss's cut scenes before and after.
+    private func show(_ b: Battle) {
+        let fresh = battle?.question?.prompt != b.question?.prompt || battle?.fight != b.fight
+        battle = b
+        if fresh {
+            typed = ""
+            secondsLeft = b.question?.seconds ?? 0
+        }
+        if b.boss, !shownEntrance {
+            shownEntrance = true
+            clip = CutScene.url(b.foe.name, "entrance")
+        }
+        if b.boss, b.result?.won == true, let url = CutScene.url(b.foe.name, "defeat") { clip = url }
+        typing = ["pinyin", "write"].contains(b.question?.mode ?? "") && b.result == nil
+    }
+
+    /// Counts down a burning foe's question; time out is a miss.
+    private func tick() {
+        guard secondsLeft > 0, battle?.result == nil, !busy else { return }
+        secondsLeft -= 1
+        if secondsLeft == 0 { Task { await move(.timeOut) } }
+    }
+
+    private func leave() async {
+        try? await engine.leaveBattle()
+        await done()
+    }
+
+    private func submit() {
+        let text = typed.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return }
+        Task { await move(.answer(text)) }
+    }
+
+    // MARK: Parts
+
+    private func header(_ b: Battle) -> some View {
+        VStack(spacing: 4) {
+            if let s = b.stage {
+                Text("第\(s.number)难 \(s.name)").font(Theme.heading(20))
+                Text(s.english).font(.caption).foregroundStyle(.secondary)
+            }
+            if b.foes.count > 1 {
+                Text("Fight \(b.fight) of \(b.foes.count): " + b.foes.enumerated().map { i, n in i + 1 < b.fight ? "✓\(n)" : i + 1 == b.fight ? "▶\(n)" : n }.joined(separator: " → "))
+                    .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .accessibilityIdentifier("battle.foes")
+            }
+        }
+    }
+
+    private func foe(_ b: Battle) -> some View {
+        VStack(spacing: 8) {
+            ZStack(alignment: .topTrailing) {
+                Group {
+                    if let name = b.foe.portrait, let img = UIImage(named: name) {
+                        Image(uiImage: img).resizable().scaledToFit()
+                    } else {
+                        Text(String(b.foe.name.prefix(1))).font(.system(size: 72, weight: .bold)).foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.slate)
+                    }
+                }
+                .frame(width: 180, height: 180)
+                .clipShape(.rect(cornerRadius: 16))
+                .shadow(radius: 3)
+                .accessibilityLabel("Portrait of \(b.foe.english ?? b.foe.name)")
+                .accessibilityIdentifier("battle.portrait")
+                if b.combo > 1 {
+                    Text("连击 ×\(b.combo)")
+                        .font(.headline.monospacedDigit()).foregroundStyle(.white)
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(Theme.ochre, in: .capsule)
+                        .offset(x: 24, y: -8)
+                        .accessibilityIdentifier("battle.combo")
+                }
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(b.foe.name).font(Theme.heading(24))
+                if let en = b.foe.english { Text(en).font(.subheadline).foregroundStyle(.secondary) }
+                if let rank = b.foe.rank { Text(rank.uppercased()).font(.caption2.bold()).foregroundStyle(b.boss ? Theme.cinnabar : .secondary) }
+            }
+            HPBar(label: b.foe.name, hp: b.foe.hp, maxHP: b.foe.maxHP, tint: Theme.cinnabar, id: "battle.foe.hp")
+        }
+    }
+
+    @ViewBuilder private func question(_ q: Battle.Question, _ b: Battle) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top) {
+                Text(q.prompt).font(.title3.weight(.semibold)).accessibilityIdentifier("battle.prompt")
+                Spacer(minLength: 0)
+                if (q.seconds ?? 0) > 0 {
+                    Label("\(secondsLeft)s", systemImage: "hourglass").font(.subheadline.monospacedDigit()).foregroundStyle(Theme.cinnabar)
+                }
+            }
+            switch q.mode {
+            case "choose":
+                ForEach(Array((q.choices ?? []).enumerated()), id: \.offset) { i, c in
+                    Button { Task { await move(.choose(i)) } } label: {
+                        Text(c).font(.title3).frame(maxWidth: .infinity, minHeight: 36)
+                    }
+                    .buttonStyle(.bordered).tint(Theme.slate)
+                    .accessibilityIdentifier("battle.choice.\(i)")
+                }
+            case "tiles":
+                Text(q.built?.isEmpty == false ? q.built! : "…").font(.title2)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).padding(.horizontal, 10)
+                    .background(Theme.ochre.opacity(0.12), in: .rect(cornerRadius: 10))
+                    .accessibilityIdentifier("battle.built")
+                FlowLayout(spacing: 8, lineSpacing: 8) {
+                    ForEach(Array((q.tiles ?? []).enumerated()), id: \.offset) { i, t in
+                        Button { Task { await move(.lay(i)) } } label: { Text(t.word).font(.title3) }
+                            .buttonStyle(.bordered).tint(t.laid == true ? Theme.slate : Theme.ochre)
+                            .disabled(t.laid == true)
+                            .accessibilityIdentifier("battle.tile.\(i)")
+                    }
+                }
+                Button("Undo") { Task { await move(.undo) } }.disabled(q.built?.isEmpty ?? true)
+            default:
+                HStack {
+                    TextField(q.mode == "pinyin" ? "pinyin, e.g. ni3 hao3" : "汉字", text: $typed)
+                        .textFieldStyle(.roundedBorder).font(.title3)
+                        .keyboardType(q.mode == "pinyin" ? .asciiCapable : .default)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .focused($typing)
+                        .onSubmit(submit)
+                        .accessibilityIdentifier("battle.answer")
+                    Button("Strike", action: submit).buttonStyle(.borderedProminent).tint(Theme.cinnabar)
+                        .disabled(typed.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .accessibilityIdentifier("battle.submit")
+                }
+                if q.mode == "write" {
+                    Text("Write the character. Handwriting comes later: type it for now.").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(12)
+        .background(Theme.slate.opacity(0.08), in: .rect(cornerRadius: 14))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("battle.question")
+    }
+
+    @ViewBuilder private func party(_ b: Battle) -> some View {
+        if !b.party.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("The party").font(.caption.bold()).foregroundStyle(.secondary)
+                FlowLayout(spacing: 8, lineSpacing: 8) {
+                    ForEach(b.party, id: \.name) { m in
+                        Button { Task { await move(.ability(m.effect)) } } label: {
+                            VStack(spacing: 1) {
+                                Text("\(m.name) · \(m.ability)").font(.subheadline)
+                                Text(m.ill == true ? "ill" : m.uses.map { "\($0) left" } ?? (m.active == true ? "tap" : "ready")).font(.caption2)
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(m.ready == true ? Theme.jade : Theme.slate)
+                        .disabled(m.active != true || m.ready != true)
+                        .accessibilityLabel("\(m.name) \(m.english): \(m.says)")
+                        .accessibilityIdentifier("battle.ability.\(m.effect)")
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+private struct ResultItem: Identifiable { let result: Battle.Result; var id: Int { result.xp &* 31 &+ result.tongqian } }
+private struct Clip: Identifiable { let url: URL; var id: URL { url } }
+
+/// A boss's phases, the one under way marked.
+private struct PhaseStrip: View {
+    let phases: [String]
+    let now: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(Array(phases.enumerated()), id: \.offset) { i, p in
+                Text("\(i + 1) " + (p == "grammar" ? "语法 Grammar" : "词汇 Vocabulary"))
+                    .font(.caption.bold())
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .foregroundStyle(p == now ? .white : .secondary)
+                    .background(p == now ? Theme.cinnabar : Theme.slate.opacity(0.15), in: .capsule)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("battle.phase")
+    }
+}
+
+/// What came of the last answer.
+private struct TurnBanner: View {
+    let turn: Battle.Turn
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            if let e = turn.event, !e.isEmpty { Text(e).font(.subheadline).foregroundStyle(Theme.jade) }
+            if let d = turn.damage, d > 0 {
+                Text(turn.correct ? "对！ You strike for \(d)." : "不对. The foe hits back: −\(d) HP.").font(.headline)
+                    .foregroundStyle(turn.correct ? Theme.jade : Theme.cinnabar)
+                if !turn.correct, let right = turn.right {
+                    Text("The answer: \(right)" + [turn.chinese, turn.pinyin, turn.english].compactMap { $0 }.filter { !$0.isEmpty && $0 != right }.map { " · \($0)" }.joined())
+                        .font(.subheadline)
+                }
+            }
+            ForEach(turn.hints ?? [], id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background((turn.correct ? Theme.jade : Theme.cinnabar).opacity(0.1), in: .rect(cornerRadius: 10))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("battle.last")
+    }
+}
+
+/// How the battle ended: what it paid, a stage cleared and who joins, and
+/// on to the stage's next foe or back to the road.
+private struct ResultSheet: View {
+    let result: Battle.Result
+    let stage: Battle.Stage?
+    let foe: String
+    let next: () -> Void
+    let back: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(result.won ? "胜利！ Victory" : "败了 Defeat").font(Theme.heading(30))
+                .foregroundStyle(result.won ? Theme.jade : Theme.cinnabar)
+                .accessibilityIdentifier("battle.result")
+            Text(result.won ? "\(foe) is beaten." : "\(foe) drives you back.").font(.headline)
+            Text("XP \(result.xp) · \(result.accuracy)% right · best combo \(result.maxCombo)").font(.subheadline.monospacedDigit())
+            if result.tongqian > 0 || result.yuanbao > 0 {
+                Text("+\(result.tongqian) 铜钱" + (result.yuanbao > 0 ? "  +\(result.yuanbao) 元宝" : "")).font(.title3.bold()).foregroundStyle(Theme.ochre)
+            }
+            Text("Purse: \(result.purse.tongqian) 铜钱 · \(result.purse.yuanbao) 元宝").font(.caption).foregroundStyle(.secondary)
+            if let b = result.bonded, !b.isEmpty { Text("Bond +1: " + b.joined(separator: " · ")).font(.subheadline) }
+            if let loot = result.loot, !loot.isEmpty {
+                Text("Loot: " + loot.map { "\($0.name) \($0.english)" }.joined(separator: " · ")).font(.subheadline).foregroundStyle(Theme.jade)
+            }
+            if let n = result.cleared, let s = stage, s.number == n {
+                Label("第\(n)难 \(s.name) is cleared.", systemImage: "checkmark.seal").foregroundStyle(Theme.jade)
+            }
+            ForEach(result.joined ?? [], id: \.name) { j in
+                Label("\(j.name) \(j.english) joins the party!", systemImage: "person.badge.plus").foregroundStyle(Theme.ochre)
+            }
+            if result.fell == true {
+                Text("Your companions carry you back to the last town, to wake with half your HP.").font(.subheadline)
+            }
+            if let e = result.error { Text(e).font(.footnote).foregroundStyle(Theme.cinnabar) }
+            Spacer(minLength: 0)
+            if let n = result.next {
+                Button { next() } label: { Text("On to \(n)").frame(maxWidth: .infinity, minHeight: 36) }
+                    .buttonStyle(.borderedProminent).tint(Theme.cinnabar)
+                    .accessibilityIdentifier("battle.next")
+                Button("Leave the tribulation for now", action: back).frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("battle.done")
+            } else {
+                Button { back() } label: { Text("Back to the road").frame(maxWidth: .infinity, minHeight: 36) }
+                    .buttonStyle(.borderedProminent).tint(Theme.jade)
+                    .accessibilityIdentifier("battle.done")
+            }
+        }
+        .padding(24)
+        .presentationDetents([.medium, .large])
+    }
+}

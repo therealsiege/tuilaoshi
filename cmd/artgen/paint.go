@@ -21,8 +21,8 @@ import (
 // painter calls Gemini's generateContent for images, with any reference
 // pictures attached after the prompt.
 type painter struct {
-	key, model, size string
-	http             *http.Client
+	key, model, size, base string
+	http                   *http.Client
 }
 
 type part struct {
@@ -38,7 +38,7 @@ type inlineData struct {
 func (p painter) paint(prompt, ratio string, refs [][]byte) ([]byte, error) {
 	parts := []part{{Text: prompt}}
 	for _, r := range refs {
-		parts = append(parts, part{InlineData: &inlineData{MimeType: "image/png", Data: base64.StdEncoding.EncodeToString(r)}})
+		parts = append(parts, part{InlineData: &inlineData{MimeType: http.DetectContentType(r), Data: base64.StdEncoding.EncodeToString(r)}})
 	}
 	body, err := json.Marshal(map[string]any{
 		"contents": []any{map[string]any{"parts": parts}},
@@ -50,7 +50,7 @@ func (p painter) paint(prompt, ratio string, refs [][]byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequest("POST", "https://generativelanguage.googleapis.com/v1beta/models/"+p.model+":generateContent", bytes.NewReader(body))
+	req, err := http.NewRequest("POST", p.base+"/models/"+p.model+":generateContent", bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +89,7 @@ func (p painter) paint(prompt, ratio string, refs [][]byte) ([]byte, error) {
 }
 
 func newPainter(key, model, size string) painter {
-	return painter{key: key, model: model, size: size, http: &http.Client{Timeout: 5 * time.Minute}}
+	return painter{key: key, model: model, size: size, base: "https://generativelanguage.googleapis.com/v1beta", http: &http.Client{Timeout: 5 * time.Minute}}
 }
 
 // layoutColours are the colours the map legend in bible.yaml names.
