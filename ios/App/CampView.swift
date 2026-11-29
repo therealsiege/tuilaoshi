@@ -21,6 +21,7 @@ struct CampView: View {
                         if let today { TodayPanel(today: today) }
                         if let stage = camp.stage { StageCard(stage: stage) }
                         party(camp)
+                        PartyDoors()
                         CampFightsPanel()
                         doors
                         papers
