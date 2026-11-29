@@ -81,9 +81,10 @@ func spread(interval int, id string, now time.Time) int {
 	return min(interval+int(h.Sum32()%uint32(2*width+1))-width, maxInterval)
 }
 
-// DueItems scans all drillable pages and returns cards due for review.
+// DueItems returns the cards due for review: the studied cards due by
+// their schedule and today's new words (see StudyCards).
 func DueItems(store *Store, now time.Time) ([]model.Card, error) {
-	allCards, err := store.DrillableCards()
+	allCards, err := store.StudyCards(now)
 	if err != nil {
 		return nil, err
 	}
