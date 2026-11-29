@@ -62,8 +62,10 @@ extension StepOutcome {
 /// direction pad. The camera keeps on the pilgrim. The trail's day and
 /// supplies run under the region's name; the day's events, demons
 /// overheard, the region's crossing and the grammar gate before its lair
-/// play as sheets (RoadSheets.swift). Battles and towns come to the phone
-/// later (#62, #63): meeting one only says so.
+/// play as sheets (RoadSheets.swift). A soldier met on wild ground, or the
+/// open tribulation, is fought full screen (BattleView), after which the
+/// road and camp reload. Towns come to the phone later (#62): entering one
+/// only says so.
 struct RoadView: View {
     @Environment(Engine.self) private var engine
     @State private var map: RoadMap?
@@ -74,6 +76,7 @@ struct RoadView: View {
     @State private var trail: Trail?
     @State private var note: String? // the last day's news, or the last change to the trail
     @State private var sheet: RoadSheet?
+    @State private var fighting: BattleStart?
     @State private var error: String?
 
     /// Columns across the screen; the rest of the region scrolls in.
@@ -115,6 +118,14 @@ struct RoadView: View {
                 case .gate(let g):
                     GateSheet(gate: g, lay: { try await engine.lay($0) }, walkOn: walkOn)
                 }
+            }
+            .environment(engine)
+        }
+        .fullScreenCover(item: $fighting) { start in
+            BattleView(start: start) {
+                fighting = nil
+                await load() // a stage cleared, or carried back to town
+                await engine.refresh()
             }
             .environment(engine)
         }
@@ -253,6 +264,13 @@ struct RoadView: View {
                 sheet = next
             }
             if o.collapsed == true, let day = o.day { banner = StepOutcome(blocked: day, at: o.pos) }
+            if o.kind == "encounter", let s = o.soldier {
+                queued.removeAll()
+                fighting = .encounter(s.name)
+            } else if o.kind == "tribulation", o.fight == true {
+                queued.removeAll()
+                fighting = .stage
+            }
             if ["town", "encounter", "region", "crossing", "event"].contains(o.kind), let zh = o.chinese { Speaker.chinese(zh) }
         } catch {
             banner = StepOutcome(blocked: error.localizedDescription, at: pos)

@@ -1,0 +1,212 @@
+import AVKit
+import SwiftUI
+
+/// A road battle, as the engine's battle calls report it (mobile/battle.go).
+struct Battle: Decodable, Equatable, Sendable {
+    struct Fighter: Decodable, Equatable, Sendable {
+        let name: String
+        let english: String?
+        let rank: String? // minion, elite, captain, demon or boss
+        let portrait: String?
+        let hp: Int
+        let maxHP: Int
+    }
+    struct Stage: Decodable, Equatable, Sendable { let number: Int; let name: String; let english: String; let boss: Bool? }
+    struct Member: Decodable, Equatable, Sendable {
+        let name: String
+        let english: String
+        let ability: String
+        let effect: String
+        let says: String
+        let active: Bool? // used with a tap; the others work by themselves
+        let ready: Bool?
+        let uses: Int?
+        let ill: Bool?
+    }
+    struct Question: Decodable, Equatable, Sendable {
+        let prompt: String
+        let mode: String // choose, pinyin, write or tiles
+        let category: String
+        let choices: [String]?
+        let tiles: [RoadGate.Tile]?
+        let built: String?
+        let seconds: Int?
+    }
+    struct Turn: Decodable, Equatable, Sendable {
+        let correct: Bool
+        let damage: Int?
+        let answer: String?
+        let right: String?
+        let event: String?
+        let chinese: String?
+        let pinyin: String?
+        let english: String?
+        let hints: [String]?
+    }
+    struct Purse: Decodable, Equatable, Sendable { let tongqian: Int; let yuanbao: Int }
+    struct Result: Decodable, Equatable, Sendable {
+        let won: Bool
+        let xp: Int
+        let accuracy: Int
+        let maxCombo: Int
+        let tongqian: Int
+        let yuanbao: Int
+        let purse: Purse
+        let bonded: [String]?
+        let loot: [StepOutcome.Name]?
+        let cleared: Int?
+        let joined: [StepOutcome.Name]?
+        let next: String?  // the stage's next foe
+        let fell: Bool?    // carried back to the last town
+        let error: String?
+    }
+
+    let kind: String // encounter or stage
+    let stage: Stage?
+    let foe: Fighter
+    let player: Fighter
+    let fight: Int
+    let foes: [String]
+    let party: [Member]
+    let abilities: [String]
+    let question: Question?
+    let combo: Int
+    let maxCombo: Int
+    let phase: String?    // a boss's: vocabulary or grammar
+    let phases: [String]?
+    let last: Turn?
+    let result: Result?
+
+    /// Whether this fight is against a boss.
+    var boss: Bool { foe.rank == "boss" }
+}
+
+/// What a battle is started by: a soldier met, or the open tribulation.
+enum BattleStart: Identifiable, Equatable, Sendable {
+    case encounter(String)
+    case stage
+
+    var id: String {
+        switch self {
+        case .encounter(let name): "encounter-\(name)"
+        case .stage: "stage"
+        }
+    }
+}
+
+/// A move in a battle.
+enum BattleMove: Sendable {
+    case choose(Int), answer(String), lay(Int), undo, timeOut, ability(String), nextFoe, state
+
+    /// Whether the move answers the question outright.
+    var answers: Bool {
+        switch self {
+        case .choose, .answer, .timeOut: true
+        default: false
+        }
+    }
+
+    /// Whether it lays a tile, which answers once the last is laid.
+    var lays: Bool { if case .lay = self { true } else { false } }
+}
+
+extension Engine {
+    /// Starts a road battle.
+    func startBattle(_ start: BattleStart) async throws -> Battle {
+        try await decode(Battle.self) { h, e in
+            switch start {
+            case .encounter(let name): h.core.startEncounter(name, error: e)
+            case .stage: h.core.startStage(e)
+            }
+        }
+    }
+
+    /// Makes a move in the battle and returns it.
+    func battle(_ move: BattleMove) async throws -> Battle {
+        try await decode(Battle.self) { h, e in
+            switch move {
+            case .choose(let i): h.core.battleChoose(i, error: e)
+            case .answer(let text): h.core.battleAnswer(text, error: e)
+            case .lay(let p): h.core.battleLay(p, error: e)
+            case .undo: h.core.battleUndo(e)
+            case .timeOut: h.core.battleTimeOut(e)
+            case .ability(let name): h.core.useAbility(name, error: e)
+            case .nextFoe: h.core.nextFoe(e)
+            case .state: h.core.battleState(e)
+            }
+        }
+    }
+
+    /// Closes the battle; fled mid-fight, the wounds and answers so far are kept.
+    func leaveBattle() async throws {
+        try await call { h in try h.core.leaveBattle() }
+    }
+}
+
+/// A boss's cut scene, when a clip named `<boss>-entrance` or
+/// `<boss>-defeat` is in the app's CutScenes folder. None are bundled
+/// yet, so battles skip them.
+enum CutScene {
+    static func url(_ boss: String, _ moment: String) -> URL? {
+        for ext in ["mp4", "m4v", "mov"] {
+            if let url = Bundle.main.url(forResource: "\(boss)-\(moment)", withExtension: ext, subdirectory: "CutScenes") {
+                return url
+            }
+        }
+        return nil
+    }
+}
+
+/// A clip played full screen, closed when it ends or is tapped away.
+struct CutScenePlayer: View {
+    let url: URL
+    let done: () -> Void
+    @State private var player: AVPlayer?
+
+    var body: some View {
+        VideoPlayer(player: player)
+            .ignoresSafeArea()
+            .background(.black)
+            .overlay(alignment: .topTrailing) {
+                Button("Skip", action: done).padding().buttonStyle(.borderedProminent).tint(.black.opacity(0.5))
+            }
+            .onAppear {
+                let p = AVPlayer(url: url)
+                player = p
+                p.play()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: AVPlayerItem.didPlayToEndTimeNotification)) { _ in done() }
+            .onDisappear { player?.pause() }
+    }
+}
+
+/// A fighter's HP as a bar with its numbers.
+struct HPBar: View {
+    let label: String
+    let hp: Int
+    let maxHP: Int
+    let tint: Color
+    let id: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                Text(label).font(.caption.bold())
+                Spacer()
+                Text("\(hp) / \(maxHP)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(tint.opacity(0.15))
+                    Capsule().fill(tint).frame(width: geo.size.width * CGFloat(max(0, hp)) / CGFloat(max(1, maxHP)))
+                }
+            }
+            .frame(height: 10)
+            .animation(.easeOut(duration: 0.3), value: hp)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(label): \(hp) of \(maxHP) HP")
+        .accessibilityValue("\(hp)")
+        .accessibilityIdentifier(id)
+    }
+}
