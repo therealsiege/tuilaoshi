@@ -149,14 +149,19 @@ func TestAnEncounterIsFoughtAndPaid(t *testing.T) {
 }
 
 func TestKnownWordsHaveTheirPinyinTyped(t *testing.T) {
-	r, err := Encounter(testWiki(t, 30, 0), journey.SoldiersAt(1)[0], "adaptive", seeded())
-	if err != nil {
-		t.Fatal(err)
-	}
+	// Questions favour the words falling due, so one short fight may ask
+	// only the four still being learnt; a few fights must reach a known one.
+	store := testWiki(t, 30, 0)
 	modes := map[string]bool{}
-	for r.Result == nil {
-		modes[r.Battle.Question.Mode()] = true
-		answer(t, r, true)
+	for i := 0; i < 20 && !modes[rpg.ModePinyin]; i++ {
+		r, err := Encounter(store, journey.SoldiersAt(1)[0], "adaptive", seeded())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for r.Result == nil {
+			modes[r.Battle.Question.Mode()] = true
+			answer(t, r, true)
+		}
 	}
 	if !modes[rpg.ModePinyin] {
 		t.Errorf("modes asked %v, want typed pinyin for mastered words", modes)
