@@ -12,35 +12,10 @@ import (
 
 	"github.com/therealsiege/tuilaoshi/internal/claude"
 	"github.com/therealsiege/tuilaoshi/internal/journey"
+	"github.com/therealsiege/tuilaoshi/internal/town"
 	"github.com/therealsiege/tuilaoshi/internal/ui/uitest"
 	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
-
-// innErrand is the inn errand, whose points are room, five and water.
-func innErrand(t *testing.T) journey.Errand {
-	t.Helper()
-	for _, e := range journey.Errands() {
-		if e.ID == "inn-room" {
-			return e
-		}
-	}
-	t.Fatal("no inn-room errand")
-	return journey.Errand{}
-}
-
-func TestParseErrand(t *testing.T) {
-	e := innErrand(t)
-	zh, en, done := parseErrand("好的，一间房。\n几位？\nEN: Fine, one room. How many of you?\nDONE: room, Five ,hat", e)
-	if zh != "好的，一间房。 几位？" || en != "Fine, one room. How many of you?" || strings.Join(done, " ") != "room five" {
-		t.Errorf("%q %q %v", zh, en, done)
-	}
-	if _, _, done := parseErrand("客官请说。\nEN: Go on.\nDONE: none", e); len(done) != 0 {
-		t.Errorf("none done: %v", done)
-	}
-	if _, _, done := parseErrand("好。\nDONE: room，water，room", e); strings.Join(done, " ") != "room water" {
-		t.Errorf("Chinese commas and repeats: %v", done)
-	}
-}
 
 // errandWorld is a town with the inn errand open-able and a person who
 // replies with the next of replies (or "听不懂" once they run out).
@@ -89,8 +64,8 @@ func TestAnErrandChecksOffPointsAndPaysOnce(t *testing.T) {
 		t.Fatalf("the errand didn't open:\n%s", m.View())
 	}
 	m = say(t, m, "掌柜的，我们要住店。")
-	if !m.errand.done["room"] || m.errand.done["five"] || m.errand.finished {
-		t.Fatalf("after one line: %v", m.errand.done)
+	if !m.errand.Done["room"] || m.errand.Done["five"] || m.errand.Finished {
+		t.Fatalf("after one line: %v", m.errand.Done)
 	}
 	m = say(t, m, "我们一共五个人。")
 	m = m.SetSize(80, 24)
@@ -103,7 +78,7 @@ func TestAnErrandChecksOffPointsAndPaysOnce(t *testing.T) {
 	m.withTrail(func(tr *journey.Trail, _ []string) { tr.Morale[journey.Master] = 40 })
 	m = say(t, m, "请给我们一些热水。")
 	w, err := m.store.Wallet()
-	if err != nil || !m.errand.finished || w.Tongqian != 30 || m.Typing() || !strings.Contains(m.View(), "任务完成") {
+	if err != nil || !m.errand.Finished || w.Tongqian != 30 || m.Typing() || !strings.Contains(m.View(), "任务完成") {
 		t.Fatalf("all done: purse %+v %v\n%s", w, err, m.View())
 	}
 	tr, _, err := journey.LoadTrail(m.store, nil)
@@ -133,7 +108,7 @@ func TestAnErrandRunsOutOfTurns(t *testing.T) {
 		}
 		m = say(t, m, "嗯……")
 	}
-	if !m.errand.over() || m.errand.finished || m.Typing() || !strings.Contains(m.View(), "someone else to see to") {
+	if !m.errand.over() || m.errand.Finished || m.Typing() || !strings.Contains(m.View(), "someone else to see to") {
 		t.Fatalf("after %d lines:\n%s", journey.ErrandTurns, m.View())
 	}
 	if w, err := m.store.Wallet(); err != nil || w.Tongqian != 0 {
@@ -148,8 +123,8 @@ func TestAFailedCallCostsNoTurn(t *testing.T) {
 	}
 	m, _ = m.Update(press("e"))
 	m = say(t, m, "你好")
-	if m.errand.turns != 0 || len(m.errand.lines) != 1 || !strings.Contains(m.note, "offline") {
-		t.Errorf("turns %d, lines %d, note %q", m.errand.turns, len(m.errand.lines), m.note)
+	if m.errand.Turns != 0 || len(m.errand.Lines) != 1 || !strings.Contains(m.note, "offline") {
+		t.Errorf("turns %d, lines %d, note %q", m.errand.Turns, len(m.errand.Lines), m.note)
 	}
 }
 
@@ -177,15 +152,15 @@ func TestErrandScreensFitEightyColumns(t *testing.T) {
 	m := errandWorld(t).SetSize(80, 24)
 	long := "我们是从东土大唐来的和尚，要去西天取经，今天晚上想在这里住一晚，请问还有没有房间？"
 	for _, er := range journey.Errands() {
-		e := &errandTalk{errand: er, done: map[string]bool{er.Points[0].ID: true}, lines: []haggleLine{{true, er.Opening, er.OpeningEnglish}}}
+		e := &errandTalk{Errand: &town.Errand{Town: m.towns[m.town], Errand: er, Done: map[string]bool{er.Points[0].ID: true}, Lines: []town.Line{{Them: true, Zh: er.Opening, En: er.OpeningEnglish}}}}
 		for range journey.ErrandTurns {
-			e.lines = append(e.lines, haggleLine{false, long, ""}, haggleLine{true, long, "We are monks from the Tang lands in the east, on the way west for the scriptures."})
+			e.Lines = append(e.Lines, town.Line{Zh: long}, town.Line{Them: true, Zh: long, En: "We are monks from the Tang lands in the east, on the way west for the scriptures."})
 		}
 		m.errand, m.screen = e, screenErrand
 		for _, state := range []string{"talking", "waiting", "failed", "finished"} {
-			e.waiting, e.finished, e.turns = state == "waiting", state == "finished", 3
+			e.waiting, e.Finished, e.Turns = state == "waiting", state == "finished", 3
 			if state == "failed" {
-				e.turns = journey.ErrandTurns
+				e.Turns = journey.ErrandTurns
 			}
 			out := m.View()
 			for _, l := range strings.Split(out, "\n") {
