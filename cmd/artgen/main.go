@@ -7,6 +7,8 @@
 //	artgen -kind vista                          paint every region's title card
 //	artgen -kind scene -only baigu-strike       paint one battle cut scene
 //	artgen -kind sheet -only 猪八戒              paint one companion's model sheet
+//	artgen -kind scene -edit bajie-hit -with 猪八戒 -fix "Make the rake head nine teeth."
+//	                                            repaint only what the fix names
 //
 // Pictures go to OUT/DIRECTION/KIND/NAME.png with the prompt beside them as
 // NAME.txt; existing pictures are kept unless -force. A character with an
@@ -16,6 +18,14 @@
 // TUILAOSHI_ART_ENV, set in the environment or in ~/.config/tuilaoshi/env
 // (else that file itself): only GOOGLE_API_KEY, and IMAGE_MODEL if set. A
 // GOOGLE_API_KEY in ~/.config/tuilaoshi/env wins: the game's key pays. Nothing painted belongs in git until it is approved.
+//
+// -edit makes a targeted edit instead of a new picture: the existing
+// picture (an approved ref with -kind ref) is sent with the -fix
+// instruction and the model sheets, else refs, of the -with characters
+// (default: everyone it is kept to), and the old picture is kept beside it
+// as NAME.before.png, or NAME.<-before>.png. -region x,y,w,h sends only
+// that part of the picture, close up, and pastes the edit back into it, for
+// a detail too small to fix in the whole picture.
 package main
 
 import (
@@ -59,6 +69,11 @@ func main() {
 	out := flag.String("out", filepath.Join(home, "TuiLaoShi art"), "folder for the pictures, outside git")
 	size := flag.String("size", "2K", "image size: 1K, 2K or 4K")
 	force := flag.Bool("force", false, "paint again even if the picture exists")
+	editName := flag.String("edit", "", "edit this existing picture instead of painting (kind ref edits OUT/refs)")
+	fixText := flag.String("fix", "", "with -edit: what to change, and only that")
+	with := flag.String("with", "", "with -edit: comma-separated characters whose sheets show the fix (default: the picture's cast)")
+	before := flag.String("before", "before", "with -edit: keep the old picture as NAME.BEFORE.png")
+	regionFlag := flag.String("region", "", "with -edit: x,y,w,h of the only part to send and replace, in pixels (grown to a paintable ratio)")
 	flag.Parse()
 
 	b, err := loadBible()
@@ -72,6 +87,31 @@ func main() {
 		check(fmt.Errorf("no direction %q in bible.yaml", *direction))
 	}
 	p := composer{b: b, c: c, direction: *direction}
+
+	if *editName != "" {
+		if strings.TrimSpace(*fixText) == "" {
+			check(fmt.Errorf("-edit needs -fix, saying what to change"))
+		}
+		f := fix{Kind: *kind, Name: *editName, Text: *fixText, Before: *before}
+		if *regionFlag != "" {
+			r, err := parseRegion(*regionFlag)
+			check(err)
+			f.Region = &r
+		}
+		if *with != "" {
+			for _, n := range strings.Split(*with, ",") {
+				f.With = append(f.With, strings.TrimSpace(n))
+			}
+		}
+		if *dry {
+			prompt, refs, err := p.editPrompt(f, *out)
+			check(err)
+			fmt.Printf("=== edit %s %s (+%d pictures)\n%s\n", f.Kind, f.Name, len(refs), prompt)
+			return
+		}
+		check(p.edit(painterFor(home, *size), f, *out))
+		return
+	}
 
 	names := p.all(*kind)
 	if *only != "" {
@@ -94,32 +134,7 @@ func main() {
 		return
 	}
 
-	// The keys live in TUILAOSHI_ART_ENV, which the environment or the
-	// game's own settings file may name; else in that settings file.
-	envFile := os.Getenv("TUILAOSHI_ART_ENV")
-	settings := filepath.Join(home, ".config", "tuilaoshi", "env")
-	if envFile == "" {
-		if s, err := readKeys(settings, "TUILAOSHI_ART_ENV"); err == nil {
-			envFile = s["TUILAOSHI_ART_ENV"]
-		}
-	}
-	if envFile == "" {
-		envFile = settings
-	}
-	keys, err := readKeys(envFile, "GOOGLE_API_KEY", "IMAGE_MODEL")
-	check(err)
-	// The game's own Google key, when it has one, pays for painting.
-	if own, err := readKeys(settings, "GOOGLE_API_KEY"); err == nil && own["GOOGLE_API_KEY"] != "" {
-		keys["GOOGLE_API_KEY"] = own["GOOGLE_API_KEY"]
-	}
-	if keys["GOOGLE_API_KEY"] == "" {
-		check(fmt.Errorf("no GOOGLE_API_KEY in %s or %s", settings, envFile))
-	}
-	model := keys["IMAGE_MODEL"]
-	if model == "" {
-		model = "gemini-3-pro-image"
-	}
-	pt := newPainter(keys["GOOGLE_API_KEY"], model, *size)
+	pt := painterFor(home, *size)
 
 	dir := filepath.Join(*out, *direction, *kind)
 	check(os.MkdirAll(dir, 0o755))
@@ -145,6 +160,36 @@ func main() {
 	if failed > 0 {
 		os.Exit(1)
 	}
+}
+
+// painterFor reads the Google key and image model and makes a painter.
+func painterFor(home, size string) painter {
+	// The keys live in TUILAOSHI_ART_ENV, which the environment or the
+	// game's own settings file may name; else in that settings file.
+	envFile := os.Getenv("TUILAOSHI_ART_ENV")
+	settings := filepath.Join(home, ".config", "tuilaoshi", "env")
+	if envFile == "" {
+		if s, err := readKeys(settings, "TUILAOSHI_ART_ENV"); err == nil {
+			envFile = s["TUILAOSHI_ART_ENV"]
+		}
+	}
+	if envFile == "" {
+		envFile = settings
+	}
+	keys, err := readKeys(envFile, "GOOGLE_API_KEY", "IMAGE_MODEL")
+	check(err)
+	// The game's own Google key, when it has one, pays for painting.
+	if own, err := readKeys(settings, "GOOGLE_API_KEY"); err == nil && own["GOOGLE_API_KEY"] != "" {
+		keys["GOOGLE_API_KEY"] = own["GOOGLE_API_KEY"]
+	}
+	if keys["GOOGLE_API_KEY"] == "" {
+		check(fmt.Errorf("no GOOGLE_API_KEY in %s or %s", settings, envFile))
+	}
+	model := keys["IMAGE_MODEL"]
+	if model == "" {
+		model = "gemini-3-pro-image"
+	}
+	return newPainter(keys["GOOGLE_API_KEY"], model, size)
 }
 
 // attach adds the pictures a job is painted with, after its prompt, and the
@@ -234,23 +279,7 @@ func shrink(data []byte, width int) ([]byte, error) {
 	if b.Dx() <= width {
 		return data, nil
 	}
-	height := b.Dy() * width / b.Dx()
-	dst := image.NewRGBA(image.Rect(0, 0, width, height))
-	for y := 0; y < height; y++ {
-		y0, y1 := b.Min.Y+y*b.Dy()/height, b.Min.Y+(y+1)*b.Dy()/height
-		for x := 0; x < width; x++ {
-			x0, x1 := b.Min.X+x*b.Dx()/width, b.Min.X+(x+1)*b.Dx()/width
-			var r, g, bl, a, n uint64
-			for sy := y0; sy < y1; sy++ {
-				for sx := x0; sx < x1; sx++ {
-					cr, cg, cb, ca := src.At(sx, sy).RGBA()
-					r, g, bl, a, n = r+uint64(cr), g+uint64(cg), bl+uint64(cb), a+uint64(ca), n+1
-				}
-			}
-			i := dst.PixOffset(x, y)
-			dst.Pix[i], dst.Pix[i+1], dst.Pix[i+2], dst.Pix[i+3] = uint8(r/n>>8), uint8(g/n>>8), uint8(bl/n>>8), uint8(a/n>>8)
-		}
-	}
+	dst := resize(src, width, b.Dy()*width/b.Dx())
 	var buf bytes.Buffer
 	err = png.Encode(&buf, dst)
 	return buf.Bytes(), err
