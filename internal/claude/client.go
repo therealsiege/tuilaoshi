@@ -144,14 +144,24 @@ Respond in this exact format:
 SCORE: 0-2 (2 = does the task in understandable Chinese; 1 = mostly does it, or has errors that obscure meaning; 0 = doesn't do the task, or isn't Chinese)
 FEEDBACK: one or two short sentences in English, with a corrected or more natural version in Chinese if there were mistakes.`
 
+// WritingMaxTokens bounds a writing grade's reply.
+const WritingMaxTokens = 300
+
+// WritingPrompt is a writing grade's system prompt and message, for a
+// grader reached another way (the phone, through the game's server); its
+// reply reads with ParseWritingGrade.
+func WritingPrompt(task, criteria, answer string) (system, prompt string) {
+	return writingSystemPrompt, fmt.Sprintf("Task given to the learner: %s\nWhat the answer must do: %s\nLearner's answer: %s", task, criteria, answer)
+}
+
 // GradeWriting grades a learner's Chinese for a task against criteria,
 // returning a 0-2 score and feedback.
 func (c *Client) GradeWriting(ctx context.Context, task, criteria, answer string) (int, string, error) {
-	prompt := fmt.Sprintf("Task given to the learner: %s\nWhat the answer must do: %s\nLearner's answer: %s", task, criteria, answer)
+	system, prompt := WritingPrompt(task, criteria, answer)
 	msg, err := c.send(ctx, anthropic.MessageNewParams{
 		Model:     drillModel,
-		MaxTokens: 300,
-		System:    []anthropic.TextBlockParam{{Text: writingSystemPrompt}},
+		MaxTokens: WritingMaxTokens,
+		System:    []anthropic.TextBlockParam{{Text: system}},
 		Messages:  []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock(prompt))},
 	})
 	if err != nil {

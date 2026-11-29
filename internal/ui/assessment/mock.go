@@ -3,10 +3,7 @@ package assessment
 import (
 	"context"
 	"errors"
-	"fmt"
 	"math/rand"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -25,7 +22,7 @@ import (
 const gradeTimeout = 30 * time.Second
 
 // composePoints are what the sentence Claude grades is worth (its 0-2 grade).
-const composePoints = 2
+const composePoints = assess.ComposePoints
 
 // speaker says Chinese aloud; *audio.Client is one.
 type speaker interface {
@@ -38,28 +35,17 @@ type grader interface {
 	GradeWriting(ctx context.Context, task, criteria, answer string) (int, string, error)
 }
 
-// mockState is a mock test in progress or just finished.
+// mockState is a mock test in progress or just finished: the sitting
+// (assess.Sitting holds its rules) and the screen's own state.
 type mockState struct {
-	test     assess.Mock
-	items    [assess.NumSections][]assess.Item
-	scores   [assess.NumSections]assess.SectionScore
-	why      [assess.NumSections]string // why a section was skipped
-	section  int
-	item     int
+	assess.Sitting
 	selected int
-	placed   []int // tile indexes in the order placed
 	input    textinput.Model
 	grading  bool
-	deadline time.Time
 	timer    int // which timer is running; older ticks are ignored
-	last     string
 	audioErr error
-
-	total, most int
-	passed      bool
-	estimate    int
-	sittings    []wiki.MockSitting
-	saveErr     error
+	sittings []wiki.MockSitting
+	saveErr  error
 }
 
 // tickMsg is the mock test's clock ticking for timer number gen.
@@ -111,48 +97,23 @@ func (m Model) startMock(level int) (Model, tea.Cmd) {
 	if rng == nil {
 		rng = rand.New(rand.NewSource(time.Now().UnixNano()))
 	}
-	old := m.mock.sittings
-	m.mock = mockState{test: assess.BuildMock(level, pages, cards, rng), sittings: old}
-	t := &m.mock
-	t.items = t.test.Sections
-	if t.test.Compose != nil && m.grader != nil {
-		t.items[assess.Writing] = append(append([]assess.Item{}, t.items[assess.Writing]...), *t.test.Compose)
-	}
-	for s := range t.items {
-		for _, it := range t.items[s] {
-			if it.Kind == assess.Compose {
-				t.scores[s].Max += composePoints
-			} else {
-				t.scores[s].Max++
-			}
-		}
-		if len(t.items[s]) == 0 {
-			t.scores[s].Skipped, t.why[s] = true, "not enough pages at this level"
-		}
-	}
-	if !m.audible() {
-		t.scores[assess.Listening].Skipped, t.why[assess.Listening] = true, "no audio (needs a voice and speech on)"
-	}
-	t.input = textinput.New()
-	t.input.CharLimit = 60
-	t.input.Placeholder = "写一个句子"
-	m.phase, t.section = phaseMock, -1
-	return m.nextSection()
+	sitting := assess.NewSitting(assess.BuildMock(level, pages, cards, rng), m.grader != nil, m.audible(), m.clock())
+	m.mock = mockState{Sitting: *sitting, sittings: m.mock.sittings}
+	m.mock.input = textinput.New()
+	m.mock.input.CharLimit = 60
+	m.mock.input.Placeholder = "写一个句子"
+	m.phase = phaseMock
+	return m.sectionStarted()
 }
 
-// nextSection moves to the next section not skipped, starting its timer,
-// or finishes the test after the last.
-func (m Model) nextSection() (Model, tea.Cmd) {
+// sectionStarted starts the timer of the section just begun, or finishes
+// the test after the last.
+func (m Model) sectionStarted() (Model, tea.Cmd) {
 	t := &m.mock
-	t.section++
-	for t.section < assess.NumSections && t.scores[t.section].Skipped {
-		t.section++
-	}
-	if t.section >= assess.NumSections {
+	if t.Done {
 		return m.finishMock(), nil
 	}
-	t.item, t.selected, t.placed, t.last, t.grading = 0, 0, nil, "", false
-	t.deadline = m.clock().Add(assess.SectionTimes[t.section])
+	t.selected, t.grading = 0, false
 	t.timer++
 	cmd := m.itemCmd() // before m is returned: it may focus the sentence box
 	return m, tea.Batch(tick(t.timer), cmd)
@@ -163,7 +124,7 @@ func tick(gen int) tea.Cmd {
 }
 
 // current is the item being answered.
-func (m Model) current() assess.Item { return m.mock.items[m.mock.section][m.mock.item] }
+func (m Model) current() assess.Item { return m.mock.Current() }
 
 // itemCmd speaks a listening item, or focuses the box for a sentence.
 func (m *Model) itemCmd() tea.Cmd {
@@ -178,15 +139,13 @@ func (m *Model) itemCmd() tea.Cmd {
 	return nil
 }
 
-// score records an answer and moves to the next item or section.
-func (m Model) score(points int, last string) (Model, tea.Cmd) {
+// answered moves on once the sitting has taken an answer: to the next
+// item, or to a new section with its own timer.
+func (m Model) answered(section int) (Model, tea.Cmd) {
 	t := &m.mock
-	t.scores[t.section].Points += points
-	t.last = last
-	t.item++
-	t.selected, t.placed = 0, nil
-	if t.item >= len(t.items[t.section]) {
-		return m.nextSection()
+	t.selected = 0
+	if t.Done || t.Section != section {
+		return m.sectionStarted()
 	}
 	cmd := m.itemCmd()
 	return m, cmd
@@ -194,37 +153,19 @@ func (m Model) score(points int, last string) (Model, tea.Cmd) {
 
 // choose answers a multiple-choice item.
 func (m Model) choose(i int) (Model, tea.Cmd) {
-	it := m.current()
-	heard := ""
-	if it.Audio != "" {
-		heard = "  " + it.Audio
-	}
-	if i == it.Correct {
-		return m.score(1, "✓"+heard)
-	}
-	return m.score(0, "✗ "+it.Choices[it.Correct]+heard)
+	section := m.mock.Section
+	m.mock.Choose(i, m.clock())
+	return m.answered(section)
 }
 
 // place puts tile i next in the sentence, judging it once all are placed.
 func (m Model) place(i int) (Model, tea.Cmd) {
-	it := m.current()
-	for _, p := range m.mock.placed {
-		if p == i {
-			return m, nil
-		}
+	section, item := m.mock.Section, m.mock.Item
+	m.mock.Place(i, m.clock())
+	if !m.mock.Done && m.mock.Section == section && m.mock.Item == item {
+		return m, nil // the sentence isn't finished
 	}
-	m.mock.placed = append(m.mock.placed, i)
-	if len(m.mock.placed) < len(it.Tiles) {
-		return m, nil
-	}
-	var b strings.Builder
-	for _, p := range m.mock.placed {
-		b.WriteString(it.Tiles[p])
-	}
-	if b.String() == it.Answer {
-		return m.score(1, "✓ "+it.Answer)
-	}
-	return m.score(0, "✗ "+it.Answer)
+	return m.answered(section)
 }
 
 // submit sends the written sentence to Claude.
@@ -234,12 +175,11 @@ func (m Model) submit() (Model, tea.Cmd) {
 		return m, nil
 	}
 	m.mock.grading = true
-	it, g, section, item := m.current(), m.grader, m.mock.section, m.mock.item
+	it, g, section, item := m.current(), m.grader, m.mock.Section, m.mock.Item
 	return m, func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), gradeTimeout)
 		defer cancel()
-		score, feedback, err := g.GradeWriting(ctx, it.Prompt,
-			"A complete, grammatical Chinese sentence that uses "+it.Answer+" correctly.", answer)
+		score, feedback, err := g.GradeWriting(ctx, it.Prompt, assess.ComposeCriteria(it), answer)
 		return gradedMsg{section: section, item: item, score: score, feedback: feedback, err: err}
 	}
 }
@@ -249,39 +189,19 @@ func (m Model) submit() (Model, tea.Cmd) {
 func (m Model) finishMock() Model {
 	t := &m.mock
 	m.phase = phaseMockDone
-	t.total, t.most = assess.MockTotal(t.scores)
-	t.passed = assess.MockPassed(t.total, t.most)
-	t.estimate = assess.Estimate(m.results)
-	if t.estimate == 0 {
-		if data, err := os.ReadFile(filepath.Join(m.store.Dir, overviewPage)); err == nil {
-			t.estimate = assess.EstimateFromSection(section(string(data), overviewSection))
-		}
+	estimate := assess.Estimate(m.results)
+	if estimate == 0 {
+		estimate = assess.SavedEstimate(m.store)
 	}
-	if t.most == 0 {
+	sitting, ok := t.Finish(estimate, m.clock())
+	if !ok {
 		return m // nothing was sat, so nothing is saved
-	}
-	sitting := wiki.MockSitting{Date: m.clock().Format("2006-01-02"), Level: t.test.Level,
-		Total: t.total, Max: t.most, Passed: t.passed}
-	for s, sc := range t.scores {
-		sitting.Sections = append(sitting.Sections, wiki.MockSection{Name: assess.SectionNames[s], Score: sc.Score(), Skipped: sc.Skipped})
 	}
 	t.saveErr = m.store.SaveMockSitting(sitting)
 	if t.saveErr == nil {
 		t.sittings = append(t.sittings, sitting)
 	}
 	return m
-}
-
-// section is the body of a page's "## heading" section.
-func section(page, heading string) string {
-	_, rest, ok := strings.Cut(page, "## "+heading+"\n")
-	if !ok {
-		return ""
-	}
-	if i := strings.Index(rest, "\n## "); i >= 0 {
-		rest = rest[:i]
-	}
-	return rest
 }
 
 // updateMock handles keys and clock ticks during a mock test.
@@ -292,25 +212,21 @@ func (m Model) updateMock(msg tea.Msg) (Model, tea.Cmd) {
 		if m.phase != phaseMock || msg.gen != t.timer {
 			return m, nil
 		}
-		if !m.clock().Before(t.deadline) {
-			return m.nextSection() // time is up: what's unanswered scores nothing
+		if t.Tick(m.clock()) {
+			return m.sectionStarted() // time is up: what's unanswered scores nothing
 		}
 		return m, tick(t.timer)
 	case ui.SpeechDoneMsg:
 		t.audioErr = msg.Err
 		return m, nil
 	case gradedMsg:
-		if m.phase != phaseMock || msg.section != t.section || msg.item != t.item {
+		if m.phase != phaseMock || msg.section != t.Section || msg.item != t.Item {
 			return m, nil
 		}
 		t.grading = false
 		t.input.Reset()
-		if msg.err != nil {
-			t.scores[t.section].Max -= composePoints // not held against you
-			t.scores[t.section].Skipped = t.scores[t.section].Max == 0
-			return m.score(0, "Could not grade the sentence: "+msg.err.Error())
-		}
-		return m.score(min(msg.score, composePoints), fmt.Sprintf("%d/%d %s", msg.score, composePoints, msg.feedback))
+		t.Graded(msg.score, msg.feedback, msg.err, m.clock()) // an error is not held against you
+		return m.answered(msg.section)
 	case tea.KeyMsg:
 		return m.mockKey(msg)
 	}
@@ -350,8 +266,8 @@ func (m Model) mockKey(k tea.KeyMsg) (Model, tea.Cmd) {
 		return m, cmd
 	case assess.Tiles:
 		switch s := k.String(); {
-		case k.Type == tea.KeyBackspace && len(t.placed) > 0:
-			t.placed = t.placed[:len(t.placed)-1]
+		case k.Type == tea.KeyBackspace:
+			t.Undo()
 		case len(s) == 1 && s[0] >= '1' && int(s[0]-'1') < len(it.Tiles):
 			return m.place(int(s[0] - '1'))
 		}
