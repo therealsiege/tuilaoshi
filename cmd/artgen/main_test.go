@@ -112,7 +112,7 @@ func TestScenesAttachModelSheets(t *testing.T) {
 	if wukong.Width != sheetWidth || wukong.Height != 10 {
 		t.Errorf("Wukong's sheet is %dx%d, want it shrunk to %dx10", wukong.Width, wukong.Height, sheetWidth)
 	}
-	if small, _ := png.DecodeConfig(bytes.NewReader(refs[2])); small.Width != 16 {
+	if small, err := png.DecodeConfig(bytes.NewReader(refs[2])); err != nil || small.Width != 16 {
 		t.Errorf("a small sheet should be attached as it is, got width %d", small.Width)
 	}
 	for _, must := range []string{fmt.Sprintf(keepNote, "Tang Sanzang"), fmt.Sprintf(sheetNote, "Sun Wukong, Tang Sanzang")} {
@@ -147,7 +147,7 @@ func TestShrinkAveragesAndKeepsColour(t *testing.T) {
 	if r, g, b, _ := img.At(3, 2).RGBA(); r>>8 != 10 || g>>8 != 120 || b>>8 != 240 {
 		t.Errorf("colour changed to %d,%d,%d", r>>8, g>>8, b>>8)
 	}
-	if same, _ := shrink(big, 100); !bytes.Equal(same, big) {
+	if same, err := shrink(big, 100); err != nil || !bytes.Equal(same, big) {
 		t.Error("a picture already narrow enough should be kept as it is")
 	}
 	// Gemini's pictures are JPEG even when named .png: they shrink to a PNG.

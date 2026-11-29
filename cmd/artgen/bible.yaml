@@ -107,9 +107,10 @@ kinds:
   town:
     ratio: "9:16"
     frame: >-
-      Picture: a tall street-level view of the town, framed for a phone held upright, the
-      main gate or street leading the eye into the picture, townsfolk going about their
-      day. The lower third is calm (paving, a street, a courtyard) because buttons sit there.
+      Picture: a tall street-level view of the town, the main gate or street leading the eye into
+      the picture, townsfolk going about their day. The lower third is open, plain ground
+      (paving, a street, a courtyard) with nothing drawn on it. The painting fills the
+      whole canvas edge to edge: no device, frame, border, panel or button shapes.
 
 # How each terrain in content/regions.yaml looks. Used for vistas and maps.
 terrain:
