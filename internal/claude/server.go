@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 
@@ -30,6 +31,14 @@ var ErrServerCap = errors.New("today's Claude limit on the game's server is reac
 // ErrSignedOut is returned when the game's server refuses this device's
 // session (401).
 var ErrSignedOut = errors.New("the game's server didn't accept this device's sign-in; sign in again")
+
+// ErrInvitedOnly is returned when the game's server keeps Claude for
+// invited accounts and this one isn't (403).
+var ErrInvitedOnly = errors.New("the game's server keeps Claude features for invited accounts")
+
+// ErrOffline is returned when the game's server can't be reached at all,
+// so nothing was asked of Claude.
+var ErrOffline = errors.New("can't reach the game's server: check the connection (nothing was spent)")
 
 // NewServer creates a client that reaches Claude through the game's server
 // at base, signed in with token. A nil httpClient uses the SDK's own.
@@ -209,6 +218,10 @@ func reply(orig *http.Response, status int, body []byte) *http.Response {
 func serverError(err error) error {
 	var apiErr *anthropic.Error
 	if !errors.As(err, &apiErr) {
+		var netErr net.Error
+		if errors.As(err, &netErr) {
+			return fmt.Errorf("%w (%v)", ErrOffline, netErr)
+		}
 		return err
 	}
 	var body struct {
@@ -231,6 +244,8 @@ func serverError(err error) error {
 		return ErrServerCap
 	case http.StatusUnauthorized:
 		return ErrSignedOut
+	case http.StatusForbidden:
+		return ErrInvitedOnly
 	}
 	if msg != "" {
 		return fmt.Errorf("the game's server: %s (%d)", msg, apiErr.StatusCode)

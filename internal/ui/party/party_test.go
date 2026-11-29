@@ -8,6 +8,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/therealsiege/tuilaoshi/internal/camp"
 	"github.com/therealsiege/tuilaoshi/internal/claude"
 	"github.com/therealsiege/tuilaoshi/internal/journey"
 	"github.com/therealsiege/tuilaoshi/internal/ui/uitest"
@@ -147,19 +148,19 @@ func TestIdiomDuel(t *testing.T) {
 		t.Fatalf("no duel: %q", m.note)
 	}
 	m = m.onDuel(cmd().(tea.BatchMsg)[0]().(duelMsg))
-	if m.duel.last.Text != "一心一意" || !strings.Contains(m.View(), "一心一意") {
+	if m.duel.Last.Text != "一心一意" || !strings.Contains(m.View(), "一心一意") {
 		t.Fatalf("opening not shown:\n%s", m.View())
 	}
 	m.input.SetValue("意思意思")
 	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	m = m.onDuel(cmd().(duelMsg))
-	if m.duel.lives != duelLives-1 || !strings.Contains(m.View(), "Not a real idiom") {
-		t.Fatalf("a miss: lives %d\n%s", m.duel.lives, m.View())
+	if m.duel.Lives != camp.DuelLives-1 || !strings.Contains(m.View(), "Not a real idiom") {
+		t.Fatalf("a miss: lives %d\n%s", m.duel.Lives, m.View())
 	}
 	m.input.SetValue("意气风发")
 	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	m = m.onDuel(cmd().(duelMsg))
-	if !m.duel.won || !m.duel.over {
+	if !m.duel.Won || !m.duel.Over {
 		t.Fatalf("stumping the companion should win: %+v", m.duel)
 	}
 	w, err := m.store.Wallet()
@@ -168,8 +169,8 @@ func TestIdiomDuel(t *testing.T) {
 	if err != nil || berr != nil || cerr != nil {
 		t.Fatal(err, berr, cerr)
 	}
-	if w.Tongqian != duelWinPay+1 || bonds["孙悟空"] != 1 {
-		t.Errorf("after the win: purse %+v (want %d), bond %d (want 1)", w, duelWinPay+1, bonds["孙悟空"])
+	if w.Tongqian != camp.DuelWinPay+1 || bonds["孙悟空"] != 1 {
+		t.Errorf("after the win: purse %+v (want %d), bond %d (want 1)", w, camp.DuelWinPay+1, bonds["孙悟空"])
 	}
 	idioms := 0
 	for _, c := range cards {
