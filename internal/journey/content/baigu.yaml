@@ -12,12 +12,12 @@ disguises:
     skill: reading
     rounds:
       - id: girl-rice
-        text: "一个穿白衣服的姑娘走过来，手里提着一个竹篮子。她笑着说：「师父，我家就在山下。篮子里是我刚做的香米饭，送给你们吃。」悟空用火眼金睛一看，篮子里根本没有米饭，只有一堆白色的长虫在动。"
-        english: "A girl in white walks up carrying a bamboo basket. She smiles and says: 'Master, my home is just below the mountain. In the basket is fragrant rice I have just cooked, for you to eat.' Wukong looks with his fiery eyes: there is no rice in the basket at all, only a heap of long white worms wriggling."
+        text: "一个穿白衣服的姑娘走过来，手里提着一个竹篮子。她笑着说：「师父，我家就在山下。篮子里是我刚做的香米饭，送给你们吃。」悟空用火眼金睛一看，篮子里根本没有米饭，只有一堆白色的蛆虫在动。"
+        english: "A girl in white walks up carrying a bamboo basket. She smiles and says: 'Master, my home is just below the mountain. In the basket is fragrant rice I have just cooked, for you to eat.' Wukong looks with his fiery eyes: there is no rice in the basket at all, only a heap of white maggots wriggling."
         question: "篮子里真的有什么？"
         question_english: "What is really in the basket?"
-        choices: ["白色的长虫", "刚做的香米饭", "山下的水果"]
-        english_choices: ["long white worms", "rice just cooked", "fruit from below the mountain"]
+        choices: ["白色的蛆虫", "刚做的香米饭", "山下的水果"]
+        english_choices: ["white maggots", "rice just cooked", "fruit from below the mountain"]
       - id: girl-buns
         text: "姑娘说：「我是给在田里干活的丈夫送饭的，篮子里有十个热包子。师父走了这么远的路，一定饿了，先吃吧。」八戒马上伸手去拿。悟空却看见，那些包子其实都是一只只绿色的青蛙。"
         english: "The girl says: 'I am taking a meal to my husband working in the fields; in the basket are ten hot steamed buns. Master, you have walked such a long way, you must be hungry, eat first.' Bajie reaches out for one at once. But Wukong sees that the buns are really green frogs, one after another."

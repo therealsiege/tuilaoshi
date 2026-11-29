@@ -13,6 +13,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/therealsiege/tuilaoshi/internal/audio"
+	"github.com/therealsiege/tuilaoshi/internal/camp"
 	"github.com/therealsiege/tuilaoshi/internal/claude"
 	"github.com/therealsiege/tuilaoshi/internal/journey"
 	"github.com/therealsiege/tuilaoshi/internal/model"
@@ -72,6 +73,8 @@ type Model struct {
 	marked      map[string]bool         // words marked as not known this visit
 	english     []string                // each line's translation, when known
 	showEnglish bool                    // show the current line's translation
+	pinyin      []string                // each line's pinyin, when known
+	showPinyin  bool                    // show the pinyin under every line
 	audio       string                  // the episode's original audio, if any
 	clips       []clip                  // where each line is spoken in it
 	status      string                  // result of the last mark
@@ -129,7 +132,7 @@ func (m Model) Refresh() Model {
 	m.loadErr = errors.Join(readErr, cardsErr, privErr, pagesErr, clearedErr, toldErr)
 	// A chapter told while the learner was away was saved, though its reply
 	// never reached this screen, so stop waiting for it.
-	m.chapters, m.known, m.story, m.telling = told, knownWords(cards, pages), false, false
+	m.chapters, m.known, m.story, m.telling = told, camp.KnownWords(cards, pages), false, false
 	m.items = nil
 	for i := range readings {
 		m.items = append(m.items, item{title: readings[i].Title, tag: readings[i].Level, page: &readings[i]})
@@ -140,7 +143,11 @@ func (m Model) Refresh() Model {
 		m.items = append(m.items, item{title: reached[i].Title, tag: "journey episode", episode: &reached[i]})
 	}
 	for i := range private {
-		m.items = append(m.items, item{title: private[i].Title, tag: "your episode", episode: &private[i]})
+		tag := private[i].Course
+		if tag == "" {
+			tag = "your episode"
+		}
+		m.items = append(m.items, item{title: private[i].Title, tag: tag, episode: &private[i]})
 	}
 	m.decks = map[string][]model.Card{}
 	for _, c := range cards {
@@ -173,15 +180,20 @@ func (m Model) OpenText(title string, lines []string, vocab []model.Card) Model 
 		known[w] = true
 	}
 	m.title, m.lines, m.words, m.english, m.showEnglish = title, nil, nil, nil, false
-	m.audio, m.clips, m.chapterOpen = "", nil, false
+	m.audio, m.clips, m.chapterOpen, m.pinyin = "", nil, false, nil
 	for _, l := range lines {
 		toks := segment.Split(l, known)
+		var py []string
 		for i, t := range toks {
 			if t.Word {
 				m.words = append(m.words, place{len(m.lines), i})
+				if gl := m.glosses(t.Text); len(gl) > 0 && gl[0].Pinyin != "" {
+					py = append(py, gl[0].Pinyin)
+				}
 			}
 		}
 		m.lines = append(m.lines, toks)
+		m.pinyin = append(m.pinyin, strings.Join(py, " "))
 	}
 	m.open, m.cursor, m.marked, m.status = true, 0, map[string]bool{}, ""
 	return m
@@ -203,6 +215,11 @@ func (m Model) OpenEpisode(ep model.Episode) Model {
 	}
 	m = m.OpenText(ep.Title, lines, journey.StoryGlossary())
 	m.english, m.audio = english, ep.Audio
+	for i, l := range ep.Lines {
+		if l.Pinyin != "" {
+			m.pinyin[i] = l.Pinyin // the text's own pinyin over the glosses'
+		}
+	}
 	m.clips = make([]clip, len(ep.Lines))
 	for i, l := range ep.Lines {
 		m.clips[i] = clip{l.Start, l.End}
@@ -338,6 +355,8 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		m = m.sentenceCard()
 	case k.String() == "e":
 		m.showEnglish = !m.showEnglish
+	case k.String() == "y":
+		m.showPinyin = !m.showPinyin
 	case k.String() == "p":
 		return m, m.playLine()
 	}
