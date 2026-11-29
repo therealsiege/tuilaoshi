@@ -12,7 +12,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/therealsiege/tuilaoshi/internal/audio"
-	"github.com/therealsiege/tuilaoshi/internal/episode"
+	"github.com/therealsiege/tuilaoshi/internal/fight"
 	"github.com/therealsiege/tuilaoshi/internal/journey"
 	"github.com/therealsiege/tuilaoshi/internal/model"
 	rpgengine "github.com/therealsiege/tuilaoshi/internal/rpg"
@@ -176,23 +176,11 @@ func (m Model) Refresh() Model {
 	// Battles use the words of the stage being fought, or practise the
 	// coming stage's words.
 	if s := m.next; s != nil {
-		m.cards = journey.StageCards(*s, pages, cards)
-		if opened, err := episode.OpenedNow(m.store); err == nil {
-			m.cards = episode.WithLatest(m.cards, cards, opened)
-		}
-		m.cards = withFrequency(m.cards, cards)
-		m.words = journey.StageProgress(*s, pages, cards)
+		m.cards, m.words = fight.Words(m.store, *s, pages, cards)
 	}
 	m.gauntlet, m.foe, m.cleared, m.nightmare, m.inner = nil, 0, cleared, nil, false
 	if m.store != nil {
-		pct, answered := m.store.RecentAccuracy(rpgengine.RecentAnswers)
-		m.accuracy, m.difficulty = pct, rpgengine.DifficultyFor(pct, answered)
-		switch ui.Prefs.Difficulty { // the learner's setting overrides adapting
-		case "gentler":
-			m.difficulty = rpgengine.Easier
-		case "sterner":
-			m.difficulty = rpgengine.Harder
-		}
+		m.difficulty, m.accuracy = fight.Difficulty(m.store, ui.Prefs.Difficulty)
 	}
 	switch {
 	case m.stage != nil:
@@ -465,18 +453,14 @@ func (m Model) rematch() Model {
 }
 
 func (m Model) nextTurn() (Model, tea.Cmd) {
-	if m.battle.IsOver() {
+	if m.battle.Settle() {
 		if m.battle.PlayerWon() {
 			ui.Cue(audio.Victory)
 			m.state = stateVictory
-			m.battle.State = rpgengine.BattleVictory
+			m.keepWounds() // before saving: the session's fresh answers then heal
 		} else {
 			ui.Cue(audio.Defeat)
 			m.state = stateDefeat
-			m.battle.State = rpgengine.BattleDefeat
-		}
-		if m.battle.PlayerWon() {
-			m.keepWounds() // before saving: the session's fresh answers then heal
 		}
 		m.saveSession()
 		return m, nil
