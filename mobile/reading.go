@@ -110,31 +110,51 @@ func (c *Core) Reading(id string) (string, error) {
 	if title == "" {
 		return "", fmt.Errorf("nothing to read called %q", id)
 	}
-	decks, err := c.decks()
+	g, err := c.glosser(vocab)
 	if err != nil {
 		return "", err
 	}
-	glossary := map[string]model.Card{}
-	known := map[string]bool{}
-	for w, cs := range decks {
-		glossary[w], known[w] = cs[0], true
-	}
-	for _, v := range vocab {
-		glossary[v.Chinese], known[v.Chinese] = v, true // the text's own meaning first
-	}
 	for i := range lines {
-		var toks []token
-		for _, t := range segment.Split(lines[i].Tokens[0].Text, known) {
-			tok := token{Text: t.Text, Word: t.Word}
-			if g, ok := glossary[t.Text]; ok && t.Word {
-				tok.Pinyin, tok.English, tok.InDeck = g.Pinyin, g.English, len(decks[t.Text]) > 0
-			}
-			toks = append(toks, tok)
-		}
-		lines[i].Tokens = toks
+		lines[i].Tokens = g.split(lines[i].Tokens[0].Text)
 	}
 	data, err := json.Marshal(map[string]any{"title": title, "lines": lines})
 	return string(data), err
+}
+
+// glosser splits Chinese text into words glossed by a text's own
+// vocabulary first and then the learner's decks.
+type glosser struct {
+	decks    map[string][]model.Card
+	glossary map[string]model.Card
+	known    map[string]bool
+}
+
+func (c *Core) glosser(vocab []model.Card) (glosser, error) {
+	decks, err := c.decks()
+	if err != nil {
+		return glosser{}, err
+	}
+	g := glosser{decks: decks, glossary: map[string]model.Card{}, known: map[string]bool{}}
+	for w, cs := range decks {
+		g.glossary[w], g.known[w] = cs[0], true
+	}
+	for _, v := range vocab {
+		g.glossary[v.Chinese], g.known[v.Chinese] = v, true // the text's own meaning first
+	}
+	return g, nil
+}
+
+// split is text in words, each word known glossed with its pinyin and English.
+func (g glosser) split(text string) []token {
+	toks := []token{}
+	for _, t := range segment.Split(text, g.known) {
+		tok := token{Text: t.Text, Word: t.Word}
+		if w, ok := g.glossary[t.Text]; ok && t.Word {
+			tok.Pinyin, tok.English, tok.InDeck = w.Pinyin, w.English, len(g.decks[t.Text]) > 0
+		}
+		toks = append(toks, tok)
+	}
+	return toks
 }
 
 func (c *Core) decks() (map[string][]model.Card, error) {

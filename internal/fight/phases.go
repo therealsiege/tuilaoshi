@@ -32,7 +32,7 @@ func regionOf(s *journey.Stage) string { return journey.Regions()[journey.Region
 
 // phased reports whether this fight is a boss's, in two phases.
 func (r *Run) phased() bool {
-	if !r.Boss() {
+	if !r.Boss() || r.For.Stage == nil {
 		return false
 	}
 	_, ok := journey.GrammarGateFor(regionOf(r.For.Stage))

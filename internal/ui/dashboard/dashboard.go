@@ -8,9 +8,9 @@ import (
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/therealsiege/tuilaoshi/internal/audio"
+	"github.com/therealsiege/tuilaoshi/internal/fight"
 	"github.com/therealsiege/tuilaoshi/internal/journey"
 	"github.com/therealsiege/tuilaoshi/internal/ui"
-	rpgview "github.com/therealsiege/tuilaoshi/internal/ui/rpg"
 	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
 
@@ -179,7 +179,7 @@ func (m Model) Refresh() Model {
 	}
 	assessed, assessErr := m.store.Assessed()
 	m.assessed, bountyErr = assessed, errors.Join(bountyErr, assessErr)
-	missed, missErr := rpgview.MissedThisWeek(m.store, m.now())
+	missed, missErr := fight.MissedThisWeek(m.store, m.now())
 	m.missed, m.note = len(missed), ""
 	bountyErr = errors.Join(bountyErr, missErr)
 	m.printing = false // an issue being written when camp was left is lost; u asks again
