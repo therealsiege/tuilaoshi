@@ -12,12 +12,12 @@ func (m Model) View() string {
 	var b strings.Builder
 	b.WriteString(ui.TitleStyle.MarginBottom(0).Render("节日 Festivals") + "\n")
 	b.WriteString(ui.LoadError(m.loadErr))
-	if !m.ok {
+	if !m.OK {
 		b.WriteString(ui.MutedStyle.Render("  No festival dates ahead: the calendar in festivals.yaml needs extending.") + "\n")
 		return b.String()
 	}
-	o := m.occ
-	if !m.on {
+	o := m.Occ
+	if !m.On {
 		days := o.DaysUntil(m.now())
 		fmt.Fprintf(&b, "  Next: %s %s, %s · in %d %s\n\n", ui.ChineseStyle.Render(o.Name), o.English, o.Date.Format("2 Jan 2006"), days, plural(days, "day", "days"))
 		for _, line := range strings.Split(ui.WrapText(o.Desc, 74), "\n") {
@@ -34,8 +34,8 @@ func (m Model) View() string {
 		return b.String()
 	}
 	fmt.Fprintf(&b, "  %s %s %s\n", ui.WarningStyle.Render("Today:"), ui.ChineseStyle.Bold(true).Render(o.Name+"快乐！"), o.English)
-	if m.added > 0 {
-		b.WriteString(ui.SuccessStyle.Render(fmt.Sprintf("  %d festival words joined your reviews.", m.added)) + "\n")
+	if m.Added > 0 {
+		b.WriteString(ui.SuccessStyle.Render(fmt.Sprintf("  %d festival words joined your reviews.", m.Added)) + "\n")
 	}
 	b.WriteString("\n")
 	if m.asking >= 0 {
@@ -54,7 +54,7 @@ func (m Model) View() string {
 	b.WriteString("\n" + ui.SubtitleStyle.Render("  Questions") + ui.MutedStyle.Render(fmt.Sprintf("  %d 铜钱 each; both: +%d 铜钱 +%d 元宝", QuestionPay, FestivalPay, FestivalIngots)) + "\n")
 	for i, q := range o.Questions {
 		status := ""
-		switch m.states[m.questID(i)] {
+		switch m.State(i) {
 		case wiki.QuestDone:
 			status = ui.SuccessStyle.Render("  ✓")
 		case wiki.QuestLocked:
@@ -75,9 +75,9 @@ func (m Model) View() string {
 }
 
 func (m Model) questionView() string {
-	q := m.occ.Questions[m.asking]
+	q := m.Occ.Questions[m.asking]
 	var b strings.Builder
-	for _, line := range strings.Split(strings.TrimSpace(m.occ.Text), "\n") {
+	for _, line := range strings.Split(strings.TrimSpace(m.Occ.Text), "\n") {
 		b.WriteString("  " + ui.MutedStyle.Render(line) + "\n")
 	}
 	b.WriteString("\n  " + ui.SubtitleStyle.Render(q.Question) + "\n")

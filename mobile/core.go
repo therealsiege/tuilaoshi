@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math/rand"
 	"path/filepath"
 	"sync"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/therealsiege/tuilaoshi/internal/fight"
 	"github.com/therealsiege/tuilaoshi/internal/forge"
 	"github.com/therealsiege/tuilaoshi/internal/journey"
+	"github.com/therealsiege/tuilaoshi/internal/milestone"
 	"github.com/therealsiege/tuilaoshi/internal/model"
 	"github.com/therealsiege/tuilaoshi/internal/remote"
 	"github.com/therealsiege/tuilaoshi/internal/road"
@@ -42,6 +44,10 @@ type Core struct {
 	duel        *bonds.Duel  // an idiom-chain duel (see duel.go)
 	forge       *forge.Round // a round of the forge (see forge.go)
 	forgeSample bool         // the forge works the sample's characters (UI tests)
+
+	festivalAsk *festivalAsk    // the festival question open (see festival.go)
+	festivalDay time.Time       // the day the festivals quiz takes as today (UI tests)
+	seen        *milestone.Seen // the journey as last checked for a celebration (see celebrate.go)
 }
 
 // Open opens the wiki in wikiDir (the app bundle's copy, read-only) with
@@ -85,7 +91,8 @@ type card struct {
 	Next     string   `json:"next,omitempty"`
 	Cloze    string   `json:"cloze,omitempty"` // an example with the word blanked, for sentence mode
 	Sentence string   `json:"sentence,omitempty"`
-	New      bool     `json:"new,omitempty"` // a new word, first seen today: show its pinyin
+	New      bool     `json:"new,omitempty"`  // a new word, first seen today: show its pinyin
+	Mode     string   `json:"mode,omitempty"` // how Random Mix asks it (see MixCards)
 }
 
 func toCard(c model.Card) card {
@@ -117,6 +124,24 @@ func (c *Core) DueCards(limit int) (string, error) {
 	out := make([]card, 0, min(limit, len(due)))
 	for _, d := range due[:min(limit, len(due))] {
 		out = append(out, toCard(d))
+	}
+	data, err := json.Marshal(out)
+	return string(data), err
+}
+
+// MixCards is Random Mix (随机): up to limit due cards as a JSON list, each
+// with the mode it is asked in, picked as the Mac's drill picks (a card
+// with no example sentence isn't asked in sentence mode).
+func (c *Core) MixCards(limit int) (string, error) {
+	due, err := wiki.DueItems(c.store, time.Now())
+	if err != nil {
+		return "", err
+	}
+	out := make([]card, 0, min(limit, len(due)))
+	for _, d := range due[:min(limit, len(due))] {
+		cd := toCard(d)
+		cd.Mode = string(model.MixMode(rand.Intn, cd.Cloze != ""))
+		out = append(out, cd)
 	}
 	data, err := json.Marshal(out)
 	return string(data), err

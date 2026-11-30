@@ -46,7 +46,7 @@ var modeOptions = []modeOption{
 	{model.ModeProduction, "Production 写作", "See English → type Chinese"},
 	{model.ModeListening, "Listening 听力", "Hear Chinese → type what you heard"},
 	{model.ModeSentence, "Sentence 造句", "Fill in the missing word"},
-	{model.DrillMode("random"), "Random Mix 随机", "Mix of all modes"},
+	{model.ModeRandom, "Random Mix 随机", "Mix of all modes"},
 }
 
 // Model is the drill view model.
@@ -124,14 +124,8 @@ type evalResultMsg struct {
 // effectiveMode returns the mode for the current card.
 // For "random" mode, picks a random mode per card.
 func (m *Model) effectiveMode() model.DrillMode {
-	if m.mode == model.DrillMode("random") {
-		modes := []model.DrillMode{
-			model.ModeRecognition,
-			model.ModeProduction,
-			model.ModeListening,
-			model.ModeSentence,
-		}
-		return modes[rand.Intn(len(modes))]
+	if m.mode == model.ModeRandom {
+		return model.MixMode(rand.Intn, true)
 	}
 	return m.mode
 }

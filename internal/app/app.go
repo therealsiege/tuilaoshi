@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/therealsiege/tuilaoshi/internal/audio"
 	"github.com/therealsiege/tuilaoshi/internal/claude"
+	"github.com/therealsiege/tuilaoshi/internal/milestone"
 	"github.com/therealsiege/tuilaoshi/internal/ui"
 	"github.com/therealsiege/tuilaoshi/internal/ui/assessment"
 	"github.com/therealsiege/tuilaoshi/internal/ui/browser"
@@ -74,10 +75,7 @@ type Model struct {
 	// Celebration state
 	celebration    *celebrate.Celebration // active celebration to display
 	celebrationTTL int                    // remaining key presses before auto-dismiss
-	prevRankName   string                 // to detect rank changes
-	prevBossCount  int                    // to detect boss defeats
-	prevLevel      int                    // to detect level-ups
-	prevOpenStage  int                    // the last stage seen open, to say a level-up opened one
+	seen           milestone.Seen         // the journey as last checked, to celebrate what it reaches
 
 	// Voice picker state
 	voiceCursor   int

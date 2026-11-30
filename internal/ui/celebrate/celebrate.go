@@ -5,18 +5,20 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/therealsiege/tuilaoshi/internal/milestone"
 	"github.com/therealsiege/tuilaoshi/internal/ui"
 	"github.com/therealsiege/tuilaoshi/internal/ui/imgview"
 )
 
-// Event types for celebrations.
+// Event types for celebrations: the milestones' (internal/milestone), and
+// the Mac's own.
 const (
-	RankUp       = "rank_up"
-	BossDefeated = "boss_defeated"
-	StreakMile   = "streak"
+	RankUp       = milestone.RankUp
+	BossDefeated = milestone.BossDefeated
+	StreakMile   = milestone.StreakMile
+	LevelUp      = milestone.LevelUp
 	Achievement  = "achievement"
 	CompanionNew = "companion"
-	LevelUp      = "level_up"
 )
 
 // boxWidth is the inner width of celebration boxes (between the border chars).
@@ -33,70 +35,62 @@ type Celebration struct {
 	Lines     []string // what the event brought, one per line, under the description
 }
 
+// From draws a milestone's moment: its words, with the event's art.
+func From(m milestone.Moment) Celebration {
+	c := Celebration{Event: m.Event, Title: m.Title, Chinese: m.Chinese, Desc: m.Desc, Lines: m.Lines}
+	switch m.Event {
+	case LevelUp:
+		c.Art = strings.Join([]string{
+			"          ^",
+			"         ^^^",
+			"        ^^^^^",
+		}, "\n")
+	case RankUp:
+		c.Art = strings.Join([]string{
+			"            /\\",
+			"           /  \\",
+			"          / ** \\",
+			"         /      \\",
+			"        /________\\",
+		}, "\n")
+		c.ImagePath = "assets/images/celebrations/rank_up.png"
+	case BossDefeated:
+		c.Art = strings.Join([]string{
+			"            X",
+			"           / \\",
+			"          /   \\",
+		}, "\n")
+		c.ImagePath = "assets/images/celebrations/boss_defeat.png"
+	case StreakMile:
+		c.Art = streakArt(m.Days)
+		c.ImagePath = "assets/images/celebrations/streak.png"
+	}
+	return c
+}
+
 // LevelUpCelebration announces a new level and what it brought.
 func LevelUpCelebration(level int, brought []string) Celebration {
-	art := strings.Join([]string{
-		"          ^",
-		"         ^^^",
-		"        ^^^^^",
-	}, "\n")
-	return Celebration{
-		Event:   LevelUp,
-		Title:   "LEVEL UP",
-		Chinese: fmt.Sprintf("第%d级", level),
-		Desc:    fmt.Sprintf("Level %d", level),
-		Art:     art,
-		Lines:   brought,
-	}
+	return From(milestone.Level(level, brought))
 }
 
 // RankUpCelebration creates a rank-up celebration.
 func RankUpCelebration(rankName, rankEnglish string) Celebration {
-	art := strings.Join([]string{
-		"            /\\",
-		"           /  \\",
-		"          / ** \\",
-		"         /      \\",
-		"        /________\\",
-	}, "\n")
-
-	return Celebration{
-		Event:     RankUp,
-		Title:     "CULTIVATION BREAKTHROUGH",
-		Chinese:   rankName,
-		Desc:      rankName + " * " + rankEnglish,
-		Art:       art,
-		ImagePath: "assets/images/celebrations/rank_up.png",
-	}
+	return From(milestone.Rank(rankName, rankEnglish))
 }
 
 // BossDefeatCelebration creates a boss defeat celebration.
 func BossDefeatCelebration(bossName, bossEnglish string) Celebration {
-	art := strings.Join([]string{
-		"            X",
-		"           / \\",
-		"          /   \\",
-	}, "\n")
-
-	return Celebration{
-		Event:     BossDefeated,
-		Title:     "DEMON VANQUISHED",
-		Chinese:   bossName,
-		Desc:      bossName + " * " + bossEnglish,
-		Art:       art,
-		ImagePath: "assets/images/celebrations/boss_defeat.png",
-	}
+	return From(milestone.Boss(bossName, bossEnglish))
 }
 
 // StreakCelebration creates a streak milestone celebration.
-func StreakCelebration(days int) Celebration {
-	var art string
-	var chinese string
+func StreakCelebration(days int) Celebration { return From(milestone.Streak(days)) }
 
+// streakArt is a fire that grows with the streak.
+func streakArt(days int) string {
 	switch {
 	case days >= 100:
-		chinese = fmt.Sprintf("连续%d天！百日苦修！", days)
-		art = strings.Join([]string{
+		return strings.Join([]string{
 			"        ( ( (",
 			"         ) ) )",
 			"        ( ( (",
@@ -105,8 +99,7 @@ func StreakCelebration(days int) Celebration {
 			"      '------'",
 		}, "\n")
 	case days >= 30:
-		chinese = fmt.Sprintf("连续%d天！", days)
-		art = strings.Join([]string{
+		return strings.Join([]string{
 			"         ) ) )",
 			"        ( ( (",
 			"      .------.",
@@ -114,30 +107,19 @@ func StreakCelebration(days int) Celebration {
 			"      '------'",
 		}, "\n")
 	case days >= 7:
-		chinese = fmt.Sprintf("连续%d天！", days)
-		art = strings.Join([]string{
+		return strings.Join([]string{
 			"        ( ( (",
 			"      .------.",
 			"      |      |",
 			"      '------'",
 		}, "\n")
 	default:
-		chinese = fmt.Sprintf("连续%d天！", days)
-		art = strings.Join([]string{
+		return strings.Join([]string{
 			"         ( (",
 			"      .----.",
 			"      |    |",
 			"      '----'",
 		}, "\n")
-	}
-
-	return Celebration{
-		Event:     StreakMile,
-		Title:     "STREAK MILESTONE",
-		Chinese:   chinese,
-		Desc:      fmt.Sprintf("%d-day streak!", days),
-		Art:       art,
-		ImagePath: "assets/images/celebrations/streak.png",
 	}
 }
 

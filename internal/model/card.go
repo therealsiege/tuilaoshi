@@ -19,7 +19,22 @@ const (
 	ModeProduction  DrillMode = "production"  // show English → produce Chinese
 	ModeSentence    DrillMode = "sentence"    // fill in missing word
 	ModeListening   DrillMode = "listening"   // hear TTS → type Chinese
+	ModeRandom      DrillMode = "random"      // Random Mix: a mode picked for each card
 )
+
+// MixModes are the modes Random Mix picks from.
+var MixModes = []DrillMode{ModeRecognition, ModeProduction, ModeListening, ModeSentence}
+
+// MixMode picks a card's mode for Random Mix with intn (rand.Intn); a card
+// with no sentence to blank its word in (sentence false) isn't asked in
+// sentence mode.
+func MixMode(intn func(int) int, sentence bool) DrillMode {
+	modes := MixModes
+	if !sentence {
+		modes = modes[:len(modes)-1]
+	}
+	return modes[intn(len(modes))]
+}
 
 // DrillDifficulty represents the user's self-assessed difficulty after a drill.
 type DrillDifficulty int

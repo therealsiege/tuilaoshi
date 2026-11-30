@@ -23,13 +23,7 @@ func (m Model) renderBestiary() string {
 		return b.String()
 	}
 
-	// Build a set of defeated boss names for quick lookup.
-	defeated := make(map[string]bool)
-	for _, boss := range m.state.Bosses {
-		if boss.Defeated {
-			defeated[boss.Name] = true
-		}
-	}
+	defeated := m.state.Defeated()
 
 	// Clamp cursor.
 	cursor := m.bestiaryCursor
