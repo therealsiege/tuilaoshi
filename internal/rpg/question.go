@@ -17,7 +17,7 @@ type CombatQuestion struct {
 	Prompt   string     // the question text (e.g. "What does 书 mean?")
 	Choices  []string   // 4-5 answer options
 	Correct  int        // index of correct answer
-	Category string     // "reading", "meaning", "pinyin", "character", "listening", "write", "order"
+	Category string     // "reading", "meaning", "pinyin", "character", "listening", "write", "order", "type_pinyin" or "grammar" (see Mode)
 	Damage   int        // damage dealt on correct answer
 	Chinese  string     // the Chinese text being tested
 	Pinyin   string     // pinyin of the tested item
@@ -31,7 +31,10 @@ type CombatQuestion struct {
 // CorrectAnswer returns the text of the correct choice, or the word itself
 // for a typed question.
 func (q *CombatQuestion) CorrectAnswer() string {
-	if q.written() || q.Category == "order" {
+	switch {
+	case q.Category == typedPinyin:
+		return q.Pinyin
+	case q.written() || q.Category == "order":
 		return q.Chinese
 	}
 	return q.Choices[q.Correct]
@@ -41,7 +44,7 @@ func (q *CombatQuestion) CorrectAnswer() string {
 func (q *CombatQuestion) Accepts(text string) bool {
 	text = strings.TrimSpace(text)
 	for _, a := range q.Accepted {
-		if text == a {
+		if text == a || q.Category == typedPinyin && text != "" && PinyinKey(text) == PinyinKey(a) {
 			return true
 		}
 	}
@@ -92,7 +95,7 @@ func (b *Battle) GenerateQuestion(cards []model.Card) *CombatQuestion {
 // completeness ranks questions: a typed question needs no choices, so it is
 // always complete.
 func completeness(q *CombatQuestion) int {
-	if q.written() || q.Category == "order" {
+	if q.written() || q.Category == "order" || q.Category == typedPinyin {
 		return distractorCount + 1
 	}
 	return len(q.Choices)

@@ -12,7 +12,7 @@ type Settings struct {
 	Encounters  string `yaml:"encounters"`   // wild encounters: normal, fewer, off
 	Portraits   string `yaml:"portraits"`    // enemy portraits: large, small, off
 	ReviewChunk int    `yaml:"review_chunk"` // due words "Start here" suggests at once
-	NewWords    int    `yaml:"new_words"`    // frequency-list words introduced a day
+	NewWords    int    `yaml:"new_words"`    // new words that join the reviews a day (gentle.go)
 	ClaudeCap   int    `yaml:"claude_cap"`   // Claude calls allowed a day; 0 for no limit
 	ToneColours bool   `yaml:"tone_colours"` // pinyin drawn in its tones' colours
 	Scheduler   string `yaml:"scheduler"`    // review spacing: classic, fsrs

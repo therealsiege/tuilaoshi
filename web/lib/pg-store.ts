@@ -1,7 +1,7 @@
 import { Pool } from "pg";
-import type { ClaimResult, DeviceExport, ExportFiles, Store } from "./store";
+import { userCounterKeys, type ClaimResult, type DeviceExport, type ExportFiles, type Store } from "./store";
 
-// PgStore keeps everything in Postgres (schema: db/001_init.sql).
+// PgStore keeps everything in Postgres (schema: db/*.sql).
 export class PgStore implements Store {
   constructor(private pool: Pool) {}
 
@@ -60,6 +60,31 @@ export class PgStore implements Store {
     return r.rows.map((row) => ({ device: row.device, files: row.files, updated: row.updated_at.toISOString() }));
   }
 
+  async exportDevices(user: string) {
+    const r = await this.pool.query<{ device: string }>(
+      `SELECT device FROM device_exports WHERE user_id = $1 ORDER BY device`,
+      [user],
+    );
+    return r.rows.map((row) => row.device);
+  }
+
+  async setAccountEmail(user: string, email: string | null, now: Date) {
+    if (!email) {
+      await this.pool.query(`DELETE FROM accounts WHERE user_id = $1`, [user]);
+      return;
+    }
+    await this.pool.query(
+      `INSERT INTO accounts (user_id, email, updated_at) VALUES ($1, $2, $3)
+       ON CONFLICT (user_id) DO UPDATE SET email = excluded.email, updated_at = excluded.updated_at`,
+      [user, email, now],
+    );
+  }
+
+  async accountEmail(user: string) {
+    const r = await this.pool.query<{ email: string }>(`SELECT email FROM accounts WHERE user_id = $1`, [user]);
+    return r.rows[0]?.email ?? null;
+  }
+
   async bump(key: string, bucket: string, cap: number) {
     if (cap <= 0) return null;
     const r = await this.pool.query<{ count: number }>(
@@ -69,5 +94,23 @@ export class PgStore implements Store {
       [key, bucket, cap],
     );
     return r.rows[0]?.count ?? null;
+  }
+
+  // One statement, so the deletes and the version bump land together.
+  async deleteAccount(user: string) {
+    await this.pool.query(
+      `WITH e AS (DELETE FROM device_exports WHERE user_id = $1),
+            p AS (DELETE FROM pair_codes WHERE user_id = $1),
+            c AS (DELETE FROM counters WHERE key = ANY($2::text[])),
+            a AS (DELETE FROM accounts WHERE user_id = $1)
+       INSERT INTO token_versions (user_id, version) VALUES ($1, 1)
+       ON CONFLICT (user_id) DO UPDATE SET version = token_versions.version + 1`,
+      [user, userCounterKeys(user)],
+    );
+  }
+
+  async tokenVersion(user: string) {
+    const r = await this.pool.query<{ version: number }>(`SELECT version FROM token_versions WHERE user_id = $1`, [user]);
+    return r.rows[0]?.version ?? 0;
   }
 }
