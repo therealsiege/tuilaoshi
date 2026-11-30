@@ -21,7 +21,7 @@ var skillEnglish = map[string]string{"reading": "read", "listening": "listen", "
 // everything, the blank lines go first, then the passage's English (e
 // shows it in place of the Chinese).
 func (m Model) viewBaigu() string {
-	if m.bg.phase == baiguWon {
+	if m.bg.Phase == baiguWon {
 		return m.viewBaiguWon()
 	}
 	room := m.height - baiguHeaderRows - strings.Count(ui.LoadError(m.loadErr)+ui.AudioError(m.ttsErr), "\n")
@@ -40,7 +40,7 @@ func (m Model) viewBaigu() string {
 func (m Model) baiguLines(gaps, both bool) string {
 	d, r := m.baiguRound()
 	bg := m.bg
-	answered := bg.phase == baiguRight || bg.phase == baiguWrong
+	answered := bg.Phase == baiguRight || bg.Phase == baiguWrong
 	var parts []string
 	add := func(s string) {
 		if s != "" {
@@ -70,7 +70,7 @@ func (m Model) baiguLines(gaps, both bool) string {
 	switch {
 	case answered:
 		add(m.renderBaiguAnswer(r))
-	case bg.phase == baiguGrading:
+	case bg.Phase == baiguGrading:
 		add("  " + ui.ChineseStyle.Render(bg.typed) + "\n" + ui.MutedStyle.Render("  The master reads what Wukong says…"))
 	case m.baiguWrites():
 		in := "  " + m.bgIn.View()
@@ -80,14 +80,14 @@ func (m Model) baiguLines(gaps, both bool) string {
 		add(in)
 	default:
 		var b strings.Builder
-		for i, j := range bg.order {
+		for i, j := range bg.Order {
 			fmt.Fprintf(&b, "  %d  %s\n", i+1, r.Choices[j])
 		}
 		add(b.String())
 	}
-	if bg.phase == baiguWrong {
-		add(ui.ChineseStyle.Render(ui.WrapIndent(bg.trial.Angry, m.width)) + "\n" +
-			ui.MutedStyle.Render(ui.WrapIndent(bg.trial.AngryEnglish, m.width)) + "\n" +
+	if bg.Phase == baiguWrong {
+		add(ui.ChineseStyle.Render(ui.WrapIndent(bg.Trial.Angry, m.width)) + "\n" +
+			ui.MutedStyle.Render(ui.WrapIndent(bg.Trial.AngryEnglish, m.width)) + "\n" +
 			ui.ErrorStyle.Render(fmt.Sprintf("  The party's morale -%d. %s comes again.", journey.BaiguMorale, d.Name)))
 	}
 	if m.saveErr != nil {
@@ -119,21 +119,21 @@ func (m Model) renderBaiguAnswer(r journey.BaiguRound) string {
 	said := func(style lipgloss.Style, mark, label, zh, en string) {
 		lines = append(lines, style.Render(ui.WrapIndent(mark+" "+label+zh+"  "+en, m.width)))
 	}
-	if bg.picked >= 0 {
+	if bg.Picked >= 0 {
 		style, mark := ui.SuccessStyle, "✓"
-		if bg.phase == baiguWrong {
+		if bg.Phase == baiguWrong {
 			style, mark = ui.ErrorStyle, "✗"
 		}
-		said(style, mark, "You chose: ", r.Choices[bg.picked], r.EnglishChoices[bg.picked])
+		said(style, mark, "You chose: ", r.Choices[bg.Picked], r.EnglishChoices[bg.Picked])
 	} else {
 		lines = append(lines, "  "+ui.ChineseStyle.Render(bg.typed))
 		if bg.feedback != "" {
 			lines = append(lines, ui.MutedStyle.Render(ui.WrapIndent(bg.feedback, m.width)))
 		}
 	}
-	if bg.phase == baiguRight {
+	if bg.Phase == baiguRight {
 		lines = append(lines, ui.SuccessStyle.Render(ui.WrapIndent(fmt.Sprintf("Wukong sees through %s %s!", d.Name, d.English), m.width)))
-	} else if bg.picked != 0 {
+	} else if bg.Picked != 0 {
 		said(ui.MutedStyle, "→", "It was: ", r.Choices[0], r.EnglishChoices[0])
 	}
 	return strings.Join(lines, "\n")
@@ -142,13 +142,13 @@ func (m Model) renderBaiguAnswer(r journey.BaiguRound) string {
 // baiguHelp is the round's key line.
 func (m Model) baiguHelp(both bool) string {
 	switch {
-	case m.bg.phase == baiguRight && m.bg.disguise == len(m.bg.trial.Disguises)-1:
+	case m.bg.Phase == baiguRight && m.bg.Disguise == len(m.bg.Trial.Disguises)-1:
 		return m.withEnglishKey("  enter/space strike the last time  |  esc flee", both)
-	case m.bg.phase == baiguRight:
+	case m.bg.Phase == baiguRight:
 		return m.withEnglishKey("  enter/space on to her next disguise  |  esc flee", both)
-	case m.bg.phase == baiguWrong:
+	case m.bg.Phase == baiguWrong:
 		return m.withEnglishKey("  enter/space face her again  |  esc flee", both)
-	case m.bg.phase == baiguGrading:
+	case m.bg.Phase == baiguGrading:
 		return "  esc flee"
 	case m.baiguWrites():
 		return "  type pinyin, space/1-9 pick  |  ctrl+space mode  |  enter say it  |  esc flee"
@@ -169,13 +169,13 @@ func (m Model) withEnglishKey(help string, both bool) string {
 // renderBaiguProgress shows the three disguises, the one faced marked, and
 // the skill it tests.
 func (m Model) renderBaiguProgress() string {
-	names := make([]string, 0, len(m.bg.trial.Disguises))
-	for i, d := range m.bg.trial.Disguises {
-		seen := i < m.bg.disguise || (i == m.bg.disguise && (m.bg.phase == baiguRight || m.bg.phase == baiguWon))
+	names := make([]string, 0, len(m.bg.Trial.Disguises))
+	for i, d := range m.bg.Trial.Disguises {
+		seen := m.bg.Seen(i)
 		switch {
 		case seen:
 			names = append(names, ui.MutedStyle.Render("✓ "+d.Name))
-		case i == m.bg.disguise:
+		case i == m.bg.Disguise:
 			names = append(names, ui.WarningStyle.Render("▶ "+d.Name+" "+d.English))
 		default:
 			names = append(names, ui.MutedStyle.Render(d.Name))
@@ -191,8 +191,8 @@ func (m Model) viewBaiguWon() string {
 	var b strings.Builder
 	b.WriteString(m.renderBaiguProgress() + "\n\n")
 	b.WriteString(ui.SuccessStyle.Bold(true).Render("  VICTORY!  胜利!") + "\n\n")
-	b.WriteString(ui.ChineseStyle.Render(ui.WrapIndent(m.bg.trial.Won, m.width)) + "\n")
-	b.WriteString(ui.MutedStyle.Render(ui.WrapIndent(m.bg.trial.WonEnglish, m.width)) + "\n\n")
+	b.WriteString(ui.ChineseStyle.Render(ui.WrapIndent(m.bg.Trial.Won, m.width)) + "\n")
+	b.WriteString(ui.MutedStyle.Render(ui.WrapIndent(m.bg.Trial.WonEnglish, m.width)) + "\n\n")
 	if m.stage != nil {
 		b.WriteString(ui.WarningStyle.Render(ui.WrapIndent(fmt.Sprintf("Tribulation %d cleared! The road west opens.", m.stage.Number), m.width)) + "\n")
 	}

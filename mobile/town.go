@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"math/rand"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/therealsiege/tuilaoshi/internal/journey"
+	"github.com/therealsiege/tuilaoshi/internal/model"
 	"github.com/therealsiege/tuilaoshi/internal/town"
 	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
@@ -67,11 +69,30 @@ func (c *Core) currentStage() (int, error) {
 	return state.Stage.Number, nil
 }
 
-// ReachStage records tribulations 1 to n-1 cleared today, so the journey
-// stands at tribulation n. It is for the app's UI tests, which launch
-// with -fresh-progress and need a town a new pilgrim hasn't reached.
+// ReachStage records tribulations 1 to n-1 cleared today, and enough
+// characters known to open tribulation n (wiki.Store.MarkKnown), so the
+// journey stands at it. It is for the app's UI tests, which launch with
+// -fresh-progress -reach-stage N and need a town or a tribulation a new
+// pilgrim hasn't reached.
 func (c *Core) ReachStage(n int) error {
+	t := journey.TribulationAt(n)
+	if t == nil {
+		return fmt.Errorf("no tribulation %d", n)
+	}
 	defer c.forgetRoad()
+	cards, err := c.store.DrillableCards()
+	if err != nil {
+		return err
+	}
+	var chars []model.Card
+	for _, cd := range cards {
+		if strings.HasPrefix(cd.ID, "characters/") && len(chars) < t.Unlock {
+			chars = append(chars, cd)
+		}
+	}
+	if _, err := c.store.MarkKnown(chars, time.Now()); err != nil {
+		return err
+	}
 	for i := 1; i < n; i++ {
 		if err := c.store.RecordStageCleared(i, time.Now()); err != nil {
 			return err

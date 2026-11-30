@@ -15,11 +15,13 @@ import (
 	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
 
-// Run is a whole battle on the road as the phone plays it, by the Mac's
-// rules: a soldier met on wild ground, or the open stage's soldiers and
-// then its demon, the wounds carried in and out. Questions are answered
-// by how well the word is known (rpg.ModeFor), and a boss falls in two
-// phases (phases.go). Each answer readies the next question, or ends the
+// Run is a whole battle as the phone plays it, by the Mac's rules: on the
+// road, a soldier met on wild ground, or the open stage's soldiers and
+// then its demon, the wounds carried in and out; at camp, the Inner Demon
+// or a nightmare (rematch.go). Questions are answered by how well the word
+// is known (rpg.ModeFor), and a stage's boss falls in two phases
+// (phases.go). The White Bone Demon's tribulation is her three disguises
+// instead (Baigu). Each answer readies the next question, or ends the
 // battle with its Result.
 type Run struct {
 	Store     *wiki.Store
@@ -30,6 +32,7 @@ type Run struct {
 	Abilities []string          // the abilities in play, as the intro says them
 	Phase     string            // a boss's: PhaseVocabulary or PhaseGrammar; "" for others
 	Gate      *road.Gate        // the grammar phase's sentence
+	Baigu     *Baigu            // the White Bone Demon's disguises, fought in place of a battle
 	Last      *Turn             // what came of the last answer
 	Result    *Result           // set once the battle is over
 
@@ -123,6 +126,9 @@ func Stage(store *wiki.Store, setting string, rng *rand.Rand) (*Run, error) {
 		return nil, errors.New("no tribulation is open to fight")
 	}
 	r.For.Stage = next
+	if BaiguFight(next) {
+		return r, r.beginBaigu()
+	}
 	r.Gauntlet = Gauntlet(next.Number, r.difficulty, rng)
 	r.For.LastFoe = len(r.Gauntlet) == 0
 	r.Battle = StageBattle(r.cards, *next, r.Gauntlet, 0, r.mastered)
@@ -137,7 +143,9 @@ func (r *Run) begin() error {
 	lines, err := Abilities(r.Store, b, r.For.Cleared, r.difficulty, r.pct, "")
 	r.Abilities = lines
 	b.Radicals = r.radicals
-	err = last(err, ApplyWounds(r.Store, b))
+	if r.For.Road {
+		err = last(err, ApplyWounds(r.Store, b))
+	}
 	r.session = model.Session{StartedAt: time.Now(), Type: "battle"}
 	r.reviewed, r.saved, r.Last, r.Result, r.Gate = map[string]bool{}, false, nil, nil, nil
 	r.Phase = ""
@@ -152,8 +160,11 @@ func (r *Run) begin() error {
 	return err
 }
 
-// Boss reports whether this fight is against a boss.
-func (r *Run) Boss() bool { return r.For.Stage != nil && r.For.Stage.Boss != nil && r.For.LastFoe }
+// Boss reports whether this fight is against a boss: a stage's, the
+// Inner Demon, or a nightmare.
+func (r *Run) Boss() bool {
+	return r.For.LastFoe && (r.For.Stage != nil && r.For.Stage.Boss != nil || r.For.Inner || r.For.Nightmare != "")
+}
 
 // ask readies the next question.
 func (r *Run) ask() {
@@ -268,25 +279,31 @@ func (r *Run) end() {
 	b := r.Battle
 	won := b.PlayerWon()
 	res := &Result{Won: won, XP: b.XPEarned, Accuracy: b.Accuracy(), MaxCombo: b.MaxCombo, Err: r.err}
-	if won {
+	if won && r.For.Road {
 		res.Err = last(res.Err, KeepWounds(r.Store, b)) // before saving: the session's fresh answers then heal
 	}
 	res.Err = last(res.Err, r.save(&res.Paid))
 	switch {
 	case won && r.For.Stage != nil && r.For.LastFoe:
-		res.Cleared = r.For.Stage.Number
-		for _, c := range journey.Party(map[int]string{res.Cleared: ""}) {
-			if c.Stage == res.Cleared {
-				res.Joined = append(res.Joined, c)
-			}
-		}
+		res.Cleared, res.Joined = r.For.Stage.Number, joinAt(r.For.Stage.Number)
 	case won && r.For.Stage != nil:
 		res.Next = r.Opponent(r.Foe + 1)
-	case !won:
+	case !won && r.For.Road:
 		res.Fell = true
 		res.Err = last(res.Err, Fall(r.Store, b))
 	}
 	r.Result = res
+}
+
+// joinAt is who joins the party for clearing stage n.
+func joinAt(n int) []journey.Companion {
+	var out []journey.Companion
+	for _, c := range journey.Party(map[int]string{n: ""}) {
+		if c.Stage == n {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // save writes the battle's session, once.
@@ -331,5 +348,9 @@ func (r *Run) Leave() error {
 		return nil
 	}
 	var paid Paid
-	return errors.Join(KeepWounds(r.Store, r.Battle), r.save(&paid))
+	var wounds error
+	if r.For.Road {
+		wounds = KeepWounds(r.Store, r.Battle)
+	}
+	return errors.Join(wounds, r.save(&paid))
 }
