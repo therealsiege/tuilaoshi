@@ -34,6 +34,7 @@ type Core struct {
 
 	battle *fight.Run // the battle being fought (see battle.go)
 	forced bool       // every step onto wild ground meets a soldier (UI tests)
+	tests  checks     // the level check and mock test (see assess.go)
 }
 
 // Open opens the wiki in wikiDir (the app bundle's copy, read-only) with

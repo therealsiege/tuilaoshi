@@ -23,6 +23,7 @@ struct CampView: View {
                         party(camp)
                         CampFightsPanel()
                         doors
+                        ChecksPanel()
                         papers
                         ProgressSection()
                     }

@@ -8,7 +8,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/therealsiege/tuilaoshi/internal/journey"
-	rpgengine "github.com/therealsiege/tuilaoshi/internal/rpg"
+	rules "github.com/therealsiege/tuilaoshi/internal/shrine"
 	"github.com/therealsiege/tuilaoshi/internal/ui"
 )
 
@@ -18,7 +18,7 @@ const listWidth = 44
 func (m Model) View() string {
 	var b strings.Builder
 	b.WriteString(ui.TitleStyle.MarginBottom(0).Render("土地庙 Earth God's Shrine"))
-	b.WriteString("  " + ui.WarningStyle.Render(fmt.Sprintf("%d 铜钱 · %d 元宝", m.wallet.Tongqian, m.wallet.Yuanbao)) + "\n")
+	b.WriteString("  " + ui.WarningStyle.Render(fmt.Sprintf("%d 铜钱 · %d 元宝", m.shelf.Wallet.Tongqian, m.shelf.Wallet.Yuanbao)) + "\n")
 	b.WriteString(ui.MutedStyle.Render(ui.WrapIndent("The Earth God trades gear for the coins your study earns. Gear helps in battle; it never changes your reviews.", m.width)) + "\n\n")
 	b.WriteString(ui.LoadError(m.loadErr))
 
@@ -54,11 +54,11 @@ func (m Model) shelfView() string {
 		}
 		var status string
 		switch {
-		case m.kit.Worn[g.Slot] == g.ID:
+		case m.shelf.Kit.Worn[g.Slot] == g.ID:
 			status = ui.SuccessStyle.Render("worn")
 		case m.owns(g.ID):
 			status = ui.MutedStyle.Render("owned")
-		case !g.OnShelf(m.cleared):
+		case !g.OnShelf(m.shelf.Cleared):
 			status = ui.MutedStyle.Render(fmt.Sprintf("after %d", g.Opens))
 		case g.Crafted():
 			status = ui.SuccessStyle.Render("craft")
@@ -66,7 +66,7 @@ func (m Model) shelfView() string {
 			status = ui.WarningStyle.Render(priceText(g.Price))
 		}
 		label := g.Name + " " + g.English
-		if !g.OnShelf(m.cleared) && !m.owns(g.ID) {
+		if !g.OnShelf(m.shelf.Cleared) && !m.owns(g.ID) {
 			label = ui.MutedStyle.Render(label)
 		}
 		label = ansi.Truncate(label, listWidth-lipgloss.Width(status)-3, "…")
@@ -90,35 +90,27 @@ func (m Model) sheetView() string {
 		b.WriteString(ui.WrapText(g.Desc, 40) + "\n")
 		switch {
 		case g.Crafted():
-			b.WriteString(ui.MutedStyle.Render("Craft from: "+recipeText(g.Recipe, g.Price)) + "\n")
+			b.WriteString(ui.MutedStyle.Render("Craft from: "+rules.RecipeText(g.Recipe, g.Price)) + "\n")
 		case g.Price != (journey.Price{}):
 			b.WriteString(ui.MutedStyle.Render("Price: "+priceText(g.Price)) + "\n")
 		}
 		b.WriteString("\n")
 	}
 
-	worn := journey.Worn(m.kit.Worn)
-	title := "修行者 Pilgrim"
-	var e rpgengine.Effects
-	effects := rpgengine.AddGear(&e, worn)
-	for _, g := range worn {
-		if g.Slot == "title" {
-			title = g.Name + " " + g.English
-		}
-	}
+	p := m.shelf.Sheet()
 	b.WriteString(ui.SubtitleStyle.Render("Materials") + "  " + m.matsText() + "\n\n")
 	b.WriteString(ui.SubtitleStyle.Render("Your pilgrim") + "\n")
-	b.WriteString(ui.ChineseStyle.Render(title) + "\n")
-	fmt.Fprintf(&b, "HP %d · +%d damage per hit\n", rpgengine.PlayerHP(m.mastered)+e.BonusHP, e.BonusDamage)
+	b.WriteString(ui.ChineseStyle.Render(p.Title+" "+p.TitleEnglish) + "\n")
+	fmt.Fprintf(&b, "HP %d · +%d damage per hit\n", p.HP, p.Damage)
 	for _, slot := range journey.GearSlots[:4] {
 		name := ui.MutedStyle.Render("—")
-		if g := journey.GearByID(m.kit.Worn[slot]); g != nil {
+		if g := journey.GearByID(m.shelf.Kit.Worn[slot]); g != nil {
 			name = g.Name + " " + g.English
 		}
 		fmt.Fprintf(&b, "%s  %s\n", ui.MutedStyle.Width(12).Render(journey.SlotNames[slot]), name)
 	}
-	if len(effects) > 0 {
-		b.WriteString("\n" + ui.MutedStyle.Render(strings.Join(effects, "\n")))
+	if len(p.Effects) > 0 {
+		b.WriteString("\n" + ui.MutedStyle.Render(strings.Join(p.Effects, "\n")))
 	}
 	return lipgloss.NewStyle().Width(44).Render(b.String())
 }
@@ -138,7 +130,7 @@ func priceText(p journey.Price) string {
 func (m Model) matsText() string {
 	var parts []string
 	for _, mat := range journey.Materials() {
-		if n := m.mats[mat.ID]; n > 0 {
+		if n := m.shelf.Mats[mat.ID]; n > 0 {
 			parts = append(parts, fmt.Sprintf("%s ×%d", mat.Name, n))
 		}
 	}
