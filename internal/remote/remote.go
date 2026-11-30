@@ -26,11 +26,14 @@ type Client struct {
 	HTTP  *http.Client
 }
 
-// Session is what signing in or claiming a pairing code returns.
+// Session is what signing in or claiming a pairing code returns. Any Apple
+// account may sign in and sync; Claude says whether this one is invited to
+// the Claude features too.
 type Session struct {
 	Token     string `json:"token"`
 	Device    string `json:"device"`
 	ExpiresAt string `json:"expiresAt"`
+	Claude    bool   `json:"claude"`
 }
 
 func (c Client) http() *http.Client {
@@ -98,6 +101,13 @@ func (c Client) PairingCode(ctx context.Context) (code, expiresAt string, err er
 	}
 	err = c.call(ctx, "POST", "/api/pair", nil, &r)
 	return r.Code, r.ExpiresAt, err
+}
+
+// DeleteAccount deletes the account and everything the server keeps for it,
+// from every device. The server refuses this token, and every other the
+// account held, from then on; progress kept on the devices stays.
+func (c Client) DeleteAccount(ctx context.Context) error {
+	return c.call(ctx, "DELETE", "/api/account", nil, nil)
 }
 
 // ClaimCode trades a pairing code for this device's session.

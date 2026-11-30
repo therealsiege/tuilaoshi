@@ -12,13 +12,14 @@ import (
 
 // Words is what battles ask while stage s is being worked on: its theme's
 // words, the latest episode's, and the frequency list's still being
-// learned, from all of cards; and how many of the theme's are learned.
-func Words(store *wiki.Store, s journey.Stage, pages []model.Page, cards []model.Card) ([]model.Card, journey.WordProgress) {
-	words := journey.StageCards(s, pages, cards)
+// learned, from pool (the words being studied, under the gentle start);
+// and how many of the theme's are learned, out of all of cards.
+func Words(store *wiki.Store, s journey.Stage, pages []model.Page, pool, cards []model.Card) ([]model.Card, journey.WordProgress) {
+	words := journey.StageCards(s, pages, pool)
 	if opened, err := episode.OpenedNow(store); err == nil {
-		words = episode.WithLatest(words, cards, opened)
+		words = episode.WithLatest(words, pool, opened)
 	}
-	return withFrequency(words, cards), journey.StageProgress(s, pages, cards)
+	return withFrequency(words, pool), journey.StageProgress(s, pages, cards)
 }
 
 // frequencyInBattle caps how many frequency-list words a battle adds.

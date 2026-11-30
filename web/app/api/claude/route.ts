@@ -3,7 +3,8 @@ import { checkClaudeRequest, sse, upstreamError, utcDay } from "@/lib/claude";
 import { config } from "@/lib/config";
 import { getStore } from "@/lib/deps";
 import { jsonError, readJson, route } from "@/lib/http";
-import { authenticate } from "@/lib/session";
+import { invitedSession } from "@/lib/invite";
+import { claudeKey } from "@/lib/store";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -11,14 +12,16 @@ export const maxDuration = 300;
 // POST (Bearer) {system?, messages, max_tokens} -> text/event-stream of
 // Claude's own stream events (message_start ... message_stop), passed
 // through as "event: <type>\ndata: <json>"; a failure mid-reply is an
-// "error" event. Prompts and keys are never logged.
+// "error" event. Prompts and keys are never logged. Only invited accounts
+// (lib/invite.ts) may call it; others get 403 "Claude features are for
+// invited accounts".
 export const POST = route(async (req) => {
-  const { user } = await authenticate(req);
+  const { user } = await invitedSession(req);
   const params = checkClaudeRequest(await readJson(req, 2_000_000));
   const apiKey = config.anthropicKey();
   const cap = config.claudeDailyCap();
   const now = new Date();
-  const used = await getStore().bump(`claude:${user}`, utcDay(now), cap);
+  const used = await getStore().bump(claudeKey(user), utcDay(now), cap);
   if (used === null) {
     const midnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
     return jsonError(

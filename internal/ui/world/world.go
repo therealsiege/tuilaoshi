@@ -16,6 +16,7 @@ import (
 
 	"github.com/therealsiege/tuilaoshi/internal/claude"
 	"github.com/therealsiege/tuilaoshi/internal/journey"
+	"github.com/therealsiege/tuilaoshi/internal/town"
 	"github.com/therealsiege/tuilaoshi/internal/ui"
 	"github.com/therealsiege/tuilaoshi/internal/ui/input"
 	"github.com/therealsiege/tuilaoshi/internal/wiki"
@@ -54,7 +55,7 @@ type Model struct {
 	now      func() time.Time
 
 	// Writing requests: the answer box, and Claude's grade (see write.go).
-	grader   Grader
+	grader   town.Grader
 	input    input.Model
 	grading  bool
 	feedback string
@@ -75,9 +76,9 @@ type Model struct {
 	gateQ   int          // its question being asked
 	misses  int          // wrong answers to it
 
-	talker Talker    // the merchant's voice; nil without Claude
-	haggle *haggling // the haggle open
-	buying purchase  // the purchase being asked for
+	talker town.Talker // the merchant's voice; nil without Claude
+	haggle *haggling   // the haggle open
+	buying purchase    // the purchase being asked for
 
 	eyes eyes // the town's Fiery Eyes mystery
 
@@ -104,7 +105,7 @@ func New(store *wiki.Store, client *claude.Client, dict *input.Dict) Model {
 
 // Typing reports whether a writing request or a stone has the keyboard.
 func (m Model) Typing() bool {
-	return m.screen == screenStone || m.screen == screenRiddle || m.screen == screenGate || (m.screen == screenHaggle && !m.haggle.bought) || (m.screen == screenEyes && m.eyes.asking) || (m.screen == screenErrand && !m.errand.over()) || (m.screen == screenQuest && m.towns[m.town].Quests[m.quest].Writing())
+	return m.screen == screenStone || m.screen == screenRiddle || m.screen == screenGate || (m.screen == screenHaggle && !m.haggle.Bought) || (m.screen == screenEyes && m.eyes.asking) || (m.screen == screenErrand && !m.errand.over()) || (m.screen == screenQuest && m.towns[m.town].Quests[m.quest].Writing())
 }
 
 func (m Model) Init() tea.Cmd { return nil }
@@ -263,12 +264,8 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 // openQuest opens the selected request, unless done or closed for today.
 func (m Model) openQuest() Model {
 	q := m.towns[m.town].Quests[m.quest]
-	switch m.states[q.ID] {
-	case wiki.QuestDone:
-		m.note = "Done. " + q.Giver + " thanks you again."
-		return m
-	case wiki.QuestLocked:
-		m.note = "Not today: read it again tomorrow."
+	if note := town.Closed(q, m.states[q.ID]); note != "" {
+		m.note = note
 		return m
 	}
 	m.screen, m.answered, m.note, m.feedback = screenQuest, -1, "", ""
@@ -279,15 +276,7 @@ func (m Model) openQuest() Model {
 		m.input.Reset()
 		return m
 	}
-	rng := rand.New(rand.NewSource(m.now().UnixNano()))
-	order := rng.Perm(len(q.Choices))
-	m.choices = make([]string, len(q.Choices))
-	for i, j := range order {
-		m.choices[i] = q.Choices[j]
-		if j == 0 {
-			m.right = i
-		}
-	}
+	m.choices, m.right = town.Shuffle(q, rand.New(rand.NewSource(m.now().UnixNano())))
 	return m
 }
 
@@ -305,14 +294,7 @@ func (m Model) answer(k tea.KeyMsg) Model {
 		return m
 	}
 	m.answered = int(s[0] - '1')
-	q := m.towns[m.town].Quests[m.quest]
-	var err error
-	if m.answered == m.right {
-		err = m.store.FinishQuest(q.ID, wiki.Wallet{Tongqian: q.Pay(1)})
-	} else {
-		err = m.store.FailQuest(q.ID, m.now())
-	}
-	if err != nil {
+	if err := town.Answer(m.store, m.towns[m.town].Quests[m.quest], m.answered == m.right, m.now()); err != nil {
 		m.loadErr = err
 	}
 	return m

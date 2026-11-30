@@ -7,8 +7,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/therealsiege/tuilaoshi/internal/journey"
+	"github.com/therealsiege/tuilaoshi/internal/town"
 	"github.com/therealsiege/tuilaoshi/internal/ui"
-	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
 
 // Lantern riddles (灯谜): a town hangs one character riddle a day, three at
@@ -16,32 +16,20 @@ import (
 // after three wrong guesses the answer is shown and the riddle is done.
 
 // feast reports whether today is the Lantern Festival.
-func (m Model) feast() bool {
-	o, on, ok := journey.FestivalNow(m.now())
-	return ok && on && o.Name == journey.LanternFeast
-}
-
-// riddlesToday is how many riddles a town hangs today.
-func (m Model) riddlesToday() int {
-	if m.feast() {
-		return journey.RiddlesAtFeast
-	}
-	return journey.RiddlesADay
-}
+func (m Model) feast() bool { return town.Feast(m.now()) }
 
 // openRiddle shows the town's next riddle today, if any is left.
 func (m Model) openRiddle() (Model, tea.Cmd) {
-	t := m.towns[m.town]
-	done, err := m.store.RiddlesDone(t.ID, m.now())
+	r, note, err := town.NextRiddle(m.store, m.towns[m.town], m.now())
 	if err != nil {
 		m.loadErr = err
 		return m, nil
 	}
-	if done >= m.riddlesToday() {
-		m.note = "Today's lanterns are all read. New riddles hang tomorrow."
+	if note != "" {
+		m.note = note
 		return m, nil
 	}
-	m.riddle = journey.RiddleFor(t.ID, m.now().Format("2006-01-02"), done)
+	m.riddle = r
 	m.screen, m.tries, m.answered, m.note = screenRiddle, 0, -1, ""
 	m.input.Reset()
 	return m, m.input.Focus()
@@ -78,11 +66,7 @@ func (m Model) updateRiddle(k tea.KeyMsg) (Model, tea.Cmd) {
 
 // finishRiddle ends the riddle: solved (1) pays, given up (0) doesn't.
 func (m Model) finishRiddle(solved int) Model {
-	pay := journey.RiddlePay * solved
-	if m.feast() {
-		pay *= 2
-	}
-	if err := m.store.FinishRiddle(m.towns[m.town].ID, m.now(), wiki.Wallet{Tongqian: pay}); err != nil {
+	if err := town.FinishRiddle(m.store, m.towns[m.town], m.now(), solved > 0); err != nil {
 		m.loadErr = err
 	}
 	m.answered, m.note = solved, ""
@@ -109,11 +93,7 @@ func (m Model) riddleView() string {
 	b.WriteString(m.lines(ui.MutedStyle, r.English, "  ", 76))
 	b.WriteString(m.lines(ui.MutedStyle, r.Explain, "  ", 76) + "\n")
 	if m.answered > 0 {
-		pay := journey.RiddlePay
-		if m.feast() {
-			pay *= 2
-		}
-		b.WriteString(ui.SuccessStyle.Render(fmt.Sprintf("  猜中了！The lantern keeper pays you %d 铜钱.", pay)) + "\n")
+		b.WriteString(ui.SuccessStyle.Render(fmt.Sprintf("  猜中了！The lantern keeper pays you %d 铜钱.", town.RiddlePay(m.now()))) + "\n")
 	} else {
 		b.WriteString(ui.WarningStyle.Render("  The lantern keeper smiles and tells you the answer.") + "\n")
 	}

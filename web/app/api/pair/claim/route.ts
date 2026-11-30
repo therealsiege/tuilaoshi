@@ -1,6 +1,7 @@
 import { checkDevice } from "@/lib/config";
 import { getStore } from "@/lib/deps";
 import { HttpError, onlyKeys, readJson, route } from "@/lib/http";
+import { invited } from "@/lib/invite";
 import { issueToken } from "@/lib/session";
 
 export const runtime = "nodejs";
@@ -9,7 +10,7 @@ export const runtime = "nodejs";
 // million codes can't be walked.
 const CLAIMS_PER_HOUR = 20;
 
-// POST {code, device} -> {token, user, device, expiresAt}
+// POST {code, device} -> {token, user, device, expiresAt, claude}
 export const POST = route(async (req) => {
   const body = await readJson(req, 4096);
   onlyKeys(body, ["code", "device"]);
@@ -35,5 +36,5 @@ export const POST = route(async (req) => {
     }
   }
   const { token, expiresAt } = await issueToken({ user: r.user, device });
-  return Response.json({ token, user: r.user, device, expiresAt });
+  return Response.json({ token, user: r.user, device, expiresAt, claude: await invited(r.user) });
 });

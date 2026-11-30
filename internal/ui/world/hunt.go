@@ -7,8 +7,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/therealsiege/tuilaoshi/internal/journey"
+	"github.com/therealsiege/tuilaoshi/internal/town"
 	"github.com/therealsiege/tuilaoshi/internal/ui"
-	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
 
 // A hunt quest sends the pilgrim after one of the region's soldiers: accept
@@ -17,8 +17,7 @@ import (
 
 // huntState is where a hunt stands: not taken, under way, ready to turn in.
 func (m Model) huntState(q journey.SideQuest) (taken bool, beaten int) {
-	n, ok := m.hunts[q.ID]
-	return ok, n
+	return town.HuntState(m.hunts, q)
 }
 
 // updateHunt accepts the hunt, or pays it once the soldiers are beaten.
@@ -26,27 +25,12 @@ func (m Model) updateHunt(k tea.KeyMsg) (Model, tea.Cmd) {
 	if k.Type != tea.KeyEnter && k.Type != tea.KeySpace {
 		return m, nil
 	}
-	q := m.towns[m.town].Quests[m.quest]
-	taken, beaten := m.huntState(q)
-	switch {
-	case !taken:
-		if err := m.store.AcceptHunt(q.ID); err != nil {
-			m.loadErr = err
-			return m, nil
-		}
-		m.note = fmt.Sprintf("Accepted. Look for %s on the road's wild ground.", q.Target)
-	case beaten >= q.Count:
-		if err := m.store.FinishQuest(q.ID, wiki.Wallet{Tongqian: q.Pay(1)}); err != nil {
-			m.loadErr = err
-			return m, nil
-		}
-		m.note = fmt.Sprintf("%s thanks you and pays %d 铜钱.", q.Giver, q.Pay(1))
-	default:
-		m.screen = screenTown
-		return m.Refresh(), nil
+	note, err := town.Hunt(m.store, m.towns[m.town].Quests[m.quest])
+	if err != nil {
+		m.loadErr = err
+		return m, nil
 	}
 	m.screen = screenTown
-	note := m.note
 	m = m.Refresh()
 	m.note = note
 	return m, nil

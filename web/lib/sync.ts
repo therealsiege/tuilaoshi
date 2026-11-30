@@ -1,5 +1,26 @@
+import { config, utcHour } from "./config";
+import { getStore } from "./deps";
 import { HttpError } from "./http";
-import type { ExportFiles } from "./store";
+import { syncKey, type ExportFiles } from "./store";
+
+// countSync counts one sync request (an upload or a download) against the
+// account's hourly limit, refusing it with 429 once the limit is reached.
+export async function countSync(user: string, now = new Date()): Promise<void> {
+  const cap = config.syncPerHour();
+  if ((await getStore().bump(syncKey(user), utcHour(now), cap)) === null) {
+    throw new HttpError(429, `too many syncs: ${cap} an hour; try again later`);
+  }
+}
+
+// checkDeviceRoom refuses a device's first upload once the account already
+// has exports from the most devices it may keep.
+export async function checkDeviceRoom(user: string, device: string): Promise<void> {
+  const max = config.syncMaxDevices();
+  const devices = await getStore().exportDevices(user);
+  if (!devices.includes(device) && devices.length >= max) {
+    throw new HttpError(409, `this account already syncs ${max} devices, the most one account may`);
+  }
+}
 
 // A sync payload is one device's export folder (internal/wiki/backup.go,
 // Store.Export) as {files: {relative path: file contents}}:

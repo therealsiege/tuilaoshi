@@ -99,6 +99,9 @@ func (m Model) TextView(help string) string {
 			}
 		}
 		b.WriteString("\n")
+		if m.showPinyin && li < len(m.pinyin) && m.pinyin[li] != "" {
+			b.WriteString("  " + ui.Pinyin(m.pinyin[li]) + "\n")
+		}
 	}
 	b.WriteString("\n")
 	b.WriteString(ui.Divider(40))
@@ -168,9 +171,22 @@ func (m Model) viewGloss() string {
 	if m.audio != "" {
 		b.WriteString(ui.MutedStyle.Render("  p: hear this line (original audio)") + "\n")
 	}
+	if !m.showPinyin && m.hasPinyin() {
+		b.WriteString(ui.MutedStyle.Render("  y: pinyin under every line") + "\n")
+	}
 	if m.status != "" {
 		b.WriteString(ui.MutedStyle.Render("  " + m.status))
 		b.WriteString("\n")
 	}
 	return b.String()
+}
+
+// hasPinyin reports whether any line of the open text has pinyin to show.
+func (m Model) hasPinyin() bool {
+	for _, p := range m.pinyin {
+		if p != "" {
+			return true
+		}
+	}
+	return false
 }

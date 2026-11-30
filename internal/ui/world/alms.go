@@ -3,13 +3,13 @@ package world
 import (
 	"fmt"
 	"math/rand"
-	"slices"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/therealsiege/tuilaoshi/internal/journey"
+	"github.com/therealsiege/tuilaoshi/internal/town"
 	"github.com/therealsiege/tuilaoshi/internal/ui"
 )
 
@@ -20,19 +20,17 @@ import (
 
 // openAlms meets a townsperson, unless alms were asked here today.
 func (m Model) openAlms() Model {
-	t := m.towns[m.town]
-	asked, err := m.store.AlmsAsked(t.ID, m.now())
+	rng := rand.New(rand.NewSource(m.now().UnixNano()))
+	a, order, note, err := town.OpenAlms(m.store, m.towns[m.town], m.now(), rng)
 	if err != nil {
 		m.loadErr = err
 		return m
 	}
-	if asked {
-		m.note = "You've asked for alms here today: try again tomorrow."
+	if note != "" {
+		m.note = note
 		return m
 	}
-	rng := rand.New(rand.NewSource(m.now().UnixNano()))
-	m.alms = journey.PickAlms(rng)
-	m.almsOrder = rng.Perm(len(m.alms.Choices))
+	m.alms, m.almsOrder = a, order
 	m.screen, m.answered, m.note = screenAlms, -1, ""
 	return m
 }
@@ -50,16 +48,11 @@ func (m Model) updateAlms(k tea.KeyMsg) Model {
 		return m
 	}
 	n := int(s[0] - '1')
-	if _, err := m.store.AskAlms(m.towns[m.town].ID, m.now()); err != nil {
+	if err := town.AskAlms(m.store, m.towns[m.town], m.now(), m.almsOrder[n] == 0); err != nil {
 		m.loadErr = err
 		return m
 	}
 	m.answered = n
-	if m.almsOrder[n] == 0 {
-		m.withTrail(func(t *journey.Trail, members []string) {
-			t.Apply(journey.Outcome{Food: journey.AlmsFood, Morale: journey.AlmsMorale}, members)
-		})
-	}
 	return m
 }
 
@@ -102,60 +95,11 @@ func (m Model) almsView() string {
 }
 
 // trade swaps one of the material held most for 斋饭.
-func (m Model) trade() Model {
-	held, err := m.store.Materials()
-	if err != nil {
-		m.loadErr = err
-		return m
-	}
-	ids := make([]string, 0, len(held))
-	for id, n := range held {
-		if n > 0 {
-			ids = append(ids, id)
-		}
-	}
-	if len(ids) == 0 {
-		m.note = "The storekeeper trades 斋饭 for materials, and your pack is empty: beaten demons drop them."
-		return m
-	}
-	slices.SortFunc(ids, func(a, b string) int {
-		if held[a] != held[b] {
-			return held[b] - held[a]
-		}
-		return strings.Compare(a, b)
-	})
-	id := ids[0]
-	if err := m.store.TakeMaterial(id); err != nil {
-		m.loadErr = err
-		return m
-	}
-	food := 0
-	m.withTrail(func(t *journey.Trail, _ []string) {
-		t.Food += journey.Barter
-		food = t.Food
-	})
-	name := id
-	if mat := journey.MaterialByID(id); mat != nil {
-		name = mat.Name + " " + mat.English
-	}
-	m.note = fmt.Sprintf("Traded a %s for %d 斋饭: %d now.", name, journey.Barter, food)
-	return m
-}
+func (m Model) trade() Model { return m.noted(town.Trade(m.store)) }
 
 // withTrail loads the party's trail, changes it and saves it.
 func (m *Model) withTrail(change func(*journey.Trail, []string)) {
-	cleared, err := m.store.ClearedStages()
-	if err != nil {
-		m.loadErr = err
-		return
-	}
-	t, members, err := journey.LoadTrail(m.store, cleared)
-	if err != nil {
-		m.loadErr = err
-		return
-	}
-	change(&t, members)
-	if err := m.store.SaveTrail(t); err != nil {
+	if err := town.WithTrail(m.store, change); err != nil {
 		m.loadErr = err
 	}
 }
@@ -170,9 +114,9 @@ func (m Model) Hear() string {
 	case screenRiddle:
 		return m.riddle.Riddle
 	case screenHaggle:
-		return m.haggle.lines[len(m.haggle.lines)-1].zh
+		return m.haggle.Lines[len(m.haggle.Lines)-1].Zh
 	case screenErrand:
-		return m.errandHear()
+		return m.errand.LastWords()
 	case screenGate:
 		if m.gateQ < len(m.gate.Questions) {
 			return m.gate.Questions[m.gateQ].Ask

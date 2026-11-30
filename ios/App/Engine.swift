@@ -14,6 +14,8 @@ struct Camp: Decodable, Equatable {
     }
 
     let due: Int
+    /// Of those due, the new words still to learn today (the gentle start).
+    let newLeft: Int?
     let streak: Int
     let tongqian: Int
     let yuanbao: Int
@@ -110,13 +112,14 @@ final class Engine {
         }
         do {
             handle = try await Self.open(wiki: wiki, progress: progress)
-            // UI tests meet a soldier on every step onto wild ground.
-            if ProcessInfo.processInfo.arguments.contains("-force-encounter") { handle?.core.forceEncounters(true) }
-            // UI tests start at a later tribulation: -reach-stage 20.
+            // UI tests that need a town or a later tribulation start the fresh
+            // journey further on (-reach-stage 12, 20).
             let args = ProcessInfo.processInfo.arguments
-            if let i = args.firstIndex(of: "-reach-stage"), i + 1 < args.count, let n = Int(args[i + 1]) {
-                try? handle?.core.reachStage(n)
+            if args.contains("-fresh-progress"), let i = args.firstIndex(of: "-reach-stage"), i + 1 < args.count, let n = Int(args[i + 1]) {
+                try await call { try $0.core.reachStage(n) }
             }
+            // UI tests meet a soldier on every step onto wild ground.
+            if args.contains("-force-encounter") { handle?.core.forceEncounters(true) }
             _ = try? await settings()
             await syncNow()
             await refresh()
@@ -297,6 +300,12 @@ final class Engine {
     func dueCards(limit: Int) async throws -> [Card] {
         guard let handle else { throw CocoaError(.fileNoSuchFile) }
         return try await Self.dueCards(handle, limit: limit)
+    }
+
+    /// Lets ten more new words join today's reviews.
+    func studyAhead() async throws {
+        try await call { try $0.core.studyAhead() }
+        await refresh()
     }
 
     /// Saves an answer: rating 0 again, 1 hard, 2 good, 3 easy.

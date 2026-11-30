@@ -13,7 +13,7 @@ final class StudyUITests: XCTestCase {
         let due = app.staticTexts["camp.due"]
         XCTAssertTrue(due.waitForExistence(timeout: 30))
         let before = Int(due.label) ?? -1
-        XCTAssertGreaterThan(before, 0)
+        XCTAssertEqual(before, 10, "a fresh install has a day's new words due (the gentle start), not the whole wiki")
         shot(app, "camp")
 
         app.buttons["door.study"].tap()
