@@ -112,6 +112,10 @@ func TestTheServersRefusalsSayWhatToDo(t *testing.T) {
 	if _, err := c.Explain(t.Context(), "了"); !errors.Is(err, ErrSignedOut) {
 		t.Errorf("signed out: %v", err)
 	}
+	srv.Refuse(http.StatusForbidden)
+	if _, err := c.Explain(t.Context(), "了"); !errors.Is(err, ErrInvitedOnly) {
+		t.Errorf("not invited: %v", err)
+	}
 	srv.Refuse(http.StatusBadGateway)
 	if _, err := c.Explain(t.Context(), "了"); err == nil || !strings.Contains(err.Error(), "refused with 502") {
 		t.Errorf("server error: %v", err)
@@ -131,6 +135,17 @@ func TestAnErrorMidReplyIsAnError(t *testing.T) {
 	defer srv.Close()
 	_, err := NewServer(srv.URL, "tok", nil).Explain(t.Context(), "了")
 	if err == nil || !strings.Contains(err.Error(), "Claude is overloaded") {
+		t.Errorf("got %v", err)
+	}
+}
+
+// With the server out of reach the call fails as offline, and is tried once.
+func TestAnUnreachableServerIsOffline(t *testing.T) {
+	srv := claudetest.New(t, "x")
+	url := srv.URL
+	srv.Close()
+	_, err := NewServer(url, "tok", nil).Explain(t.Context(), "了")
+	if !errors.Is(err, ErrOffline) {
 		t.Errorf("got %v", err)
 	}
 }

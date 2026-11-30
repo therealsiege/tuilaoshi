@@ -36,7 +36,8 @@ final class Account {
 
     /// Tests pass a remover that doesn't call the server.
     init(remove: @escaping Remover = Account.removeOnServer) {
-        token = Keychain.read()
+        // -signed-out (UI tests) starts signed out, whatever the Keychain holds.
+        token = ProcessInfo.processInfo.arguments.contains("-signed-out") ? nil : Keychain.read()
         claudeInvited = UserDefaults.standard.object(forKey: Self.invitedKey) as? Bool
         self.remove = remove
     }

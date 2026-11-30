@@ -54,6 +54,7 @@ struct CampView: View {
             case .study: StudyView()
             case .read: ReadingListView()
             case .road: RoadView()
+            case .talk: TalkView()
             case .towns: TownListView()
             }
         }
@@ -271,7 +272,7 @@ private struct StageCard: View {
 
 /// The places camp leads to.
 enum Door: String, CaseIterable, Identifiable, Hashable {
-    case study, read, road, towns
+    case study, read, road, talk, towns
 
     var id: Self { self }
 
@@ -280,6 +281,7 @@ enum Door: String, CaseIterable, Identifiable, Hashable {
         case .study: "复习 Study"
         case .read: "读 Read"
         case .road: "上路 The road"
+        case .talk: "谈 Talk with Claude"
         case .towns: "城镇 Towns"
         }
     }
@@ -289,6 +291,7 @@ enum Door: String, CaseIterable, Identifiable, Hashable {
         case .study: "Today's reviews and new words"
         case .read: "Readings and the journey's episodes, glossed word by word"
         case .road: "Walk the region to the next tribulation"
+        case .talk: "The tutor's chat, and sparring with the party"
         case .towns: "The inn, the store, notices, riddles and errands"
         }
     }
@@ -298,6 +301,7 @@ enum Door: String, CaseIterable, Identifiable, Hashable {
         case .study: "rectangle.stack"
         case .read: "book"
         case .road: "map"
+        case .talk: "bubble.left.and.bubble.right"
         case .towns: "building.columns"
         }
     }

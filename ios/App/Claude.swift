@@ -51,7 +51,8 @@ enum ClaudeTrouble {
     }
 
     /// An error from a Claude call, explained: the server's daily cap, a
-    /// sign-in the server no longer takes, or anything else.
+    /// sign-in the server no longer takes, an account not invited, no
+    /// connection, or anything else.
     static func explain(_ error: any Error) -> String { explain(message: error.localizedDescription) }
 
     static func explain(message: String) -> String {
@@ -60,6 +61,12 @@ enum ClaudeTrouble {
         }
         if message.contains("sign in again") {
             return "The game's server didn't accept this iPhone's sign-in. Sign out and in again in Settings."
+        }
+        if message.contains("invited accounts") {
+            return "Claude features are for invited accounts. This one isn't on the list yet, so nothing was spent."
+        }
+        if message.contains("can't reach the game's server") {
+            return "You're offline, or the game's server can't be reached. Nothing was spent; try again once you're connected."
         }
         if message.contains("sign in (Settings) first") {
             return "Sign in (Settings) first: Claude comes through the game's server."

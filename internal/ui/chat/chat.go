@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/therealsiege/tuilaoshi/internal/audio"
+	"github.com/therealsiege/tuilaoshi/internal/camp"
 	"github.com/therealsiege/tuilaoshi/internal/claude"
 	"github.com/therealsiege/tuilaoshi/internal/ui"
 	"github.com/therealsiege/tuilaoshi/internal/ui/input"
@@ -49,7 +49,7 @@ type Model struct {
 func New(claudeClient *claude.Client, tts *audio.Client, dict *input.Dict) Model {
 	ti := input.NewWithDict(dict)
 	ti.SetPlaceholder("Type a message in Chinese or English...")
-	ti.SetCharLimit(500)
+	ti.SetCharLimit(camp.ChatLimit)
 	ti.SetWidth(60)
 
 	vp := viewport.New(80, 20)
@@ -103,7 +103,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		var cmds []tea.Cmd
 		cmds = append(cmds, focusCmd, textinput.Blink)
 		if spokenText != "" {
-			cmds = append(cmds, ui.SpeakCmd(m.tts, extractChinese(spokenText), "zh"))
+			cmds = append(cmds, ui.SpeakCmd(m.tts, camp.SpokenChinese(spokenText), "zh"))
 		}
 		return m, tea.Batch(cmds...)
 
@@ -124,8 +124,8 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			if m.state == stateWaiting {
 				return m, nil
 			}
-			text := strings.TrimSpace(m.input.Value())
-			if text == "" || !m.claude.Ready() {
+			text, err := camp.ChatText(m.input.Value())
+			if err != nil || !m.claude.Ready() {
 				return m, nil
 			}
 			m.messages = append(m.messages, Message{
@@ -256,38 +256,4 @@ func (m Model) SetSize(w, h int) Model {
 	m.width = w
 	m.height = h
 	return m
-}
-
-// extractChinese pulls out Chinese character runs from mixed text for TTS.
-// Returns only the CJK portions joined by pauses, so the Chinese voice
-// doesn't attempt to read English words.
-func extractChinese(text string) string {
-	var segments []string
-	var current strings.Builder
-	inChinese := false
-
-	for _, r := range text {
-		isCJK := unicode.Is(unicode.Han, r) ||
-			unicode.Is(unicode.P, r) && inChinese // keep Chinese punctuation
-		if isCJK {
-			current.WriteRune(r)
-			inChinese = true
-		} else {
-			if inChinese && current.Len() > 0 {
-				seg := strings.TrimSpace(current.String())
-				if len([]rune(seg)) >= 2 { // skip single-char fragments
-					segments = append(segments, seg)
-				}
-				current.Reset()
-			}
-			inChinese = false
-		}
-	}
-	if current.Len() > 0 {
-		seg := strings.TrimSpace(current.String())
-		if len([]rune(seg)) >= 2 {
-			segments = append(segments, seg)
-		}
-	}
-	return strings.Join(segments, "。")
 }
