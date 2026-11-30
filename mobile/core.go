@@ -275,7 +275,7 @@ func Shadow(line, heard string) (string, error) {
 
 // SignInWithApple trades the identity token from Sign in with Apple for
 // this device's session with the game's server, as JSON (token, device,
-// expiresAt).
+// expiresAt, and claude: whether the account is invited to Claude).
 func SignInWithApple(server, identityToken, device string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

@@ -20,20 +20,30 @@ export interface Store {
   claimPairing(code: string, device: string, now: Date): Promise<ClaimResult>;
   putExport(user: string, device: string, files: ExportFiles, updated: Date): Promise<void>;
   listExports(user: string): Promise<DeviceExport[]>;
+  // exportDevices names the devices a user has an export for, sorted.
+  exportDevices(user: string): Promise<string[]>;
   // bump adds one to a counter unless it has reached cap; it returns the
   // new count, or null when the cap was already reached.
   bump(key: string, bucket: string, cap: number): Promise<number | null>;
+  // The verified email Apple last gave a user, so an allow list of emails
+  // also covers the user's paired devices; null forgets it.
+  setAccountEmail(user: string, email: string | null, now: Date): Promise<void>;
+  accountEmail(user: string): Promise<string | null>;
   // deleteAccount removes everything kept for user (exports, pairing codes,
-  // Claude counters) and moves its token version on, so every token issued
-  // before stops working. Deleting twice is harmless.
+  // recorded email, the user's counters) and moves its token version on, so
+  // every token issued before stops working. Deleting twice is harmless.
   deleteAccount(user: string): Promise<void>;
   // tokenVersion is the version a user's tokens must carry: 0 until the
   // account is first deleted.
   tokenVersion(user: string): Promise<number>;
 }
 
-// claudeKey names a user's Claude call counter (see app/api/claude).
+// A user's counters: Claude calls a day (app/api/claude), sync requests an
+// hour (app/api/sync) and pairing codes an hour (app/api/pair).
 export const claudeKey = (user: string) => `claude:${user}`;
+export const syncKey = (user: string) => `sync:${user}`;
+export const pairKey = (user: string) => `pair:${user}`;
+export const userCounterKeys = (user: string) => [claudeKey(user), syncKey(user), pairKey(user)];
 
 interface Pairing {
   user: string;
@@ -47,6 +57,7 @@ export class MemoryStore implements Store {
   private exports = new Map<string, Map<string, DeviceExport>>();
   private counters = new Map<string, number>();
   private versions = new Map<string, number>();
+  private emails = new Map<string, { email: string; updated: Date }>();
 
   async createPairing(code: string, user: string, device: string, expiresAt: Date, now: Date) {
     const old = this.pairings.get(code);
@@ -77,6 +88,10 @@ export class MemoryStore implements Store {
       .sort((a, b) => a.device.localeCompare(b.device));
   }
 
+  async exportDevices(user: string) {
+    return [...(this.exports.get(user)?.keys() ?? [])].sort();
+  }
+
   async bump(key: string, bucket: string, cap: number) {
     const k = `${key}\u0000${bucket}`;
     const n = this.counters.get(k) ?? 0;
@@ -88,9 +103,19 @@ export class MemoryStore implements Store {
   async deleteAccount(user: string) {
     this.exports.delete(user);
     for (const [code, p] of this.pairings) if (p.user === user) this.pairings.delete(code);
-    const prefix = `${claudeKey(user)}\u0000`;
-    for (const k of this.counters.keys()) if (k.startsWith(prefix)) this.counters.delete(k);
+    const prefixes = userCounterKeys(user).map((k) => `${k}\u0000`);
+    for (const k of this.counters.keys()) if (prefixes.some((p) => k.startsWith(p))) this.counters.delete(k);
+    this.emails.delete(user);
     this.versions.set(user, (this.versions.get(user) ?? 0) + 1);
+  }
+
+  async setAccountEmail(user: string, email: string | null, now: Date) {
+    if (email) this.emails.set(user, { email, updated: now });
+    else this.emails.delete(user);
+  }
+
+  async accountEmail(user: string) {
+    return this.emails.get(user)?.email ?? null;
   }
 
   async tokenVersion(user: string) {

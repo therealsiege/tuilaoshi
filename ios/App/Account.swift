@@ -24,9 +24,20 @@ final class Account {
 
     var signedIn: Bool { token != nil }
 
+    /// Any Apple account may sign in, sync and pair a Mac; the Claude
+    /// features are for invited accounts. Whether this one is, as the
+    /// server said at sign-in; nil when it hasn't said (an older sign-in).
+    private(set) var claudeInvited: Bool? {
+        didSet { UserDefaults.standard.set(claudeInvited, forKey: Self.invitedKey) }
+    }
+    nonisolated static let invitedKey = "account.claudeInvited"
+    /// What the app says when Claude is refused to an account not invited.
+    nonisolated static let notInvited = "Claude features are for invited accounts."
+
     /// Tests pass a remover that doesn't call the server.
     init(remove: @escaping Remover = Account.removeOnServer) {
         token = Keychain.read()
+        claudeInvited = UserDefaults.standard.object(forKey: Self.invitedKey) as? Bool
         self.remove = remove
     }
 
@@ -62,20 +73,28 @@ final class Account {
                     if let e { throw e }
                     return s
                 }.value
-                struct Session: Decodable { let token: String }
-                let s = try JSONDecoder().decode(Session.self, from: Data(json.utf8))
-                Keychain.save(s.token)
-                token = s.token
-                deleted = false
+                try adopt(session: json)
             } catch {
                 self.error = error.localizedDescription
             }
         }
     }
 
+    /// Keeps the session the server gave on sign-in: the token, and whether
+    /// the account is invited to the Claude features.
+    func adopt(session json: String) throws {
+        struct Session: Decodable { let token: String; let claude: Bool? }
+        let s = try JSONDecoder().decode(Session.self, from: Data(json.utf8))
+        Keychain.save(s.token)
+        token = s.token
+        claudeInvited = s.claude
+        deleted = false
+    }
+
     func signOut() {
         Keychain.delete()
         token = nil
+        claudeInvited = nil
     }
 
     /// Deletes the account and the progress synced to the server, for every
@@ -89,6 +108,7 @@ final class Account {
             try await remove(Self.server, token)
             Keychain.delete()
             self.token = nil
+            claudeInvited = nil
             deleted = true
         } catch {
             self.error = "Couldn't delete the account: \(error.localizedDescription)"
@@ -149,6 +169,10 @@ struct AccountSection: View {
                     .font(.footnote).foregroundStyle(.secondary)
             } else if account.signedIn {
                 Label("Signed in", systemImage: "checkmark.seal")
+                if account.claudeInvited == false {
+                    Text("\(Account.notInvited) Sync and pairing a Mac work for every account.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 Button("Sync now") { Task { await engine.syncNow() } }
                 Button("Pair a Mac") { Task { code = try? await account.pairingCode() } }
                 if let code {
