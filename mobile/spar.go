@@ -63,8 +63,12 @@ func (c *Core) Chat(server, token, historyJSON, message string) (string, error) 
 		return "", err
 	}
 	out := chatReply{Reply: reply, Spoken: campnews.SpokenChinese(reply), Lines: textLines(reply)}
-	if err := c.gloss(out.Lines, journey.StoryGlossary(), pinyin.NewDict()); err != nil {
+	gloss, err := c.glosser(journey.StoryGlossary(), pinyin.NewDict())
+	if err != nil {
 		return "", err
+	}
+	for i := range out.Lines {
+		out.Lines[i].Tokens = gloss(out.Lines[i].Tokens[0].Text, out.Lines[i].Pinyin)
 	}
 	readCommon(out.Lines)
 	data, err := json.Marshal(out)

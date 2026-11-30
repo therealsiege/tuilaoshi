@@ -1,11 +1,29 @@
 package mobile
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 )
+
+func TestSignInSaysWhetherClaudeIsInvited(t *testing.T) {
+	for _, invited := range []bool{true, false} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			body := fmt.Sprintf(`{"token":"t","user":"u","device":"iphone","expiresAt":"2027-11-29T00:00:00Z","claude":%t}`, invited)
+			_, _ = w.Write([]byte(body)) //nolint:errcheck // test server
+		}))
+		got, err := SignInWithApple(srv.URL, "apple-token", "iphone")
+		srv.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := fmt.Sprintf(`"claude":%t`, invited); !strings.Contains(got, want) {
+			t.Errorf("session %s; want %s", got, want)
+		}
+	}
+}
 
 func TestDeleteAccountCallsTheServer(t *testing.T) {
 	var got string

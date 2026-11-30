@@ -151,8 +151,8 @@ type stepOutcome struct {
 // may bring an event or demons plotting, which open (see trail.go), as do
 // the region's crossing and the grammar gate before its lair (gate.go).
 // A soldier met (encounter) or the open tribulation (fight) is fought
-// with StartEncounter or StartStage (battle.go); towns only say what is
-// there for now (#62).
+// with StartEncounter or StartStage (battle.go); a town is opened with
+// Town (see town.go).
 func (c *Core) Step(dx, dy int) (string, error) {
 	if dx*dx+dy*dy != 1 {
 		return "", fmt.Errorf("step (%d, %d) is not one cell", dx, dy)

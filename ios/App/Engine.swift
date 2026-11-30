@@ -94,7 +94,9 @@ final class Engine {
 
     private(set) var status = Status.opening
     private(set) var sync = SyncState.never
-    private var handle: CoreHandle?
+    /// The course download (Content.swift).
+    var content = ContentState.idle
+    private(set) var handle: CoreHandle?
 
     /// This device's name among the synced ones.
     nonisolated static let syncName = "iphone"
@@ -112,11 +114,18 @@ final class Engine {
         }
         do {
             handle = try await Self.open(wiki: wiki, progress: progress)
+            // UI tests that need a town or a later tribulation start the fresh
+            // journey further on (-reach-stage 12, 20).
+            let args = ProcessInfo.processInfo.arguments
+            if args.contains("-fresh-progress"), let i = args.firstIndex(of: "-reach-stage"), i + 1 < args.count, let n = Int(args[i + 1]) {
+                try await call { try $0.core.reachStage(n) }
+            }
             // UI tests meet a soldier on every step onto wild ground.
-            if ProcessInfo.processInfo.arguments.contains("-force-encounter") { handle?.core.forceEncounters(true) }
+            if args.contains("-force-encounter") { handle?.core.forceEncounters(true) }
             _ = try? await settings()
             await syncNow()
             await refresh()
+            await downloadContent()
         } catch {
             status = .failed("Couldn't open the journey: \(error.localizedDescription)")
         }

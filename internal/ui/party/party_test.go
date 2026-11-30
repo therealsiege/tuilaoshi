@@ -8,7 +8,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/therealsiege/tuilaoshi/internal/camp"
+	"github.com/therealsiege/tuilaoshi/internal/bonds"
 	"github.com/therealsiege/tuilaoshi/internal/claude"
 	"github.com/therealsiege/tuilaoshi/internal/journey"
 	"github.com/therealsiege/tuilaoshi/internal/ui/uitest"
@@ -77,10 +77,10 @@ func TestTalkingRaisesTheBond(t *testing.T) {
 	if cmd != nil {
 		t.Fatal("sent an empty message")
 	}
-	m.talk.history = append(m.talk.history, claude.ChatMessage{Role: "user", Content: "我们走了很远"})
+	m.talk.History = append(m.talk.History, claude.ChatMessage{Role: "user", Content: "我们走了很远"})
 	m = m.onReply(talkReplyMsg{text: "不错！\nBOND: 2"})
-	if bonds, err := m.store.BondPoints(); err != nil || bonds["孙悟空"] != 2 || !strings.Contains(m.note, "Bond +2") {
-		t.Errorf("bond after a good reply: %v %v, note %q", bonds, err, m.note)
+	if points, err := m.store.BondPoints(); err != nil || points["孙悟空"] != 2 || !strings.Contains(m.note, "Bond +2") {
+		t.Errorf("bond after a good reply: %v %v, note %q", points, err, m.note)
 	}
 	if !strings.Contains(systems[0], "孙悟空") {
 		t.Errorf("the talk isn't in Wukong's voice")
@@ -154,7 +154,7 @@ func TestIdiomDuel(t *testing.T) {
 	m.input.SetValue("意思意思")
 	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	m = m.onDuel(cmd().(duelMsg))
-	if m.duel.Lives != camp.DuelLives-1 || !strings.Contains(m.View(), "Not a real idiom") {
+	if m.duel.Lives != bonds.DuelLives-1 || !strings.Contains(m.View(), "Not a real idiom") {
 		t.Fatalf("a miss: lives %d\n%s", m.duel.Lives, m.View())
 	}
 	m.input.SetValue("意气风发")
@@ -164,13 +164,13 @@ func TestIdiomDuel(t *testing.T) {
 		t.Fatalf("stumping the companion should win: %+v", m.duel)
 	}
 	w, err := m.store.Wallet()
-	bonds, berr := m.store.BondPoints()
+	points, berr := m.store.BondPoints()
 	cards, cerr := m.store.DrillableCards()
 	if err != nil || berr != nil || cerr != nil {
 		t.Fatal(err, berr, cerr)
 	}
-	if w.Tongqian != camp.DuelWinPay+1 || bonds["孙悟空"] != 1 {
-		t.Errorf("after the win: purse %+v (want %d), bond %d (want 1)", w, camp.DuelWinPay+1, bonds["孙悟空"])
+	if w.Tongqian != bonds.DuelWinPay+1 || points["孙悟空"] != 1 {
+		t.Errorf("after the win: purse %+v (want %d), bond %d (want 1)", w, bonds.DuelWinPay+1, points["孙悟空"])
 	}
 	idioms := 0
 	for _, c := range cards {

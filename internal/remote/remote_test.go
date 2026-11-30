@@ -56,7 +56,7 @@ func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.exports[device] = body.Files
 		_, _ = w.Write([]byte(`{}`)) //nolint:errcheck // test server
 	case r.Method == "POST" && r.URL.Path == "/api/pair/claim":
-		_, _ = w.Write([]byte(`{"token":"token-mac","device":"mac","expiresAt":"2027-11-27T00:00:00Z"}`)) //nolint:errcheck // test server
+		_, _ = w.Write([]byte(`{"token":"token-mac","device":"mac","expiresAt":"2027-11-27T00:00:00Z","claude":true}`)) //nolint:errcheck // test server
 	default:
 		w.WriteHeader(404)
 	}
@@ -106,7 +106,7 @@ func TestSyncThroughTheServer(t *testing.T) {
 	}
 
 	session, err := ClaimCode(ctx, srv.URL, "123456", "mac")
-	if err != nil || session.Token != "token-mac" {
+	if err != nil || session.Token != "token-mac" || !session.Claude {
 		t.Fatalf("claim = %+v, %v", session, err)
 	}
 	mac := wiki.NewStore(wikiDir)

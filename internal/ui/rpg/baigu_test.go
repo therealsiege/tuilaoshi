@@ -25,8 +25,8 @@ func baiguAt(t *testing.T, w, h int) Model {
 	}
 	m.road, m.stage = true, &st
 	m.startBaigu()
-	m.bg.variant = []int{0, 0, 0}
-	m.bg.rng = rand.New(rand.NewSource(1))
+	m.bg.Variant = []int{0, 0, 0}
+	m.bg.Rng = rand.New(rand.NewSource(1))
 	m, _ = m.askBaigu()
 	return m
 }
@@ -44,7 +44,7 @@ func pressKey(m Model, s string) (Model, tea.Cmd) {
 
 // choose picks the right choice, or a wrong one, by its number on screen.
 func choose(m Model, right bool) Model {
-	for i, j := range m.bg.order {
+	for i, j := range m.bg.Order {
 		if (j == 0) == right {
 			m, _ = pressKey(m, string(rune('1'+i)))
 			return m
@@ -65,8 +65,8 @@ func writeAndSend(t *testing.T, m Model, text string) Model {
 	t.Helper()
 	m.bgIn.SetValue(text)
 	m, cmd := pressKey(m, "enter")
-	if m.bg.phase != baiguGrading || cmd == nil {
-		t.Fatalf("sending a written answer: phase %d, cmd %v", m.bg.phase, cmd)
+	if m.bg.Phase != baiguGrading || cmd == nil {
+		t.Fatalf("sending a written answer: phase %d, cmd %v", m.bg.Phase, cmd)
 	}
 	m, _ = m.Update(cmd())
 	return m
@@ -91,8 +91,8 @@ func TestBaiguIsTheWhiteBoneDemonsTribulation(t *testing.T) {
 		t.Errorf("intro doesn't say she is fought in three disguises:\n%s", v)
 	}
 	m, _ = pressKey(m, "enter")
-	if m.state != stateBaigu || m.bg.disguise != 0 || m.bg.phase != baiguAsk {
-		t.Fatalf("enter on the intro: state %d, disguise %d, phase %d; want the village girl", m.state, m.bg.disguise, m.bg.phase)
+	if m.state != stateBaigu || m.bg.Disguise != 0 || m.bg.Phase != baiguAsk {
+		t.Fatalf("enter on the intro: state %d, disguise %d, phase %d; want the village girl", m.state, m.bg.Disguise, m.bg.Phase)
 	}
 	if New(stageWiki(t, 0, 0), nil, nil).Spar().baiguFight() {
 		t.Error("sparring at camp is fought as the disguises")
@@ -101,12 +101,12 @@ func TestBaiguIsTheWhiteBoneDemonsTribulation(t *testing.T) {
 
 func TestBaiguReadingRound(t *testing.T) {
 	m := choose(baiguAt(t, 80, 24), true)
-	if m.bg.phase != baiguRight || !strings.Contains(m.View(), "Wukong sees through 村姑") {
-		t.Fatalf("right answer: phase %d\n%s", m.bg.phase, m.View())
+	if m.bg.Phase != baiguRight || !strings.Contains(m.View(), "Wukong sees through 村姑") {
+		t.Fatalf("right answer: phase %d\n%s", m.bg.Phase, m.View())
 	}
 	m, _ = pressKey(m, "enter")
-	if m.bg.disguise != 1 || m.bg.phase != baiguAsk {
-		t.Errorf("after the girl: disguise %d, phase %d; want the old woman", m.bg.disguise, m.bg.phase)
+	if m.bg.Disguise != 1 || m.bg.Phase != baiguAsk {
+		t.Errorf("after the girl: disguise %d, phase %d; want the old woman", m.bg.Disguise, m.bg.Phase)
 	}
 }
 
@@ -114,8 +114,8 @@ func TestBaiguWrongUnmaskingAngersTheMasterAndComesAgain(t *testing.T) {
 	m := baiguAt(t, 80, 24)
 	was := masterMorale(t, m)
 	m = choose(m, false)
-	if m.bg.phase != baiguWrong || m.bg.misses != 1 {
-		t.Fatalf("wrong answer: phase %d, misses %d", m.bg.phase, m.bg.misses)
+	if m.bg.Phase != baiguWrong || m.bg.Misses != 1 {
+		t.Fatalf("wrong answer: phase %d, misses %d", m.bg.Phase, m.bg.Misses)
 	}
 	if got := masterMorale(t, m); got != was-journey.BaiguMorale {
 		t.Errorf("master's morale %d -> %d, want -%d", was, got, journey.BaiguMorale)
@@ -124,15 +124,15 @@ func TestBaiguWrongUnmaskingAngersTheMasterAndComesAgain(t *testing.T) {
 		t.Errorf("wrong unmasking doesn't show the master's anger:\n%s", v)
 	}
 	m, _ = pressKey(m, "enter")
-	if m.bg.disguise != 0 || m.bg.variant[0] != 1 || m.bg.phase != baiguAsk {
+	if m.bg.Disguise != 0 || m.bg.Variant[0] != 1 || m.bg.Phase != baiguAsk {
 		t.Errorf("after a wrong answer: disguise %d, round %d, phase %d; want the girl again in another telling",
-			m.bg.disguise, m.bg.variant[0], m.bg.phase)
+			m.bg.Disguise, m.bg.Variant[0], m.bg.Phase)
 	}
 }
 
 func TestBaiguListeningHidesTheStoryUntilAnswered(t *testing.T) {
 	m := baiguAt(t, 80, 24)
-	m.bg.disguise = 1
+	m.bg.Disguise = 1
 	m, _ = m.askBaigu()
 	_, r := m.baiguRound()
 	story := r.Text[:9] // its first three characters
@@ -149,7 +149,7 @@ func TestBaiguListeningHidesTheStoryUntilAnswered(t *testing.T) {
 	}
 	m.ttsErr = nil
 	m = choose(m, true)
-	if v := m.View(); m.bg.phase != baiguRight || !strings.Contains(v, story) || !strings.Contains(v, r.English[:20]) {
+	if v := m.View(); m.bg.Phase != baiguRight || !strings.Contains(v, story) || !strings.Contains(v, r.English[:20]) {
 		t.Errorf("answered: her story and its English don't show:\n%s", v)
 	}
 }
@@ -157,50 +157,50 @@ func TestBaiguListeningHidesTheStoryUntilAnswered(t *testing.T) {
 func TestBaiguWritingGradedByClaude(t *testing.T) {
 	setup := func(g Grader) Model {
 		m := baiguAt(t, 80, 24)
-		m.grader, m.bg.disguise = g, 2
+		m.grader, m.bg.Disguise = g, 2
 		m, _ = m.askBaigu()
 		return m
 	}
 	m := writeAndSend(t, setup(gradeWith(2, nil)), "他没有影子")
-	if m.bg.phase != baiguRight || !strings.Contains(m.View(), "他没有影子") {
-		t.Errorf("passing answer: phase %d\n%s", m.bg.phase, m.View())
+	if m.bg.Phase != baiguRight || !strings.Contains(m.View(), "他没有影子") {
+		t.Errorf("passing answer: phase %d\n%s", m.bg.Phase, m.View())
 	}
 
 	m = setup(gradeWith(0, nil))
 	was := masterMorale(t, m)
 	m = writeAndSend(t, m, "他很老")
-	if m.bg.phase != baiguWrong || masterMorale(t, m) != was-journey.BaiguMorale {
-		t.Errorf("failing answer: phase %d, morale %d -> %d", m.bg.phase, was, masterMorale(t, m))
+	if m.bg.Phase != baiguWrong || masterMorale(t, m) != was-journey.BaiguMorale {
+		t.Errorf("failing answer: phase %d, morale %d -> %d", m.bg.Phase, was, masterMorale(t, m))
 	}
 	if v := m.View(); !strings.Contains(v, "Claude's note") || !strings.Contains(v, "It was: ") {
 		t.Errorf("failing answer doesn't show Claude's note and a right answer:\n%s", v)
 	}
 	m, _ = pressKey(m, "enter")
-	if m.bg.disguise != 2 || m.bg.variant[2] != 1 || m.bg.phase != baiguAsk || m.bgIn.Value() != "" {
-		t.Errorf("after failing: disguise %d, round %d, phase %d, box %q", m.bg.disguise, m.bg.variant[2], m.bg.phase, m.bgIn.Value())
+	if m.bg.Disguise != 2 || m.bg.Variant[2] != 1 || m.bg.Phase != baiguAsk || m.bgIn.Value() != "" {
+		t.Errorf("after failing: disguise %d, round %d, phase %d, box %q", m.bg.Disguise, m.bg.Variant[2], m.bg.Phase, m.bgIn.Value())
 	}
 
 	m = writeAndSend(t, setup(gradeWith(0, errors.New("offline"))), "他没有影子")
-	if m.bg.phase != baiguAsk || !strings.Contains(m.View(), "Couldn't reach Claude") || m.bg.misses != 0 {
-		t.Errorf("Claude unreachable: phase %d, misses %d\n%s", m.bg.phase, m.bg.misses, m.View())
+	if m.bg.Phase != baiguAsk || !strings.Contains(m.View(), "Couldn't reach Claude") || m.bg.Misses != 0 {
+		t.Errorf("Claude unreachable: phase %d, misses %d\n%s", m.bg.Phase, m.bg.Misses, m.View())
 	}
 
 	m = setup(gradeWith(2, nil))
 	m, _ = pressKey(m, "enter")
-	if m.bg.phase != baiguAsk {
+	if m.bg.Phase != baiguAsk {
 		t.Errorf("an empty answer was sent")
 	}
 }
 
 func TestBaiguWritingWithoutAKeyIsChosen(t *testing.T) {
 	m := baiguAt(t, 80, 24)
-	m.bg.disguise = 2
+	m.bg.Disguise = 2
 	m, _ = m.askBaigu()
 	if m.baiguWrites() || !strings.Contains(m.View(), "1-3 answer") {
 		t.Fatalf("without Claude the old man's round isn't chosen from three:\n%s", m.View())
 	}
-	if m = choose(m, true); m.bg.phase != baiguRight {
-		t.Errorf("right sentence: phase %d", m.bg.phase)
+	if m = choose(m, true); m.bg.Phase != baiguRight {
+		t.Errorf("right sentence: phase %d", m.bg.Phase)
 	}
 }
 
@@ -220,8 +220,8 @@ func TestBaiguThreeInOrderClearTheStage(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, skill := range []string{"reading", "listening", "writing"} {
-		if d, _ := m.baiguRound(); m.bg.disguise != i || d.Skill != skill {
-			t.Fatalf("disguise %d is %s, want %s", m.bg.disguise, d.Skill, skill)
+		if d, _ := m.baiguRound(); m.bg.Disguise != i || d.Skill != skill {
+			t.Fatalf("disguise %d is %s, want %s", m.bg.Disguise, d.Skill, skill)
 		}
 		if clearedNow(t, m)[20] != "" {
 			t.Fatalf("stage cleared before the %s disguise", skill)
@@ -229,8 +229,8 @@ func TestBaiguThreeInOrderClearTheStage(t *testing.T) {
 		m = choose(m, true)
 		m, _ = pressKey(m, "enter")
 	}
-	if m.bg.phase != baiguWon || !strings.Contains(m.View(), "Tribulation 20 cleared") {
-		t.Fatalf("after all three: phase %d\n%s", m.bg.phase, m.View())
+	if m.bg.Phase != baiguWon || !strings.Contains(m.View(), "Tribulation 20 cleared") {
+		t.Fatalf("after all three: phase %d\n%s", m.bg.Phase, m.View())
 	}
 	if clearedNow(t, m)[20] == "" {
 		t.Error("stage 20 not recorded as cleared")

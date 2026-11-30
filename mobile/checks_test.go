@@ -1,0 +1,216 @@
+package mobile
+
+import (
+	"math/rand"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/therealsiege/tuilaoshi/internal/assess"
+	"github.com/therealsiege/tuilaoshi/internal/ui/uitest"
+	"github.com/therealsiege/tuilaoshi/internal/wiki"
+)
+
+func writeWiki(t *testing.T, files map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for name, body := range files {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+func openWiki(t *testing.T, files map[string]string) *Core {
+	t.Helper()
+	c, err := Open(writeWiki(t, files), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() }) //nolint:errcheck // test
+	return c
+}
+
+func charPage(ch, py, rad, interval string) string {
+	return "---\ntype: character\nlevel: HSK3\nreview_interval: " + interval + "\n---\n\n# " + ch + "\n\n- **Character**: " + ch +
+		"\n- **Pinyin**: " + py + "\n- **Meaning**: " + ch + " meaning\n- **Radical**: " + rad + "\n"
+}
+
+func TestTheCollectionIsClaimedOnThePhone(t *testing.T) {
+	c := openWiki(t, map[string]string{
+		"characters/he2.md":  charPage("河", "hé", "氵 water", "7"),
+		"characters/hai3.md": charPage("海", "hǎi", "氵 water", "1"),
+		"characters/huo3.md": charPage("火", "huǒ", "火 fire", "7"),
+	})
+	if err := c.store.RecordDefeat("熊山君"); err != nil {
+		t.Fatal(err)
+	}
+	col := must[collectionOut](t)(c.Collection())
+	if len(col.Tabs) != 2 || col.Tabs[1].Sets[0].ID != "radical-氵" || col.Tabs[1].Sets[1].Members[0].Pinyin != "huǒ" {
+		t.Fatalf("collection %+v", col.Tabs)
+	}
+	met, hidden := 0, 0
+	for _, s := range col.Tabs[0].Sets {
+		for _, m := range s.Members {
+			if m.Got {
+				met++
+				if m.Chinese != "熊山君" || m.English == "" {
+					t.Errorf("the beaten enemy: %+v", m)
+				}
+			} else if m.Chinese == "" {
+				hidden++
+			}
+		}
+	}
+	if met != 1 || hidden == 0 {
+		t.Errorf("enemies: %d met, %d hidden", met, hidden)
+	}
+	if out := must[collectionOut](t)(c.ClaimSet(1, 0)); !out.NoteErr || !strings.Contains(out.Note, "1 more") {
+		t.Errorf("an incomplete set: %+v", out.Note)
+	}
+	out := must[collectionOut](t)(c.ClaimSet(1, 1))
+	if !out.Paid || !out.Tabs[1].Sets[1].Claimed {
+		t.Errorf("claiming fire: %q", out.Note)
+	}
+	if out := must[collectionOut](t)(c.ClaimSet(1, 1)); out.Paid || out.Note != "Already claimed." {
+		t.Errorf("claimed twice: %q", out.Note)
+	}
+	if _, err := c.ClaimSet(2, 0); err == nil {
+		t.Error("no third tab")
+	}
+}
+
+func TestTheShrineSellsAndDressesThePilgrim(t *testing.T) {
+	c := openWiki(t, map[string]string{})
+	if err := c.store.Earn(wiki.Wallet{Tongqian: 100}); err != nil {
+		t.Fatal(err)
+	}
+	sh := must[shrineOut](t)(c.Shrine())
+	states := map[string]string{}
+	for _, it := range sh.Items {
+		states[it.ID] = it.State
+	}
+	if sh.Tongqian != 100 || states["peach-staff"] != "sale" || states["demon-mirror"] != "later" || states["hide-vest"] != "craft" {
+		t.Fatalf("shelf %v purse %d", states, sh.Tongqian)
+	}
+	damage := sh.Pilgrim.Damage
+	sh = must[shrineOut](t)(c.ShrineAct("peach-staff"))
+	if sh.NoteErr || !sh.Coins || sh.Tongqian != 20 || sh.Pilgrim.Damage != damage+3 || sh.Pilgrim.Worn[0].Name == "" {
+		t.Errorf("bought the staff: %q, purse %d, %+v", sh.Note, sh.Tongqian, sh.Pilgrim)
+	}
+	if sh = must[shrineOut](t)(c.ShrineAct("talisman")); !sh.NoteErr || !strings.Contains(sh.Note, "more 铜钱") {
+		t.Errorf("beyond the purse: %q", sh.Note)
+	}
+	if _, err := c.ShrineAct("nothing"); err == nil {
+		t.Error("an unknown item")
+	}
+}
+
+func TestTheLevelCheckIsTakenAndSaved(t *testing.T) {
+	files := map[string]string{"overview.md": "# Overview\n\n## Current Level Assessment\n_Pending_\n\n## Roadmap\n"}
+	for i, ch := range []string{"书", "水", "火", "山"} {
+		files["characters/c"+string(rune('0'+i))+".md"] = charPage(ch, "p", "一 one", "1")
+	}
+	c := openWiki(t, files)
+	intro := must[checkOut](t)(c.LevelCheck())
+	if len(intro.Skills) != 4 || intro.Skills[0].Levels != "HSK3–3" || intro.Prompt != "" || intro.Marked != -1 {
+		t.Fatalf("intro %+v", intro)
+	}
+	q := must[checkOut](t)(c.StartCheck())
+	for i := 0; !q.Finished && i < 50; i++ {
+		if q.Chinese == "" || len(q.Choices) < 2 {
+			t.Fatalf("question %+v", q)
+		}
+		q = must[checkOut](t)(c.CheckAnswer(c.tests.check.Question.Correct))
+	}
+	if !q.Finished || q.Results[0].Label != "HSK3+ (highest in wiki)" || q.SaveError != "" || q.Known != 4 {
+		t.Fatalf("results %+v", q)
+	}
+	if _, err := c.CheckAnswer(0); err == nil {
+		t.Error("answered after the end")
+	}
+	if p, err := c.store.ReadPage("overview.md"); err != nil || !strings.Contains(p.Body, "| Character recognition | HSK3+") {
+		t.Errorf("overview.md %v:\n%s", err, p.Body)
+	}
+	if m := must[checkOut](t)(c.MarkKnown()); m.Marked != 4 {
+		t.Errorf("marked %d", m.Marked)
+	}
+}
+
+func fixMock(t *testing.T) {
+	t.Helper()
+	old := mockRand
+	mockRand = func() *rand.Rand { return rand.New(rand.NewSource(7)) }
+	t.Cleanup(func() { mockRand = old })
+}
+
+func TestTheMockTestIsSatWithoutVoiceOrServer(t *testing.T) {
+	fixMock(t)
+	c := openWiki(t, uitest.MockTestPages())
+	if m := must[mockOut](t)(c.MockTest()); m.Sitting || len(m.Past) != 0 {
+		t.Fatalf("before: %+v", m)
+	}
+	m := must[mockOut](t)(c.StartMock(4, false, false))
+	if !m.Sitting || m.Section != assess.SectionNames[assess.Reading] || m.Seconds != 420 || m.Item == nil {
+		t.Fatalf("started %+v", m)
+	}
+	for i := 0; !m.Done && i < 100; i++ {
+		it := c.tests.sitting.Current()
+		if it.Kind == assess.Tiles {
+			m = must[mockOut](t)(c.MockPlace(0))
+			if len(m.Item.Placed) == 1 {
+				m = must[mockOut](t)(c.MockUndo())
+				if len(m.Item.Placed) != 0 {
+					t.Fatal("undo")
+				}
+			}
+			for !m.Done && c.tests.sitting.Current().Kind == assess.Tiles && len(c.tests.sitting.Placed) < len(it.Tiles) {
+				m = must[mockOut](t)(c.MockPlace(len(c.tests.sitting.Placed)))
+			}
+			continue
+		}
+		if m.Item.Kind == "gap" && len(m.Item.Pinyin) != len(m.Item.Choices) {
+			t.Errorf("a gap's choices come with their pinyin: %+v", m.Item)
+		}
+		m = must[mockOut](t)(c.MockChoose(it.Correct))
+	}
+	if !m.Done || m.Most != 200 || len(m.Sections) != 3 || !m.Sections[0].Skipped || m.Verdict == "" || len(m.Past) != 1 {
+		t.Fatalf("done %+v", m)
+	}
+	if _, err := c.MockChoose(0); err == nil {
+		t.Error("answered after the end")
+	}
+}
+
+func TestTheWrittenSentenceUnreachedIsNotCounted(t *testing.T) {
+	fixMock(t)
+	c := openWiki(t, uitest.MockTestPages())
+	m := must[mockOut](t)(c.StartMock(4, true, true))
+	if m.Section != assess.SectionNames[assess.Listening] || m.Item.Audio == "" {
+		t.Fatalf("listening first when it can be heard: %+v", m)
+	}
+	for c.tests.sitting.Section != assess.Writing || c.tests.sitting.Current().Kind != assess.Compose {
+		s := c.tests.sitting
+		if s.Current().Kind == assess.Tiles {
+			must[mockOut](t)(c.MockPlace(len(s.Placed)))
+		} else {
+			must[mockOut](t)(c.MockChoose(s.Current().Correct))
+		}
+	}
+	if _, err := c.MockChoose(0); err == nil {
+		t.Error("a sentence is not chosen")
+	}
+	m = must[mockOut](t)(c.GradeMock("http://127.0.0.1:1", "tok", "我推荐这本书。"))
+	if !m.Done || !strings.Contains(m.Last, "isn't counted") || m.Sections[assess.Writing].Skipped {
+		t.Fatalf("an unreachable server: %+v", m)
+	}
+	if got := c.tests.sitting.Scores[assess.Writing].Max; got != assess.TileItems {
+		t.Errorf("writing out of %d: the sentence should leave the marks", got)
+	}
+}

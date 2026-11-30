@@ -156,20 +156,25 @@ func (c *Core) Reading(id string) (string, error) {
 	if title == "" {
 		return "", fmt.Errorf("nothing to read called %q", id)
 	}
-	if err := c.gloss(lines, vocab, dict); err != nil {
+	gloss, err := c.glosser(vocab, dict)
+	if err != nil {
 		return "", err
+	}
+	for i := range lines {
+		lines[i].Tokens = gloss(lines[i].Tokens[0].Text, lines[i].Pinyin)
 	}
 	data, err := json.Marshal(map[string]any{"title": title, "audio": audio, "lines": lines})
 	return string(data), err
 }
 
-// gloss splits each line's text (its one token) into words, each glossed
-// by vocab first and then the learner's decks; dict gives the pinyin of
+// glosser splits a line into words (with the line's own pinyin, when it
+// has some), each glossed by vocab first and then the learner's decks;
+// dict, filled with the decks' and vocab's readings, gives the pinyin of
 // words with no other.
-func (c *Core) gloss(lines []readingLine, vocab []model.Card, dict *pinyin.Dict) error {
+func (c *Core) glosser(vocab []model.Card, dict *pinyin.Dict) (func(text, linePinyin string) []token, error) {
 	decks, err := c.decks()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	glossary := map[string]model.Card{}
 	known := map[string]bool{}
@@ -181,10 +186,36 @@ func (c *Core) gloss(lines []readingLine, vocab []model.Card, dict *pinyin.Dict)
 		glossary[v.Chinese], known[v.Chinese] = v, true // the text's own meaning first
 		dict.Add(v.Chinese, v.Pinyin)
 	}
-	for i := range lines {
-		lines[i].Tokens = glossLine(lines[i].Tokens[0].Text, lines[i].Pinyin, known, glossary, decks, dict)
+	return func(text, linePinyin string) []token {
+		return glossLine(text, linePinyin, known, glossary, decks, dict)
+	}, nil
+}
+
+// pinyinOf is text's pinyin, word by word as gloss reads it.
+func pinyinOf(gloss func(text, linePinyin string) []token, text string) string {
+	var parts []string
+	for _, t := range gloss(text, "") {
+		if t.Pinyin != "" {
+			parts = append(parts, t.Pinyin)
+		}
 	}
-	return nil
+	return strings.Join(parts, " ")
+}
+
+// Gloss splits a line of Chinese met on the road or in town into words,
+// as JSON tokens like Reading's, each glossed with pinyin and English by
+// the learner's decks and the journey's story words where they know it.
+func (c *Core) Gloss(text string) (string, error) {
+	gloss, err := c.glosser(journey.StoryGlossary(), pinyin.NewDict())
+	if err != nil {
+		return "", err
+	}
+	toks := gloss(text, "")
+	if toks == nil {
+		toks = []token{}
+	}
+	data, err := json.Marshal(toks)
+	return string(data), err
 }
 
 // glossLine splits a line into words with their pinyin and meanings.

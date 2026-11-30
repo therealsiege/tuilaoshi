@@ -44,7 +44,7 @@ func (m Model) listView() string {
 	for i, b := range m.members {
 		status := ui.MutedStyle.Render(fmt.Sprintf("joins at %d", b.Stage))
 		if b.Unlocked {
-			status = ui.ChineseStyle.Render(journey.BondRanks[b.rank()].Name)
+			status = ui.ChineseStyle.Render(journey.BondRanks[b.Rank()].Name)
 		}
 		label := b.Name + " " + b.English
 		row := label + strings.Repeat(" ", max(listWidth-2-lipgloss.Width(label)-lipgloss.Width(status), 1)) + status
@@ -63,24 +63,24 @@ func (m Model) detailView() string {
 		return ""
 	}
 	b := m.members[m.cursor]
-	r := b.rank()
+	r := b.Rank()
 	var s strings.Builder
 	s.WriteString(ui.SubtitleStyle.Render(b.Name+"  "+b.English) + "\n")
 	s.WriteString(ui.MutedStyle.Render(b.Ability+": "+b.AbilityDesc) + "\n\n")
 	rank := journey.BondRanks[r]
-	fmt.Fprintf(&s, "Bond %s %s · %d points", ui.ChineseStyle.Render(rank.Name), rank.English, b.points)
+	fmt.Fprintf(&s, "Bond %s %s · %d points", ui.ChineseStyle.Render(rank.Name), rank.English, b.Points)
 	if r+1 < len(journey.BondRanks) {
 		next := journey.BondRanks[r+1]
-		s.WriteString(ui.MutedStyle.Render(fmt.Sprintf(" · %d more to %s", next.Points-b.points, next.Name)))
+		s.WriteString(ui.MutedStyle.Render(fmt.Sprintf(" · %d more to %s", next.Points-b.Points, next.Name)))
 	}
 	s.WriteString("\n")
 	upgrade := journey.BondRanks[journey.BondUpgradeRank]
 	if r >= journey.BondUpgradeRank {
-		s.WriteString(ui.SuccessStyle.Render("Upgraded assist: "+b.bond.UpgradeDesc) + "\n\n")
+		s.WriteString(ui.SuccessStyle.Render("Upgraded assist: "+b.Bond.UpgradeDesc) + "\n\n")
 	} else {
-		s.WriteString(ui.MutedStyle.Render(fmt.Sprintf("At %s: %s", upgrade.Name, b.bond.UpgradeDesc)) + "\n\n")
+		s.WriteString(ui.MutedStyle.Render(fmt.Sprintf("At %s: %s", upgrade.Name, b.Bond.UpgradeDesc)) + "\n\n")
 	}
-	for i, sc := range b.bond.Scenes {
+	for i, sc := range b.Bond.Scenes {
 		line := fmt.Sprintf("%d  %s %s", i+1, sc.Title, sc.EnglishTitle)
 		if r >= i+1 && b.Unlocked {
 			s.WriteString(line + "\n")

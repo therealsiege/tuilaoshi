@@ -19,23 +19,23 @@ var baiguScreens = []struct {
 	{"reading", func(_ *testing.T, m Model) Model { return m }},
 	{"wrong", func(_ *testing.T, m Model) Model { return choose(m, false) }},
 	{"listening", func(_ *testing.T, m Model) Model {
-		m.bg.disguise = 1
+		m.bg.Disguise = 1
 		m, _ = m.askBaigu()
 		m.bg.listen = true
 		return m
 	}},
 	{"writing", func(_ *testing.T, m Model) Model {
-		m.grader, m.bg.disguise = gradeWith(2, nil), 2
+		m.grader, m.bg.Disguise = gradeWith(2, nil), 2
 		m, _ = m.askBaigu()
 		return m
 	}},
 	{"won", func(t *testing.T, m Model) Model {
-		for range m.bg.trial.Disguises {
+		for range m.bg.Trial.Disguises {
 			m = choose(m, true)
 			m, _ = pressKey(m, "enter")
 		}
-		if m.bg.phase != baiguWon {
-			t.Fatalf("not won after three right answers: phase %d", m.bg.phase)
+		if m.bg.Phase != baiguWon {
+			t.Fatalf("not won after three right answers: phase %d", m.bg.Phase)
 		}
 		return m
 	}},
@@ -70,12 +70,12 @@ func TestBaiguScreensFitEightyColumns(t *testing.T) {
 	}
 	base := baiguAt(t, 80, 24)
 	long := strings.Repeat("Close, but say what is wrong with him, not what he looks like. ", 3)
-	for d, dis := range base.bg.trial.Disguises {
+	for d, dis := range base.bg.Trial.Disguises {
 		for v, r := range dis.Rounds {
 			at := func(keyed bool) Model {
 				m := base
-				m.bg.variant = []int{0, 0, 0}
-				m.bg.variant[d], m.bg.disguise = v, d
+				m.bg.Variant = []int{0, 0, 0}
+				m.bg.Variant[d], m.bg.Disguise = v, d
 				if keyed {
 					m.grader = gradeWith(0, nil)
 				}
@@ -98,7 +98,7 @@ func TestBaiguScreensFitEightyColumns(t *testing.T) {
 			typed := at(true)
 			typed.bg.note = long
 			check(what+" written, Claude unreachable", typed)
-			typed.bg.typed, typed.bg.phase = "他看起来很奇怪，因为他的鞋子太干净了，而且没有影子", baiguGrading
+			typed.bg.typed, typed.bg.Phase = "他看起来很奇怪，因为他的鞋子太干净了，而且没有影子", baiguGrading
 			check(what+" grading", typed)
 			typed.bg.feedback = long
 			check(what+" written wrong", typed.judgeBaigu(false))
@@ -106,7 +106,7 @@ func TestBaiguScreensFitEightyColumns(t *testing.T) {
 		}
 	}
 	won := base
-	for range won.bg.trial.Disguises {
+	for range won.bg.Trial.Disguises {
 		won = choose(won, true)
 		won, _ = pressKey(won, "enter")
 	}

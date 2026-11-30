@@ -30,12 +30,17 @@ struct BattleView: View {
                     ScrollView {
                         VStack(spacing: 14) {
                             header(battle)
-                            foe(battle)
-                            if let phases = battle.phases { PhaseStrip(phases: phases, now: battle.phase ?? "") }
-                            HPBar(label: battle.player.name, hp: battle.player.hp, maxHP: battle.player.maxHP, tint: Theme.jade, id: "battle.player.hp")
-                            if let last = battle.last { TurnBanner(turn: last) }
-                            if let q = battle.question, battle.result == nil { question(q, battle) }
-                            party(battle)
+                            if let bg = battle.baigu {
+                                foe(battle, hp: false)
+                                BaiguPanel(baigu: bg, choose: { i in Task { await move(.unmask(i)) } }, next: { Task { await move(.onward) } })
+                            } else {
+                                foe(battle)
+                                if let phases = battle.phases { PhaseStrip(phases: phases, now: battle.phase ?? "") }
+                                HPBar(label: battle.player.name, hp: battle.player.hp, maxHP: battle.player.maxHP, tint: Theme.jade, id: "battle.player.hp")
+                                if let last = battle.last { TurnBanner(turn: last) }
+                                if let q = battle.question, battle.result == nil { question(q, battle) }
+                                party(battle)
+                            }
                             if let error { Text(error).font(.footnote).foregroundStyle(Theme.cinnabar) }
                         }
                         .padding()
@@ -46,7 +51,7 @@ struct BattleView: View {
                     ProgressView("A foe approaches…")
                 }
             }
-            .navigationTitle(start == .stage ? "渡劫 Tribulation" : "遭遇 Encounter")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -58,18 +63,27 @@ struct BattleView: View {
         .task { await begin() }
         .sheet(item: Binding(get: { battle?.result.map { ResultItem(result: $0) } }, set: { _ in })) { item in
             ResultSheet(result: item.result, stage: battle?.stage, foe: battle?.foe.name ?? "",
-                        next: { Task { await move(.nextFoe) } }, back: { Task { await leave() } })
+                        backTo: start.atCamp ? "camp" : "the road", next: { Task { await move(.nextFoe) } }, back: { Task { await leave() } })
                 .interactiveDismissDisabled()
         }
         .fullScreenCover(item: Binding(get: { clip.map { Clip(url: $0) } }, set: { if $0 == nil { clip = nil } })) { c in
             CutScenePlayer(url: c.url) { clip = nil }
         }
         .sensoryFeedback(trigger: turns) { _, _ in
-            guard let last = battle?.last else { return nil }
-            return last.correct ? .impact(weight: .light, intensity: 0.6) : .impact(flexibility: .soft, intensity: 0.5)
+            guard let right = battle?.baigu.map({ $0.phase == "right" }) ?? battle?.last?.correct else { return nil }
+            return right ? .impact(weight: .light, intensity: 0.6) : .impact(flexibility: .soft, intensity: 0.5)
         }
         .sensoryFeedback(trigger: battle?.result?.won) { _, won in won == true ? .success : nil }
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in tick() }
+    }
+
+    private var title: String {
+        switch start {
+        case .stage: "渡劫 Tribulation"
+        case .encounter: "遭遇 Encounter"
+        case .innerDemon: "心魔 The Inner Demon"
+        case .nightmare: "梦魇 Nightmare"
+        }
     }
 
     // MARK: Moves
@@ -91,7 +105,10 @@ struct BattleView: View {
             let before = battle?.last
             let b = try await engine.battle(m)
             error = nil
-            if m.answers || (m.lays && (b.last != before || b.result != nil)), let last = b.last {
+            if case .unmask = m, let bg = b.baigu {
+                turns += 1
+                (bg.phase == "right" ? Cue.right : Cue.wrong).play()
+            } else if m.answers || (m.lays && (b.last != before || b.result != nil)), let last = b.last {
                 turns += 1
                 (last.correct ? Cue.right : Cue.wrong).play()
             }
@@ -153,7 +170,7 @@ struct BattleView: View {
         }
     }
 
-    private func foe(_ b: Battle) -> some View {
+    private func foe(_ b: Battle, hp: Bool = true) -> some View {
         VStack(spacing: 8) {
             ZStack(alignment: .topTrailing) {
                 Group {
@@ -183,7 +200,7 @@ struct BattleView: View {
                 if let en = b.foe.english { Text(en).font(.subheadline).foregroundStyle(.secondary) }
                 if let rank = b.foe.rank { Text(rank.uppercased()).font(.caption2.bold()).foregroundStyle(b.boss ? Theme.cinnabar : .secondary) }
             }
-            HPBar(label: b.foe.name, hp: b.foe.hp, maxHP: b.foe.maxHP, tint: Theme.cinnabar, id: "battle.foe.hp")
+            if hp { HPBar(label: b.foe.name, hp: b.foe.hp, maxHP: b.foe.maxHP, tint: Theme.cinnabar, id: "battle.foe.hp") }
         }
     }
 
@@ -322,6 +339,7 @@ private struct ResultSheet: View {
     let result: Battle.Result
     let stage: Battle.Stage?
     let foe: String
+    let backTo: String
     let next: () -> Void
     let back: () -> Void
 
@@ -331,7 +349,9 @@ private struct ResultSheet: View {
                 .foregroundStyle(result.won ? Theme.jade : Theme.cinnabar)
                 .accessibilityIdentifier("battle.result")
             Text(result.won ? "\(foe) is beaten." : "\(foe) drives you back.").font(.headline)
-            Text("XP \(result.xp) · \(result.accuracy)% right · best combo \(result.maxCombo)").font(.subheadline.monospacedDigit())
+            if result.xp > 0 || result.accuracy > 0 { // the White Bone Demon's disguises ask no words
+                Text("XP \(result.xp) · \(result.accuracy)% right · best combo \(result.maxCombo)").font(.subheadline.monospacedDigit())
+            }
             if result.tongqian > 0 || result.yuanbao > 0 {
                 Text("+\(result.tongqian) 铜钱" + (result.yuanbao > 0 ? "  +\(result.yuanbao) 元宝" : "")).font(.title3.bold()).foregroundStyle(Theme.ochre)
             }
@@ -358,7 +378,7 @@ private struct ResultSheet: View {
                 Button("Leave the tribulation for now", action: back).frame(maxWidth: .infinity)
                     .accessibilityIdentifier("battle.done")
             } else {
-                Button { back() } label: { Text("Back to the road").frame(maxWidth: .infinity, minHeight: 36) }
+                Button { back() } label: { Text("Back to \(backTo)").frame(maxWidth: .infinity, minHeight: 36) }
                     .buttonStyle(.borderedProminent).tint(Theme.jade)
                     .accessibilityIdentifier("battle.done")
             }

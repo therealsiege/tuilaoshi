@@ -97,7 +97,7 @@ type purse struct {
 }
 
 type battleState struct {
-	Kind      string          `json:"kind"` // encounter or stage
+	Kind      string          `json:"kind"` // encounter, stage, baigu (her disguises), inner (the Inner Demon) or nightmare
 	Stage     *battleStage    `json:"stage,omitempty"`
 	Foe       battleFighter   `json:"foe"`
 	Player    battleFighter   `json:"player"`
@@ -112,6 +112,7 @@ type battleState struct {
 	Phases    []string        `json:"phases,omitempty"` // a boss's, in order
 	Last      *battleTurn     `json:"last,omitempty"`
 	Result    *battleResult   `json:"result,omitempty"` // the battle is over
+	Baigu     *baiguView      `json:"baigu,omitempty"`  // the White Bone Demon's disguises, fought in place of questions
 }
 
 // StartEncounter starts the fight with the soldier met on wild ground,
@@ -256,6 +257,14 @@ func (c *Core) toBattle(r *fight.Run) battleState {
 		for i := 0; i <= len(r.Gauntlet); i++ {
 			out.Foes = append(out.Foes, r.Opponent(i))
 		}
+	}
+	switch {
+	case r.Baigu != nil:
+		out.Kind, out.Baigu = "baigu", c.toBaigu(r.Baigu)
+	case r.For.Inner:
+		out.Kind = "inner"
+	case r.For.Nightmare != "":
+		out.Kind = "nightmare"
 	}
 	if r.Phase != "" {
 		out.Phase, out.Phases = r.Phase, fight.Phases

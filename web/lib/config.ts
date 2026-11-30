@@ -30,7 +30,16 @@ export const config = {
   claudeModel: () => process.env.CLAUDE_MODEL?.trim() || "claude-sonnet-5-5",
   claudeDailyCap: () => intEnv("CLAUDE_DAILY_CAP", 200),
   syncMaxBytes: () => intEnv("SYNC_MAX_BYTES", 4_000_000),
+  contentMaxBytes: () => intEnv("CONTENT_MAX_BYTES", 4_000_000),
+  // Limits per account, since anyone may sign in: sync requests an hour,
+  // devices with an export, and pairing codes an hour.
+  syncPerHour: () => intEnv("SYNC_PER_HOUR", 120),
+  syncMaxDevices: () => intEnv("SYNC_MAX_DEVICES", 10),
+  pairPerHour: () => intEnv("PAIR_PER_HOUR", 10),
 };
+
+// An hour, the per-hour limits' bucket.
+export const utcHour = (d: Date) => d.toISOString().slice(0, 13);
 
 // Device names become folder names in the Go sync root (Store.Sync), so
 // they are one plain path segment.

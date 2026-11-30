@@ -95,6 +95,50 @@ final class CampTests: XCTestCase {
     }
 }
 
+/// A town comes back from Go in the shape the app reads, and its notice
+/// board pays a right answer once, by the Mac's rules.
+final class TownTests: XCTestCase {
+    func testATownOpensOnceTheRoadReachesItAndPaysARightAnswer() throws {
+        let bundle = Bundle(for: TownTests.self)
+        let wiki = try XCTUnwrap(bundle.url(forResource: "Fixture", withExtension: nil))
+        let progress = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: progress, withIntermediateDirectories: true)
+        var error: NSError?
+        let core = try XCTUnwrap(MobileOpen(wiki.path, progress.path, &error), "\(String(describing: error))")
+        defer { try? core.close() }
+        func decoded<T: Decodable>(_: T.Type, _ json: String) throws -> T {
+            XCTAssertNil(error)
+            return try JSONDecoder().decode(T.self, from: Data(json.utf8))
+        }
+
+        var towns = try decoded([TownEntry].self, core.towns(&error))
+        XCTAssertEqual(towns.first?.id, "changan")
+        XCTAssertEqual(towns.first?.reached, false, "a new pilgrim hasn't reached Chang'an")
+        try core.reachStage(12)
+        towns = try decoded([TownEntry].self, core.towns(&error))
+        XCTAssertEqual(towns.first?.reached, true)
+
+        let town = try decoded(TownState.self, core.town("changan", error: &error))
+        XCTAssertEqual(town.name, "长安")
+        XCTAssertEqual(town.tongqian, 0)
+        XCTAssertEqual(town.stone, "closed")
+        let baker = try XCTUnwrap(town.quests.first { $0.id == "changan-baker" })
+        XCTAssertEqual(baker.kind, "read")
+
+        let notice = try decoded(QuestNotice.self, core.openQuest("changan", questID: baker.id, error: &error))
+        XCTAssertEqual(notice.choices?.count, 4)
+        XCTAssertNil(notice.english, "a reading request's English comes with the answer")
+        let answer = try decoded(QuestAnswer.self, core.answerQuest("changan", questID: baker.id, choice: "三十个铜钱", error: &error))
+        XCTAssertTrue(answer.correct)
+        XCTAssertEqual(answer.pay, 20)
+        XCTAssertEqual(try decoded(TownState.self, core.town("changan", error: &error)).tongqian, 20)
+
+        let buy = try decoded(PurchaseAsk.self, core.openPurchase("changan", sandals: false, error: &error))
+        XCTAssertTrue(buy.choices.contains("包"))
+        XCTAssertTrue(buy.asked.contains("___"))
+    }
+}
+
 /// Sync and export, called from Swift the way the app calls them.
 final class SyncTests: XCTestCase {
     func testThePhoneWritesItsProgressToTheSharedFolderAndExports() async throws {

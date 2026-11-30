@@ -36,8 +36,8 @@ func forgeWith(t *testing.T) Model {
 		t.Fatalf("new characters should be looked up first: state %d", m.state)
 	}
 	m, _ = m.Update(cmd())
-	if m.state != stateForging || len(m.queue) != 3 {
-		t.Fatalf("after lookup: state %d, %d to forge", m.state, len(m.queue))
+	if m.state != stateForging || len(m.round.Queue) != 3 {
+		t.Fatalf("after lookup: state %d, %d to forge", m.state, len(m.round.Queue))
 	}
 	if again, cmd := New(m.store, nil).Refresh(); cmd != nil || again.state != stateForging {
 		t.Error("cached parts should need no lookup")
@@ -49,7 +49,7 @@ func forgeWith(t *testing.T) Model {
 func pickParts(m Model, want []string) Model {
 	used := map[int]bool{}
 	for _, p := range want {
-		for i, t := range m.tray {
+		for i, t := range m.round.Tray {
 			if t == p && (!used[i] || countIn(want, p) > 1) {
 				used[i] = true
 				m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(fmt.Sprint(i + 1))})
@@ -74,18 +74,18 @@ var enter = tea.KeyMsg{Type: tea.KeyEnter}
 
 func TestForgeRightAndWrongThenSave(t *testing.T) {
 	m := forgeWith(t)
-	first := m.queue[0]
+	first := m.round.Queue[0]
 	m = pickParts(m, parts[first.Chinese])
 	m, _ = m.Update(enter)
-	if m.state != stateResult || !m.right || !strings.Contains(m.View(), "Forged!") || len(m.loot) != 1 {
-		t.Fatalf("right parts: state %d right %v loot %v\n%s", m.state, m.right, m.loot, m.View())
+	if m.state != stateResult || !m.round.Right || !strings.Contains(m.View(), "Forged!") || len(m.round.Loot) != 1 {
+		t.Fatalf("right parts: state %d right %v loot %v\n%s", m.state, m.round.Right, m.round.Loot, m.View())
 	}
 	m, _ = m.Update(enter)
-	second := m.queue[1]
+	second := m.round.Queue[1]
 	wrong := parts[second.Chinese][:1]
 	m = pickParts(m, wrong)
 	m, _ = m.Update(enter)
-	if m.right || !strings.Contains(m.View(), "cracks") {
+	if m.round.Right || !strings.Contains(m.View(), "cracks") {
 		t.Fatalf("one part of two forged:\n%s", m.View())
 	}
 	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})

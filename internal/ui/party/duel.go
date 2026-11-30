@@ -8,20 +8,19 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/therealsiege/tuilaoshi/internal/camp"
+	"github.com/therealsiege/tuilaoshi/internal/bonds"
 	"github.com/therealsiege/tuilaoshi/internal/claude"
 	"github.com/therealsiege/tuilaoshi/internal/ui"
 )
 
-// An idiom-chain duel (成语接龙) with a companion; the rules are camp's
-// (internal/camp/duel.go), shared with the phone's sparring.
+// An idiom-chain duel (成语接龙) with a companion, by bonds.Duel's rules:
+// Claude referees and plays the companion.
 
 // IdiomMover plays the companion's side of a duel.
 type IdiomMover func(ctx context.Context, companion string, chain []string, attempt string, hint bool) (claude.IdiomTurn, error)
 
 type duel struct {
-	*camp.Duel
-	with    member
+	*bonds.Duel
 	waiting bool
 }
 
@@ -32,21 +31,22 @@ type duelMsg struct {
 	err     error
 }
 
-// startDuel opens a duel with the selected companion.
+// startDuel opens a duel with the selected companion. The Monkey King duels
+// before joining, as he talks over his episodes.
 func (m Model) startDuel() (Model, tea.Cmd) {
 	if len(m.members) == 0 {
 		return m, nil
 	}
 	b := m.members[m.cursor]
-	if m.mover == nil {
+	switch {
+	case m.mover == nil:
 		m.note = "Idiom duels need ANTHROPIC_API_KEY (in ~/.config/tuilaoshi/env)."
 		return m, nil
-	}
-	if err := camp.CanDuel(b.Name, b.Unlocked); err != nil {
-		m.note = err.Error()
+	case bonds.DuelRefusal(b) != "":
+		m.note = bonds.DuelRefusal(b)
 		return m, nil
 	}
-	m.duel = &duel{Duel: camp.NewDuel(b.Name, time.Now()), with: b}
+	m.duel = &duel{Duel: bonds.NewDuel(b, time.Now())}
 	m.input.Reset()
 	m.note = ""
 	return m, tea.Batch(m.move("", false), m.input.Focus())
@@ -56,7 +56,7 @@ func (m Model) startDuel() (Model, tea.Cmd) {
 func (m *Model) move(attempt string, hint bool) tea.Cmd {
 	d := m.duel
 	d.waiting = true
-	mover, name, chain := m.mover, d.With, append([]string(nil), d.Chain...)
+	mover, name, chain := m.mover, d.With.Name, append([]string(nil), d.Chain...)
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
@@ -73,7 +73,7 @@ func (m Model) onDuel(msg duelMsg) Model {
 	}
 	d.waiting = false
 	if msg.err != nil {
-		d.Failed(msg.err)
+		d.Note = "Couldn't reach Claude: " + msg.err.Error()
 		return m
 	}
 	if err := d.Apply(m.store, msg.turn, msg.attempt, msg.hint, time.Now()); err != nil {
@@ -99,9 +99,9 @@ func (m Model) updateDuel(k tea.KeyMsg) (Model, tea.Cmd) {
 	case k.Type == tea.KeyCtrlH:
 		return m, m.move("", true)
 	case k.Type == tea.KeyEnter && !m.input.Composing():
-		attempt, ok := camp.DuelAttempt(m.input.Value())
-		if !ok {
-			d.Note = camp.DuelFourNote
+		attempt, why := bonds.Attempt(m.input.Value())
+		if why != "" {
+			d.Note = why
 			return m, nil
 		}
 		m.input.Reset()
@@ -115,9 +115,9 @@ func (m Model) updateDuel(k tea.KeyMsg) (Model, tea.Cmd) {
 func (m Model) duelView() string {
 	d := m.duel
 	var b strings.Builder
-	b.WriteString(ui.TitleStyle.MarginBottom(0).Render("成语接龙 Idiom chain with "+d.with.Name+" "+d.with.English) + "\n")
+	b.WriteString(ui.TitleStyle.MarginBottom(0).Render("成语接龙 Idiom chain with "+d.With.Name+" "+d.With.English) + "\n")
 	b.WriteString(ui.MutedStyle.Render(fmt.Sprintf("  lives %s · links %d/%d · answer with an idiom that starts where theirs ends",
-		strings.Repeat("♥", d.Lives)+strings.Repeat("·", camp.DuelLives-d.Lives), d.Links, camp.DuelLinks)) + "\n\n")
+		strings.Repeat("♥", d.Lives)+strings.Repeat("·", bonds.DuelLives-d.Lives), d.Links, bonds.DuelLinks)) + "\n\n")
 	if len(d.Chain) > 1 {
 		b.WriteString(ui.MutedStyle.Render("  "+strings.Join(d.Chain[:len(d.Chain)-1], " → ")+" →") + "\n")
 	}
@@ -130,9 +130,9 @@ func (m Model) duelView() string {
 	}
 	switch {
 	case d.waiting:
-		b.WriteString(ui.MutedStyle.Render("  "+d.with.Name+" thinks…") + "\n")
+		b.WriteString(ui.MutedStyle.Render("  "+d.With.Name+" thinks…") + "\n")
 	case d.Over && d.Won:
-		b.WriteString(ui.SuccessStyle.Render(fmt.Sprintf("  You win the duel! +%d 铜钱. Every idiom met joins your reviews.", camp.DuelWinPay)) + "\n")
+		b.WriteString(ui.SuccessStyle.Render(fmt.Sprintf("  You win the duel! +%d 铜钱. Every idiom met joins your reviews.", bonds.DuelWinPay)) + "\n")
 	case d.Over:
 		b.WriteString(ui.WarningStyle.Render("  Out of lives. Every idiom met joins your reviews; try again tomorrow or now.") + "\n")
 	default:

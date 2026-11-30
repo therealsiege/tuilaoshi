@@ -21,7 +21,10 @@ struct CampView: View {
                         if let today { TodayPanel(today: today) }
                         if let stage = camp.stage { StageCard(stage: stage) }
                         party(camp)
+                        PartyDoors()
+                        CampFightsPanel()
                         doors
+                        ChecksPanel()
                         papers
                         ProgressSection()
                     }
@@ -52,7 +55,7 @@ struct CampView: View {
             case .read: ReadingListView()
             case .road: RoadView()
             case .talk: TalkView()
-            default: DoorView(door: door)
+            case .towns: TownListView()
             }
         }
     }
@@ -198,6 +201,7 @@ private struct ProgressSection: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("进度 Progress").font(Theme.heading(20))
             Text(syncLine).font(.footnote).foregroundStyle(.secondary)
+            if !Account.server.isEmpty { ContentStatus() }
             HStack {
                 Button("Sync now") { Task { await engine.syncNow() } }
                 Button("Export") {
@@ -266,8 +270,7 @@ private struct StageCard: View {
     }
 }
 
-/// The places camp leads to. Each becomes its own screen as the iOS work
-/// goes on (#57 study, #61 the road, #62 towns).
+/// The places camp leads to.
 enum Door: String, CaseIterable, Identifiable, Hashable {
     case study, read, road, talk, towns
 
@@ -289,7 +292,7 @@ enum Door: String, CaseIterable, Identifiable, Hashable {
         case .read: "Readings and the journey's episodes, glossed word by word"
         case .road: "Walk the region to the next tribulation"
         case .talk: "The tutor's chat, and sparring with the party"
-        case .towns: "Shops, alms and notices"
+        case .towns: "The inn, the store, notices, riddles and errands"
         }
     }
 
@@ -301,15 +304,5 @@ enum Door: String, CaseIterable, Identifiable, Hashable {
         case .talk: "bubble.left.and.bubble.right"
         case .towns: "building.columns"
         }
-    }
-}
-
-private struct DoorView: View {
-    let door: Door
-
-    var body: some View {
-        ContentUnavailableView(door.title, systemImage: door.symbol,
-                               description: Text("This part of the journey isn't built yet."))
-            .navigationTitle(door.title)
     }
 }

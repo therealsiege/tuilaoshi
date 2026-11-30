@@ -215,6 +215,7 @@ struct SettingsView: View {
     @Environment(Engine.self) private var engine
     @State private var s: AppSettings?
     @State private var error: String?
+    @AppStorage(PinyinSetting.key) private var showPinyin = true
 
     var body: some View {
         Form {
@@ -226,6 +227,7 @@ struct SettingsView: View {
                     Toggle("Read Chinese aloud", isOn: bind(\.speech))
                     Toggle("Sound cues", isOn: bind(\.effects))
                     Toggle("Tone colours", isOn: bind(\.toneColours))
+                    Toggle("Show pinyin", isOn: $showPinyin)
                 }
                 Section("Study") {
                     Stepper("Words a sitting: \(s.reviewChunk)", value: Binding(get: { s.reviewChunk }, set: { var n = s; n.reviewChunk = $0; save(n) }), in: 5...100, step: 5)

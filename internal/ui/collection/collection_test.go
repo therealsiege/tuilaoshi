@@ -36,7 +36,7 @@ func TestCollectionScreens(t *testing.T) {
 func TestClaimACompleteSetOnce(t *testing.T) {
 	m := collectionWiki(t)
 	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyTab})
-	if s := m.sets[tabCharacters][m.cursor[tabCharacters]]; s.ID != "radical-氵" {
+	if s := m.book.Sets[tabCharacters][m.cursor[tabCharacters]]; s.ID != "radical-氵" {
 		t.Fatalf("first set is %s, want the larger water family", s.ID)
 	}
 	m, _ = m.Update(enter)
