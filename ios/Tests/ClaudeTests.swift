@@ -91,6 +91,7 @@ final class ClaudeTests: XCTestCase {
         let progress = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: progress, withIntermediateDirectories: true)
         var error: NSError?
+        MobileSetTimeZone(TimeZone.current.identifier, nil) // as Engine does
         let core = try XCTUnwrap(MobileOpen(wiki.path, progress.path, &error), "\(String(describing: error))")
         return (core, CoreHandle(core))
     }

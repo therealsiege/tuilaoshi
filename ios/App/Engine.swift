@@ -365,6 +365,7 @@ final class Engine {
     nonisolated private static func open(wiki: URL, progress: URL) async throws -> CoreHandle {
         try FileManager.default.createDirectory(at: progress, withIntermediateDirectories: true)
         var error: NSError?
+        MobileSetTimeZone(TimeZone.current.identifier, nil) // Go on iOS can't see the device's zone; UTC if this fails
         guard let core = MobileOpen(wiki.path, progress.path, &error) else {
             throw error ?? CocoaError(.fileReadUnknown)
         }
