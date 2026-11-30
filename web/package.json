@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.8.0",
+    "@vercel/blob": "2.9.0",
     "jose": "6.2.17",
     "next": "16.4.6",
     "pg": "8.23.1",

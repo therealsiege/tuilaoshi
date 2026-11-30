@@ -179,7 +179,13 @@ struct AccountSection: View {
                     Text("On the Mac, run:  tuilaoshi -pair \(code)").font(.callout.monospaced()).textSelection(.enabled)
                     Text("The code works once, for 10 minutes.").font(.caption).foregroundStyle(.secondary)
                 }
-                Button("Sign out", role: .destructive) { account.signOut() }
+                Button("Download the course") { Task { await engine.downloadContent() } }
+                    .disabled(engine.content.isDownloading)
+                ContentStatus()
+                Button("Sign out", role: .destructive) {
+                    account.signOut()
+                    Task { await engine.downloadContent() } // says it is signed out
+                }
                 Button("Delete account", role: .destructive) { confirmDelete = true }
                     .disabled(account.deleting)
                     .confirmationDialog("Delete your account?", isPresented: $confirmDelete, titleVisibility: .visible) {
@@ -204,9 +210,11 @@ struct AccountSection: View {
                     Task {
                         await account.signIn(with: result)
                         await engine.syncNow()
+                        await engine.downloadContent()
                     }
                 }
                 .frame(height: 44)
+                ContentStatus()
             }
             if let e = account.error { Text(e).font(.footnote).foregroundStyle(Theme.cinnabar) }
         }

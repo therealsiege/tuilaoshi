@@ -68,13 +68,38 @@ func (s *Store) PrivateEpisodes() ([]model.Episode, error) {
 }
 
 // CourseEpisodes reads the dialogues of the learner's courses, in course
-// and then folder order (folders are named to sort by lesson).
+// and then folder order (folders are named to sort by lesson). A course
+// downloaded into Content is read from there, in place of the wiki's copy.
 func (s *Store) CourseEpisodes() ([]model.Episode, error) {
-	dirs, err := filepath.Glob(filepath.Join(s.Dir, PrivateCoursesDir, "*", "episodes", "*"))
-	if err != nil {
-		return nil, err
+	courses := map[string]string{} // course folder name -> the folder read
+	for _, root := range []string{s.Content, s.Dir} {
+		if root == "" {
+			continue
+		}
+		found, err := filepath.Glob(filepath.Join(root, PrivateCoursesDir, "*"))
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range found {
+			if _, seen := courses[filepath.Base(c)]; !seen {
+				courses[filepath.Base(c)] = c
+			}
+		}
 	}
-	sort.Strings(dirs)
+	names := make([]string, 0, len(courses))
+	for name := range courses {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	var dirs []string
+	for _, name := range names {
+		found, err := filepath.Glob(filepath.Join(courses[name], "episodes", "*"))
+		if err != nil {
+			return nil, err
+		}
+		sort.Strings(found)
+		dirs = append(dirs, found...)
+	}
 	var episodes []model.Episode
 	for _, dir := range dirs {
 		if info, err := os.Stat(dir); err != nil || !info.IsDir() || strings.HasPrefix(filepath.Base(dir), ".") {

@@ -36,6 +36,12 @@ type Store struct {
 	// read over the wiki's own.
 	Pages string
 
+	// Content is a folder of downloaded course content laid out like the
+	// wiki (private/courses/...), read over the wiki's own: the phone
+	// keeps the courses it downloads from the server there, and the
+	// bundle's copy is the fallback. Empty means none.
+	Content string
+
 	// Scheduler is how reviews are spaced: SchedulerClassic (or empty)
 	// or SchedulerFSRS. The app sets it from the learner's settings.
 	Scheduler string
@@ -68,8 +74,9 @@ func (s *Store) pagesDir() string {
 // readPath is where a page is read from: the game's own copy if it has
 // written one, else the wiki's.
 func (s *Store) readPath(relPath string) string {
-	if s.pagesDir() != s.Dir {
-		if p := filepath.Join(s.pagesDir(), relPath); fileExists(p) {
+	roots := s.roots()
+	for _, root := range roots[:len(roots)-1] {
+		if p := filepath.Join(root, relPath); fileExists(p) {
 			return p
 		}
 	}
@@ -88,12 +95,16 @@ func fileExists(path string) bool {
 }
 
 // roots are the folders pages are listed from, the game's own first so
-// its copy of a page wins.
+// its copy of a page wins, then downloaded content, then the wiki.
 func (s *Store) roots() []string {
+	var roots []string
 	if s.pagesDir() != s.Dir {
-		return []string{s.pagesDir(), s.Dir}
+		roots = append(roots, s.pagesDir())
 	}
-	return []string{s.Dir}
+	if s.Content != "" && s.Content != s.Dir {
+		roots = append(roots, s.Content)
+	}
+	return append(roots, s.Dir)
 }
 
 // ReadPage reads and parses a single wiki page by its relative path.

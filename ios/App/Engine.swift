@@ -94,7 +94,9 @@ final class Engine {
 
     private(set) var status = Status.opening
     private(set) var sync = SyncState.never
-    private var handle: CoreHandle?
+    /// The course download (Content.swift).
+    var content = ContentState.idle
+    private(set) var handle: CoreHandle?
 
     /// This device's name among the synced ones.
     nonisolated static let syncName = "iphone"
@@ -123,6 +125,7 @@ final class Engine {
             _ = try? await settings()
             await syncNow()
             await refresh()
+            await downloadContent()
         } catch {
             status = .failed("Couldn't open the journey: \(error.localizedDescription)")
         }
