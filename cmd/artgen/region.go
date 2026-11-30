@@ -93,17 +93,94 @@ func crop(src image.Image, r image.Rectangle) ([]byte, error) {
 	return buf.Bytes(), err
 }
 
-// pasteBack scales an edited crop to its region and pastes it into the
-// picture, which is written as a JPEG, as Gemini's own pictures are.
-func pasteBack(src image.Image, edited []byte, r image.Rectangle) ([]byte, error) {
+// pasteBack scales an edited crop to its region and blends it into the
+// picture (see blend), which is written as a JPEG, as Gemini's own pictures
+// are.
+func pasteBack(src image.Image, edited []byte, r image.Rectangle, feather int) ([]byte, error) {
 	e, _, err := image.Decode(bytes.NewReader(edited))
 	if err != nil {
 		return nil, err
 	}
 	dst := image.NewRGBA(src.Bounds())
 	draw.Draw(dst, dst.Bounds(), src, src.Bounds().Min, draw.Src)
-	draw.Draw(dst, r, resize(e, r.Dx(), r.Dy()), image.Point{}, draw.Src)
+	blend(dst, resize(e, r.Dx(), r.Dy()), r, feather)
+	return encodeJPEG(dst)
+}
+
+func encodeJPEG(img image.Image) ([]byte, error) {
 	var buf bytes.Buffer
-	err = jpeg.Encode(&buf, dst, &jpeg.Options{Quality: 95})
+	err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 95})
 	return buf.Bytes(), err
+}
+
+// maxShift is the most, in levels of 255, that blend shifts a pasted
+// picture's colours to meet the picture around it.
+const maxShift = 24
+
+// blend lays over (r-sized, at the origin, with its own alpha) onto dst at
+// r. It first shifts over's colours by the mean difference along its rim
+// (at most maxShift levels), so a paste painted a shade lighter or warmer
+// does not show as a box; then it fades over in across the last feather
+// pixels inside each edge of r that is not the picture's own edge, so no
+// seam shows. Nothing outside r changes.
+func blend(dst *image.RGBA, over *image.RGBA, r image.Rectangle, feather int) {
+	b := dst.Bounds()
+	f := min(feather, r.Dx()/4, r.Dy()/4)
+	// weight is how much of over shows at (x, y) in r's own coordinates.
+	weight := func(x, y int) float64 {
+		w := float64(over.Pix[over.PixOffset(x, y)+3]) / 255
+		if f <= 0 {
+			return w
+		}
+		d := f
+		if r.Min.X > b.Min.X {
+			d = min(d, x)
+		}
+		if r.Max.X < b.Max.X {
+			d = min(d, r.Dx()-1-x)
+		}
+		if r.Min.Y > b.Min.Y {
+			d = min(d, y)
+		}
+		if r.Max.Y < b.Max.Y {
+			d = min(d, r.Dy()-1-y)
+		}
+		t := (float64(d) + 0.5) / float64(f)
+		t = min(t, 1)
+		return w * t * t * (3 - 2*t) // smoothstep
+	}
+	var sum [3]float64
+	var n float64
+	if f > 0 {
+		for y := 0; y < r.Dy(); y++ {
+			for x := 0; x < r.Dx(); x++ {
+				if w := weight(x, y); w > 0 && w < 1 {
+					o, d := over.PixOffset(x, y), dst.PixOffset(r.Min.X+x, r.Min.Y+y)
+					for c := 0; c < 3; c++ {
+						sum[c] += float64(dst.Pix[d+c]) - float64(over.Pix[o+c])
+					}
+					n++
+				}
+			}
+		}
+	}
+	var shift [3]float64
+	for c := range shift {
+		if n > 0 {
+			shift[c] = max(-maxShift, min(maxShift, sum[c]/n))
+		}
+	}
+	for y := 0; y < r.Dy(); y++ {
+		for x := 0; x < r.Dx(); x++ {
+			w := weight(x, y)
+			if w <= 0 {
+				continue
+			}
+			o, d := over.PixOffset(x, y), dst.PixOffset(r.Min.X+x, r.Min.Y+y)
+			for c := 0; c < 3; c++ {
+				v := max(0, min(255, float64(over.Pix[o+c])+shift[c]))
+				dst.Pix[d+c] = uint8(float64(dst.Pix[d+c])*(1-w) + v*w + 0.5)
+			}
+		}
+	}
 }
