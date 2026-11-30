@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/therealsiege/tuilaoshi/internal/journey"
+	"github.com/therealsiege/tuilaoshi/internal/town"
 	"github.com/therealsiege/tuilaoshi/internal/ui/uitest"
 	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
@@ -161,7 +162,7 @@ func TestStoneHintPaysCopper(t *testing.T) {
 	}
 	m, _ = m.Update(press("一路平安"))
 	m, _ = m.Update(enter)
-	if w, err := m.store.Wallet(); err != nil || w.Yuanbao != 0 || w.Tongqian != stoneHintPay {
+	if w, err := m.store.Wallet(); err != nil || w.Yuanbao != 0 || w.Tongqian != town.StoneHintPay {
 		t.Errorf("opened with the hint: purse %+v %v", w, err)
 	}
 }
@@ -406,8 +407,8 @@ func TestTownScreensFitEightyColumns(t *testing.T) {
 // and goes back to town.
 func buyRight(m Model, k string) Model {
 	m, _ = m.Update(press(k))
-	for i, c := range m.buying.choices {
-		if c == m.buying.right {
+	for i, c := range m.buying.Choices {
+		if c == m.buying.Right {
 			m, _ = m.Update(press(string(rune('1' + i))))
 		}
 	}
@@ -421,16 +422,16 @@ func TestAWrongMeasureWordCostsMore(t *testing.T) {
 		t.Fatal(err)
 	}
 	m, _ = m.Update(press("x"))
-	if m.screen != screenBuy || m.buying.right != "双" || !strings.Contains(m.View(), "我要") {
+	if m.screen != screenBuy || m.buying.Right != "双" || !strings.Contains(m.View(), "我要") {
 		t.Fatalf("not asking for sandals:\n%s", m.View())
 	}
-	for i, c := range m.buying.choices {
-		if c != m.buying.right {
+	for i, c := range m.buying.Choices {
+		if c != m.buying.Right {
 			m, _ = m.Update(press(string(rune('1' + i))))
 			break
 		}
 	}
-	price := m.towns[m.town].Price(journey.SandalPrice) * m.buying.count * (100 + wrongMeasureMarkup) / 100
+	price := m.towns[m.town].Price(journey.SandalPrice) * m.buying.Count * (100 + town.WrongMeasureMarkup) / 100
 	w, err := m.store.Wallet()
 	if err != nil || w.Tongqian != 100-price || !strings.Contains(m.View(), "草鞋论双") {
 		t.Errorf("wrong measure word: purse %d, want %d\n%s", w.Tongqian, 100-price, m.View())

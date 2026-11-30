@@ -27,6 +27,7 @@ type Core struct {
 
 	mu    sync.Mutex
 	walk  *road.Walk // the road as last loaded (see road.go); nil: load it
+	visit *visit     // what is under way in the town last visited (see town.go)
 	event *openEvent // an event or crossing being met (see trail.go)
 	plot  *openPlot  // demons overheard plotting
 	gate  *road.Gate // the grammar gate being taken (see gate.go)
@@ -277,7 +278,7 @@ func Shadow(line, heard string) (string, error) {
 
 // SignInWithApple trades the identity token from Sign in with Apple for
 // this device's session with the game's server, as JSON (token, device,
-// expiresAt).
+// expiresAt, and claude: whether the account is invited to Claude).
 func SignInWithApple(server, identityToken, device string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

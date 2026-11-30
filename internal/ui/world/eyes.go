@@ -10,48 +10,25 @@ import (
 
 	"github.com/therealsiege/tuilaoshi/internal/claude"
 	"github.com/therealsiege/tuilaoshi/internal/journey"
+	"github.com/therealsiege/tuilaoshi/internal/town"
 	"github.com/therealsiege/tuilaoshi/internal/ui/roam"
-	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
 
-// 火眼金睛 Fiery Eyes: a strange rumour in town. Three villagers are
-// questioned in Chinese, each played by Claude from a hidden story, and
-// one is a demon in disguise whose story can't be true. Accusing the demon
-// unmasks it: a bounty, then a fight with one of the region's strongest
-// soldiers (or, where none serve, a demon core it drops as it flees).
-// Accusing an innocent lets it slip away and dampens the party's spirits.
-// Either way the town's rumour is settled for the day.
+// 火眼金睛 Fiery Eyes (see town.Rumour): three villagers questioned in
+// Chinese, one a demon in disguise. Unmasking it leads into a fight with
+// one of the region's strongest soldiers, on the road.
 
-// Talker answers as a character: a system prompt, the talk so far, and the
-// new message (claude.Client.ChatAs).
-type Talker func(ctx context.Context, system string, history []claude.ChatMessage, message string) (string, error)
-
-// eyesTurns is how many past messages per villager are sent with a question.
-const eyesTurns = 8
-
-// exchange is one question put to a villager and the answer.
-type exchange struct {
-	question, answer, english string
-}
-
-// eyes is the state of a town's mystery.
+// eyes is the state of a town's mystery on screen.
 type eyes struct {
-	talker Talker      // nil without Claude
+	talker town.Talker // nil without Claude
 	keyed  func() bool // whether Claude has a key; nil counts as yes
 
-	town      string // the town the mystery is in, empty when none is open
-	mystery   journey.Mystery
-	demon     int
-	talks     [][]exchange // per villager
-	who       int          // the villager being questioned
-	asked     int          // questions used
-	asking    bool         // the question box is open
-	waiting   bool         // a villager is answering
-	accusing  bool         // choosing whom to accuse
-	accused   int          // -1 until someone is accused
-	english   bool         // show the English of facts and answers
-	foe       *journey.Soldier
-	materials bool // the unmasked demon fled and dropped a core
+	town.Rumour      // the mystery; its Town is empty when none is open
+	who         int  // the villager being questioned
+	asking      bool // the question box is open
+	waiting     bool // a villager is answering
+	accusing    bool // choosing whom to accuse
+	english     bool // show the English of facts and answers
 }
 
 // eyesReplyMsg is a villager's answer.
@@ -79,14 +56,15 @@ func (m Model) openEyes() (Model, tea.Cmd) {
 		return m, nil
 	}
 	m.screen, m.note = screenEyes, ""
-	if m.eyes.town == t.ID && m.eyes.accused < 0 {
+	if m.eyes.Town == t.ID && m.eyes.Accused < 0 {
 		return m, nil
 	}
-	rng := rand.New(rand.NewSource(m.now().UnixNano()))
-	e := eyes{talker: m.eyes.talker, keyed: m.eyes.keyed, town: t.ID, accused: -1}
-	e.mystery, e.demon = journey.PickMystery(rng)
-	e.talks = make([][]exchange, len(e.mystery.Villagers))
-	m.eyes = e
+	r, _, err := town.OpenRumour(m.store, t, m.now(), rand.New(rand.NewSource(m.now().UnixNano())))
+	if err != nil {
+		m.loadErr = err
+		return m, nil
+	}
+	m.eyes = eyes{talker: m.eyes.talker, keyed: m.eyes.keyed, Rumour: *r}
 	return m, nil
 }
 
@@ -95,7 +73,7 @@ func (m Model) openEyes() (Model, tea.Cmd) {
 func (m Model) updateEyes(k tea.KeyMsg, back bool) (Model, tea.Cmd) {
 	e := &m.eyes
 	switch {
-	case e.accused >= 0:
+	case e.Accused >= 0:
 		if k.Type == tea.KeyEnter || k.Type == tea.KeySpace {
 			return m.leaveEyes()
 		}
@@ -107,7 +85,7 @@ func (m Model) updateEyes(k tea.KeyMsg, back bool) (Model, tea.Cmd) {
 			e.accusing = false
 			return m, nil
 		}
-		if n, ok := villagerKey(k, len(e.mystery.Villagers)); ok {
+		if n, ok := villagerKey(k, len(e.Mystery.Villagers)); ok {
 			return m.accuse(n), nil
 		}
 		return m, nil
@@ -121,9 +99,9 @@ func (m Model) updateEyes(k tea.KeyMsg, back bool) (Model, tea.Cmd) {
 	case "a":
 		e.accusing, m.note = true, ""
 	default:
-		if n, ok := villagerKey(k, len(e.mystery.Villagers)); ok {
+		if n, ok := villagerKey(k, len(e.Mystery.Villagers)); ok {
 			e.who, m.note = n, ""
-			if e.asked >= journey.MysteryQuestions {
+			if e.Asked >= journey.MysteryQuestions {
 				m.note = "No questions left: time to accuse someone (a)."
 				return m, nil
 			}
@@ -167,17 +145,12 @@ func (m Model) ask() (Model, tea.Cmd) {
 	if q == "" || e.waiting {
 		return m, nil
 	}
-	e.asked++
-	e.waiting, m.note = true, ""
-	e.talks[e.who] = append(e.talks[e.who], exchange{question: q})
-	var history []claude.ChatMessage
-	for _, x := range e.talks[e.who] {
-		if x.answer != "" {
-			history = append(history, claude.ChatMessage{Role: "user", Content: x.question}, claude.ChatMessage{Role: "assistant", Content: x.answer + "\nEN: " + x.english})
-		}
+	system, history, err := e.Ask(e.who, q)
+	if err != nil {
+		return m, nil
 	}
-	history = history[max(len(history)-eyesTurns, 0):]
-	who, system, talk := e.who, e.mystery.VillagerPrompt(e.who, e.demon), e.talker
+	e.waiting, m.note = true, ""
+	who, talk := e.who, e.talker
 	m.input.Reset()
 	return m, func() tea.Msg {
 		reply, err := talk(context.Background(), system, history, q)
@@ -190,19 +163,16 @@ func (m Model) ask() (Model, tea.Cmd) {
 func (m Model) onEyesReply(r eyesReplyMsg) Model {
 	e := &m.eyes
 	e.waiting = false
-	talks := e.talks[r.who]
-	if len(talks) == 0 {
+	if len(e.Talks[r.who]) == 0 {
 		return m
 	}
-	last := &talks[len(talks)-1]
 	if r.err != nil {
-		e.talks[r.who] = talks[:len(talks)-1]
-		e.asked--
+		e.Unask(r.who)
 		m.note = "Couldn't reach Claude: " + r.err.Error()
 		return m
 	}
-	last.answer, last.english = journey.SplitReply(r.reply)
-	if e.asked >= journey.MysteryQuestions {
+	e.Hear(r.who, r.reply)
+	if e.Asked >= journey.MysteryQuestions {
 		e.asking = false
 		m.input.Blur()
 		m.note = "That was your last question: accuse someone (a)."
@@ -212,32 +182,8 @@ func (m Model) onEyesReply(r eyesReplyMsg) Model {
 
 // accuse names villager n the demon and settles the town's rumour today.
 func (m Model) accuse(n int) Model {
-	e := &m.eyes
-	e.accused, e.accusing = n, false
-	pay := wiki.Wallet{}
-	if n == e.demon {
-		pay.Tongqian = journey.MysteryBounty
-		if err := m.store.AddDeed(wiki.Deed{Date: m.now().Format("2006-01-02"), Kind: wiki.DeedUnmask,
-			Town: m.towns[m.town].ID, What: e.mystery.Villagers[n].Name}); err != nil {
-			m.loadErr = err
-		}
-		t := m.towns[m.town]
-		if at := journey.SoldiersAt(t.Stage); len(at) > 0 {
-			foe := at[len(at)-1] // the strongest serving here
-			e.foe = &foe
-		} else if err := m.store.AddMaterials([]string{"core"}); err != nil {
-			m.loadErr = err
-		} else {
-			e.materials = true
-		}
-	} else {
-		m.withTrail(func(t *journey.Trail, members []string) {
-			for _, who := range members {
-				t.Morale[who] = max(t.Morale[who]-journey.MysteryMorale, 0)
-			}
-		})
-	}
-	if err := m.store.SettleMystery(e.town, m.now(), pay); err != nil {
+	m.eyes.accusing = false
+	if err := m.eyes.Accuse(m.store, n, m.now()); err != nil {
 		m.loadErr = err
 	}
 	return m
@@ -246,7 +192,7 @@ func (m Model) accuse(n int) Model {
 // leaveEyes closes a settled mystery: into the fight with an unmasked
 // demon, otherwise back to town.
 func (m Model) leaveEyes() (Model, tea.Cmd) {
-	foe := m.eyes.foe
+	foe := m.eyes.Foe
 	m.eyes = eyes{talker: m.eyes.talker, keyed: m.eyes.keyed}
 	m.screen = screenTown
 	m = m.Refresh()
@@ -258,13 +204,7 @@ func (m Model) leaveEyes() (Model, tea.Cmd) {
 }
 
 // eyesHear is the Chinese to read aloud: the last answer, or the rumour.
-func (m Model) eyesHear() string {
-	e := m.eyes
-	if talks := e.talks[e.who]; len(talks) > 0 && talks[len(talks)-1].answer != "" {
-		return talks[len(talks)-1].answer
-	}
-	return e.mystery.Situation
-}
+func (m Model) eyesHear() string { return m.eyes.LastWords(m.eyes.who) }
 
 // eyesLine is the rumour's line in the town view.
 func eyesLine() string {

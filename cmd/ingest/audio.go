@@ -1,8 +1,6 @@
 package main
 
 import (
-	"crypto/sha1"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -35,8 +33,7 @@ func partTracks(books string, part int) ([]string, error) {
 // path, or for a recording taken out of an archive, the archive's path and
 // its name in it). The recording is given back to iCloud after.
 func transcribe(path, key string, o options, tmp string) (track, error) {
-	sum := sha1.Sum([]byte(key))
-	cached := filepath.Join(o.cache, hex.EncodeToString(sum[:8])+".json")
+	cached := transcriptCache(o.cache, key)
 	var segs []segment
 	if data, err := os.ReadFile(cached); err == nil && json.Unmarshal(data, &segs) == nil {
 		return newTrack(path, segs), nil

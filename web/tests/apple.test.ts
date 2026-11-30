@@ -46,21 +46,42 @@ describe("POST /api/auth/apple", () => {
     expect(await authenticate(req)).toEqual({ user: "001234.allowed", device: "iphone" });
   });
 
-  it("admits a verified allow-listed email, case-insensitively", async () => {
-    const res = await signIn(await appleToken({ sub: "999.other", email: "friend@example.com", email_verified: "true" }));
+  it("says an allow-listed sub is invited to Claude", async () => {
+    const res = await signIn(await appleToken({ sub: "001234.allowed" }));
+    expect((await res.json()).claude).toBe(true);
+    expect(await env.store().accountEmail("001234.allowed")).toBeNull();
+  });
+
+  it("invites a verified allow-listed email, case-insensitively, and records it", async () => {
+    const res = await signIn(await appleToken({ sub: "999.other", email: "Friend@Example.com", email_verified: "true" }));
     expect(res.status).toBe(200);
-    expect((await res.json()).user).toBe("999.other");
+    expect(await res.json()).toMatchObject({ user: "999.other", claude: true });
+    expect(await env.store().accountEmail("999.other")).toBe("friend@example.com");
   });
 
-  it("refuses someone not on the allow list", async () => {
+  it("signs in someone not on the allow list, without Claude and without keeping the email", async () => {
     const res = await signIn(await appleToken({ sub: "555.stranger", email: "stranger@example.com", email_verified: true }));
-    expect(res.status).toBe(403);
-    expect((await res.json()).error).toMatch(/555\.stranger.*allow list/);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toMatchObject({ user: "555.stranger", device: "iphone", claude: false });
+    const req = new Request("http://localhost/", { headers: { authorization: `Bearer ${body.token}` } });
+    expect(await authenticate(req)).toEqual({ user: "555.stranger", device: "iphone" });
+    expect(await env.store().accountEmail("555.stranger")).toBeNull();
   });
 
-  it("refuses an unverified email even if listed", async () => {
+  it("doesn't invite an unverified email even if listed", async () => {
     const res = await signIn(await appleToken({ sub: "999.other", email: "friend@example.com", email_verified: false }));
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(200);
+    expect((await res.json()).claude).toBe(false);
+    expect(await env.store().accountEmail("999.other")).toBeNull();
+  });
+
+  it("forgets a recorded email once the list no longer names it", async () => {
+    const token = await appleToken({ sub: "999.other", email: "friend@example.com", email_verified: true });
+    await signIn(token);
+    process.env.ALLOW_LIST = "001234.allowed";
+    expect((await (await signIn(token)).json()).claude).toBe(false);
+    expect(await env.store().accountEmail("999.other")).toBeNull();
   });
 
   it("refuses a token for another app", async () => {

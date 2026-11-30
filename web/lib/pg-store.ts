@@ -1,5 +1,5 @@
 import { Pool } from "pg";
-import { claudeKey, type ClaimResult, type ContentEntry, type ContentFile, type DeviceExport, type ExportFiles, type Store } from "./store";
+import { userCounterKeys, type ClaimResult, type ContentEntry, type ContentFile, type DeviceExport, type ExportFiles, type Store } from "./store";
 
 // PgStore keeps everything in Postgres (schema: db/*.sql).
 export class PgStore implements Store {
@@ -60,32 +60,12 @@ export class PgStore implements Store {
     return r.rows.map((row) => ({ device: row.device, files: row.files, updated: row.updated_at.toISOString() }));
   }
 
-  async bump(key: string, bucket: string, cap: number) {
-    if (cap <= 0) return null;
-    const r = await this.pool.query<{ count: number }>(
-      `INSERT INTO counters (key, bucket, count) VALUES ($1, $2, 1)
-       ON CONFLICT (key, bucket) DO UPDATE SET count = counters.count + 1 WHERE counters.count < $3
-       RETURNING count`,
-      [key, bucket, cap],
+  async exportDevices(user: string) {
+    const r = await this.pool.query<{ device: string }>(
+      `SELECT device FROM device_exports WHERE user_id = $1 ORDER BY device`,
+      [user],
     );
-    return r.rows[0]?.count ?? null;
-  }
-
-  // One statement, so the deletes and the version bump land together.
-  async deleteAccount(user: string) {
-    await this.pool.query(
-      `WITH e AS (DELETE FROM device_exports WHERE user_id = $1),
-            p AS (DELETE FROM pair_codes WHERE user_id = $1),
-            c AS (DELETE FROM counters WHERE key = $2)
-       INSERT INTO token_versions (user_id, version) VALUES ($1, 1)
-       ON CONFLICT (user_id) DO UPDATE SET version = token_versions.version + 1`,
-      [user, claudeKey(user)],
-    );
-  }
-
-  async tokenVersion(user: string) {
-    const r = await this.pool.query<{ version: number }>(`SELECT version FROM token_versions WHERE user_id = $1`, [user]);
-    return r.rows[0]?.version ?? 0;
+    return r.rows.map((row) => row.device);
   }
 
   async setAccountEmail(user: string, email: string | null, now: Date) {
@@ -103,6 +83,35 @@ export class PgStore implements Store {
   async accountEmail(user: string) {
     const r = await this.pool.query<{ email: string }>(`SELECT email FROM accounts WHERE user_id = $1`, [user]);
     return r.rows[0]?.email ?? null;
+  }
+
+  async bump(key: string, bucket: string, cap: number) {
+    if (cap <= 0) return null;
+    const r = await this.pool.query<{ count: number }>(
+      `INSERT INTO counters (key, bucket, count) VALUES ($1, $2, 1)
+       ON CONFLICT (key, bucket) DO UPDATE SET count = counters.count + 1 WHERE counters.count < $3
+       RETURNING count`,
+      [key, bucket, cap],
+    );
+    return r.rows[0]?.count ?? null;
+  }
+
+  // One statement, so the deletes and the version bump land together.
+  async deleteAccount(user: string) {
+    await this.pool.query(
+      `WITH e AS (DELETE FROM device_exports WHERE user_id = $1),
+            p AS (DELETE FROM pair_codes WHERE user_id = $1),
+            c AS (DELETE FROM counters WHERE key = ANY($2::text[])),
+            a AS (DELETE FROM accounts WHERE user_id = $1)
+       INSERT INTO token_versions (user_id, version) VALUES ($1, 1)
+       ON CONFLICT (user_id) DO UPDATE SET version = token_versions.version + 1`,
+      [user, userCounterKeys(user)],
+    );
+  }
+
+  async tokenVersion(user: string) {
+    const r = await this.pool.query<{ version: number }>(`SELECT version FROM token_versions WHERE user_id = $1`, [user]);
+    return r.rows[0]?.version ?? 0;
   }
 
   async listContent(): Promise<ContentEntry[]> {

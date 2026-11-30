@@ -64,8 +64,8 @@ extension StepOutcome {
 /// overheard, the region's crossing and the grammar gate before its lair
 /// play as sheets (RoadSheets.swift). A soldier met on wild ground, or the
 /// open tribulation, is fought full screen (BattleView), after which the
-/// road and camp reload. Towns come to the phone later (#62): entering one
-/// only says so.
+/// road and camp reload. A town walked into opens from the banner
+/// (TownView).
 struct RoadView: View {
     @Environment(Engine.self) private var engine
     @State private var map: RoadMap?
@@ -99,6 +99,7 @@ struct RoadView: View {
                     }
                 }
                 .padding(.vertical)
+                .background(alignment: .top) { vista(map) }
             } else if let error {
                 ContentUnavailableView("The road didn't open", systemImage: "map", description: Text(error))
             } else {
@@ -186,7 +187,22 @@ struct RoadView: View {
             Button { Speaker.chinese(map.region.name) } label: { Image(systemName: "speaker.wave.2") }
                 .accessibilityLabel("Read the region's name aloud")
         }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .background(.thinMaterial, in: .rect(cornerRadius: 12))
         .padding(.horizontal)
+    }
+
+    /// The region's title card behind the header and the trail, fading
+    /// into the page before the map, where there is one.
+    @ViewBuilder private func vista(_ map: RoadMap) -> some View {
+        if let painting = UIImage(named: "vista-\(map.region.id)") {
+            Image(uiImage: painting).resizable().scaledToFill()
+                .frame(height: 260).frame(maxWidth: .infinity).clipped()
+                .mask(LinearGradient(colors: [.black, .black, .clear], startPoint: .top, endPoint: .bottom))
+                .ignoresSafeArea(edges: .top)
+                .accessibilityHidden(true)
+                .accessibilityIdentifier("road.vista")
+        }
     }
 
     // MARK: The map
@@ -197,7 +213,7 @@ struct RoadView: View {
         let camera = min(0, max(width - full, width / 2 - (CGFloat(pos.x) + 0.5) * cell))
         return ZStack(alignment: .topLeading) {
             if let painting = UIImage(named: "map-\(map.region.id)") {
-                Image(uiImage: painting).resizable().opacity(0.55)
+                Image(uiImage: painting).resizable().opacity(0.8)
             }
             TileGrid(map: map, painted: UIImage(named: "map-\(map.region.id)") != nil)
             pilgrim(cell)
@@ -299,6 +315,13 @@ struct RoadView: View {
             .padding(.horizontal)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("road.banner")
+            if b.kind == "town", let t = b.town {
+                NavigationLink { TownView(id: t.id, title: "\(t.name) \(t.english)") } label: {
+                    Label("Go into \(t.name) \(t.english)", systemImage: "building.columns")
+                }
+                .buttonStyle(.borderedProminent).tint(Theme.ochre)
+                .accessibilityIdentifier("road.enterTown")
+            }
         }
     }
 

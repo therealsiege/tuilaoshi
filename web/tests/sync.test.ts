@@ -51,6 +51,28 @@ describe("sync", () => {
     expect((await (await get("mac")).json()).devices).toEqual([]);
   });
 
+  it("limits each account's syncs an hour, uploads and downloads together", async () => {
+    process.env.SYNC_PER_HOUR = "3";
+    expect((await put("iphone", { files: phoneExport })).status).toBe(200);
+    expect((await get("mac")).status).toBe(200);
+    expect((await get("iphone")).status).toBe(200);
+    const res = await put("iphone", { files: phoneExport });
+    expect(res.status).toBe(429);
+    expect((await res.json()).error).toMatch(/too many syncs: 3 an hour/);
+    expect((await get("mac")).status).toBe(429);
+    expect((await get("mac", "user-2")).status).toBe(200);
+  });
+
+  it("keeps exports from at most SYNC_MAX_DEVICES devices per account", async () => {
+    process.env.SYNC_MAX_DEVICES = "2";
+    expect((await put("iphone", { files: {} })).status).toBe(200);
+    expect((await put("mac", { files: {} })).status).toBe(200);
+    const res = await put("ipad", { files: {} });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/already syncs 2 devices/);
+    expect((await put("mac", { files: phoneExport })).status).toBe(200); // a known device still updates
+  });
+
   it("refuses requests without a token", async () => {
     const res = await PUT(jsonRequest("/api/sync/iphone", "PUT", { files: {} }), { params: Promise.resolve({ device: "iphone" }) });
     expect(res.status).toBe(401);

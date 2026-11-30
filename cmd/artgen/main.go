@@ -9,6 +9,8 @@
 //	artgen -kind sheet -only 猪八戒              paint one companion's model sheet
 //	artgen -kind scene -edit bajie-hit -with 猪八戒 -fix "Make the rake head nine teeth."
 //	                                            repaint only what the fix names
+//	artgen -kind scene -edit bajie-hit -region 1800,500,500,300 -part rake-head.png -fix "Put in the attached rake head."
+//	                                            put an approved part in, close up
 //
 // Pictures go to OUT/DIRECTION/KIND/NAME.png with the prompt beside them as
 // NAME.txt; existing pictures are kept unless -force. A character with an
@@ -25,7 +27,13 @@
 // (default: everyone it is kept to), and the old picture is kept beside it
 // as NAME.before.png, or NAME.<-before>.png. -region x,y,w,h sends only
 // that part of the picture, close up, and pastes the edit back into it, for
-// a detail too small to fix in the whole picture.
+// a detail too small to fix in the whole picture; the edit fades in over
+// -feather pixels inside the region's edges, its colours matched to the
+// picture round it, so no seam shows. -part FILE attaches one approved part
+// (a rake head painted and counted once) for the edit to put in exactly;
+// -paste FILE paints nothing and blends FILE in locally: with -region, that
+// region of a same-size picture (an earlier edit); with -at, a part on a
+// plain background, keyed out and laid with its corners where -at says.
 package main
 
 import (
@@ -74,6 +82,10 @@ func main() {
 	with := flag.String("with", "", "with -edit: comma-separated characters whose sheets show the fix (default: the picture's cast)")
 	before := flag.String("before", "before", "with -edit: keep the old picture as NAME.BEFORE.png")
 	regionFlag := flag.String("region", "", "with -edit: x,y,w,h of the only part to send and replace, in pixels (grown to a paintable ratio)")
+	feather := flag.Int("feather", 40, "with -region: fade the edit in over this many pixels inside the region's edges")
+	partFile := flag.String("part", "", "with -edit: an approved picture of the exact part to put in (say where in -fix)")
+	pasteFile := flag.String("paste", "", "with -edit: blend this in locally, painting nothing: a same-size picture's -region, or a part at -at")
+	atFlag := flag.String("at", "", "with -paste of a part: x1,y1,x2,y2,x3,y3 where its top-left, top-right and bottom-left corners go")
 	flag.Parse()
 
 	b, err := loadBible()
@@ -92,7 +104,20 @@ func main() {
 		if strings.TrimSpace(*fixText) == "" {
 			check(fmt.Errorf("-edit needs -fix, saying what to change"))
 		}
-		f := fix{Kind: *kind, Name: *editName, Text: *fixText, Before: *before}
+		f := fix{Kind: *kind, Name: *editName, Text: *fixText, Before: *before, Feather: *feather}
+		if *partFile != "" {
+			f.Part, err = os.ReadFile(*partFile)
+			check(err)
+		}
+		if *pasteFile != "" {
+			f.Paste, err = os.ReadFile(*pasteFile)
+			check(err)
+		}
+		if *atFlag != "" {
+			at, err := parseCorners(*atFlag)
+			check(err)
+			f.At = &at
+		}
 		if *regionFlag != "" {
 			r, err := parseRegion(*regionFlag)
 			check(err)

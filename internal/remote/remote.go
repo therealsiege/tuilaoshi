@@ -26,11 +26,14 @@ type Client struct {
 	HTTP  *http.Client
 }
 
-// Session is what signing in or claiming a pairing code returns.
+// Session is what signing in or claiming a pairing code returns. Any Apple
+// account may sign in and sync; Claude says whether this one is invited to
+// the Claude features too.
 type Session struct {
 	Token     string `json:"token"`
 	Device    string `json:"device"`
 	ExpiresAt string `json:"expiresAt"`
+	Claude    bool   `json:"claude"`
 }
 
 func (c Client) http() *http.Client {

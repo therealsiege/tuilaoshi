@@ -16,7 +16,7 @@ const eyesShown = 3
 // the one being questioned, or how the accusation went.
 func (m Model) eyesView() string {
 	e := m.eyes
-	my := e.mystery
+	my := e.Mystery
 	var b strings.Builder
 	b.WriteString(ui.TitleStyle.MarginBottom(0).Render("火眼金睛 Fiery Eyes in "+m.towns[m.town].Name) + "  " + ui.MutedStyle.Render(my.Title+" · "+my.English) + "\n\n")
 	b.WriteString(m.lines(ui.ChineseStyle, my.Situation, "  ", 72))
@@ -33,7 +33,7 @@ func (m Model) eyesView() string {
 	b.WriteString("\n")
 	for i, v := range my.Villagers {
 		marker := "  "
-		if i == e.who && (e.asking || len(e.talks[i]) > 0) {
+		if i == e.who && (e.asking || len(e.Talks[i]) > 0) {
 			marker = ui.SelectedStyle.UnsetPadding().UnsetMargins().Render("▸ ")
 		}
 		line := fmt.Sprintf("  %s%d  %s %s", marker, i+1, ui.ChineseStyle.Render(v.Name), v.Role)
@@ -42,12 +42,12 @@ func (m Model) eyesView() string {
 		}
 		b.WriteString(line + "\n")
 	}
-	if e.accused >= 0 {
+	if e.Accused >= 0 {
 		b.WriteString(m.verdictView())
 		return b.String()
 	}
 	b.WriteString(m.talkView())
-	left := journey.MysteryQuestions - e.asked
+	left := journey.MysteryQuestions - e.Asked
 	help := fmt.Sprintf("  1-3 question someone · a accuse · e English · esc back to town · %d %s left", left, plural(left, "question", "questions"))
 	switch {
 	case e.accusing:
@@ -63,20 +63,20 @@ func (m Model) eyesView() string {
 // and the question box.
 func (m Model) talkView() string {
 	e := m.eyes
-	talks := e.talks[e.who]
+	talks := e.Talks[e.who]
 	if !e.asking && len(talks) == 0 {
 		return ""
 	}
-	v := e.mystery.Villagers[e.who]
+	v := e.Mystery.Villagers[e.who]
 	var b strings.Builder
 	b.WriteString("\n")
 	for _, x := range talks[max(len(talks)-eyesShown, 0):] {
-		b.WriteString("  " + ui.MutedStyle.Render("你：") + x.question + "\n")
+		b.WriteString("  " + ui.MutedStyle.Render("你：") + x.Question + "\n")
 		switch {
-		case x.answer != "":
-			b.WriteString(m.lines(ui.ChineseStyle, v.Name+"："+x.answer, "  ", 72))
-			if e.english && x.english != "" {
-				b.WriteString(m.mutedWrap(x.english, "      ", 70))
+		case x.Answer != "":
+			b.WriteString(m.lines(ui.ChineseStyle, v.Name+"："+x.Answer, "  ", 72))
+			if e.english && x.English != "" {
+				b.WriteString(m.mutedWrap(x.English, "      ", 70))
 			}
 		case e.waiting:
 			b.WriteString(ui.MutedStyle.Render("  "+v.Name+" thinks…") + "\n")
@@ -91,13 +91,13 @@ func (m Model) talkView() string {
 // verdictView shows whom the pilgrim accused and what the demon got wrong.
 func (m Model) verdictView() string {
 	e := m.eyes
-	d := e.mystery.Villagers[e.demon]
+	d := e.Mystery.Villagers[e.Demon]
 	var b strings.Builder
 	b.WriteString("\n")
-	if e.accused == e.demon {
+	if e.Accused == e.Demon {
 		b.WriteString(ui.SuccessStyle.Render(fmt.Sprintf("  火眼金睛！%s's disguise splits open: a demon! +%d 铜钱", d.Name, journey.MysteryBounty)) + "\n")
 	} else {
-		b.WriteString(ui.WarningStyle.Render(fmt.Sprintf("  %s is only a villager. In the fuss, %s slips away: it was the demon. The party's spirits sink.", e.mystery.Villagers[e.accused].Name, d.Name)) + "\n")
+		b.WriteString(ui.WarningStyle.Render(fmt.Sprintf("  %s is only a villager. In the fuss, %s slips away: it was the demon. The party's spirits sink.", e.Mystery.Villagers[e.Accused].Name, d.Name)) + "\n")
 	}
 	b.WriteString("\n  " + ui.SubtitleStyle.Render("破绽 The flaw in its story") + "\n")
 	b.WriteString(m.lines(ui.ChineseStyle, d.Lie, "  ", 72))
@@ -105,10 +105,10 @@ func (m Model) verdictView() string {
 	b.WriteString(m.mutedWrap(d.FlawEnglish, "  ", 72))
 	help := "  enter back to town"
 	switch {
-	case e.foe != nil:
-		b.WriteString("\n" + ui.WarningStyle.Render(fmt.Sprintf("  It shows its true form: %s %s. Fight!", e.foe.Name, e.foe.English)) + "\n")
+	case e.Foe != nil:
+		b.WriteString("\n" + ui.WarningStyle.Render(fmt.Sprintf("  It shows its true form: %s %s. Fight!", e.Foe.Name, e.Foe.English)) + "\n")
 		help = "  enter fight"
-	case e.materials:
+	case e.Materials:
 		b.WriteString("\n" + ui.SuccessStyle.Render("  It flees unmasked, dropping a demon core (妖丹).") + "\n")
 	}
 	b.WriteString("\n" + ui.HelpStyle.Render(help))

@@ -51,7 +51,7 @@ struct CampView: View {
             case .study: StudyView()
             case .read: ReadingListView()
             case .road: RoadView()
-            default: DoorView(door: door)
+            case .towns: TownListView()
             }
         }
     }
@@ -266,8 +266,7 @@ private struct StageCard: View {
     }
 }
 
-/// The places camp leads to. Each becomes its own screen as the iOS work
-/// goes on (#57 study, #61 the road, #62 towns).
+/// The places camp leads to.
 enum Door: String, CaseIterable, Identifiable, Hashable {
     case study, read, road, towns
 
@@ -287,7 +286,7 @@ enum Door: String, CaseIterable, Identifiable, Hashable {
         case .study: "Today's reviews and new words"
         case .read: "Readings and the journey's episodes, glossed word by word"
         case .road: "Walk the region to the next tribulation"
-        case .towns: "Shops, alms and notices"
+        case .towns: "The inn, the store, notices, riddles and errands"
         }
     }
 
@@ -298,15 +297,5 @@ enum Door: String, CaseIterable, Identifiable, Hashable {
         case .road: "map"
         case .towns: "building.columns"
         }
-    }
-}
-
-private struct DoorView: View {
-    let door: Door
-
-    var body: some View {
-        ContentUnavailableView(door.title, systemImage: door.symbol,
-                               description: Text("This part of the journey isn't built yet."))
-            .navigationTitle(door.title)
     }
 }

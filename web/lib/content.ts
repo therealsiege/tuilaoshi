@@ -1,8 +1,7 @@
 import { createHash } from "node:crypto";
-import { config } from "./config";
-import { getStore } from "./deps";
 import { HttpError } from "./http";
-import { authenticate, type Session } from "./session";
+import { invitedSession } from "./invite";
+import { type Session } from "./session";
 
 // Course content: the files of wiki/private/courses (made by cmd/ingest),
 // by their path there, the course's folder first:
@@ -65,16 +64,10 @@ export function checkContentPath(segments: string[] | undefined): { path: string
   return { path, ...kind };
 }
 
-// contentSession admits a signed-in account on the allow list, by its
-// Apple id or the verified email it signed in with; others get a 403.
-export async function contentSession(req: Request): Promise<Session> {
-  const session = await authenticate(req);
-  const list = config.allowList();
-  if (list.includes(session.user.toLowerCase())) return session;
-  const email = await getStore().accountEmail(session.user);
-  if (email && list.includes(email.toLowerCase())) return session;
-  throw new HttpError(403, "this account may not read or write the course content");
-}
+// contentSession admits a signed-in, invited account (lib/invite.ts),
+// checked on each request; others get a 403.
+export const contentSession = (req: Request): Promise<Session> =>
+  invitedSession(req, "this account may not read or write the course content");
 
 export const sha256 = (data: Uint8Array) => createHash("sha256").update(data).digest("hex");
 
