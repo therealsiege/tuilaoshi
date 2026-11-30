@@ -56,7 +56,7 @@ func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.exports[device] = body.Files
 		_, _ = w.Write([]byte(`{}`)) //nolint:errcheck // test server
 	case r.Method == "POST" && r.URL.Path == "/api/pair/claim":
-		_, _ = w.Write([]byte(`{"token":"token-mac","device":"mac","expiresAt":"2027-11-27T00:00:00Z"}`)) //nolint:errcheck // test server
+		_, _ = w.Write([]byte(`{"token":"token-mac","device":"mac","expiresAt":"2027-11-27T00:00:00Z","claude":true}`)) //nolint:errcheck // test server
 	default:
 		w.WriteHeader(404)
 	}
@@ -106,7 +106,7 @@ func TestSyncThroughTheServer(t *testing.T) {
 	}
 
 	session, err := ClaimCode(ctx, srv.URL, "123456", "mac")
-	if err != nil || session.Token != "token-mac" {
+	if err != nil || session.Token != "token-mac" || !session.Claude {
 		t.Fatalf("claim = %+v, %v", session, err)
 	}
 	mac := wiki.NewStore(wikiDir)
@@ -145,5 +145,41 @@ func TestOnlyExportFilesTravel(t *testing.T) {
 		if got := exportFile(rel); got != want {
 			t.Errorf("exportFile(%q) = %v, want %v", rel, got, want)
 		}
+	}
+}
+
+// deleteServer answers DELETE /api/account the way web/app/api/account
+// does: 204 once, then 401 for the token that went with the account.
+type deleteServer struct {
+	mu      sync.Mutex
+	deleted map[string]bool
+}
+
+func (f *deleteServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	switch {
+	case r.Method != "DELETE" || r.URL.Path != "/api/account":
+		w.WriteHeader(404)
+	case token == "" || f.deleted[token]:
+		w.WriteHeader(401)
+		_, _ = w.Write([]byte(`{"error":"this account was deleted; sign in again"}`)) //nolint:errcheck // test server
+	default:
+		f.deleted[token] = true
+		w.WriteHeader(204)
+	}
+}
+
+func TestDeleteAccount(t *testing.T) {
+	srv := httptest.NewServer(&deleteServer{deleted: map[string]bool{}})
+	defer srv.Close()
+	c := Client{Base: srv.URL + "/", Token: "token-iphone"}
+	if err := c.DeleteAccount(context.Background()); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	err := c.DeleteAccount(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "account was deleted") {
+		t.Fatalf("a second delete with the old token should say why it was refused, got %v", err)
 	}
 }

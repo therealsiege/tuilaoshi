@@ -24,7 +24,7 @@ func (m Model) startNightmare() Model {
 	if boss == nil {
 		return m
 	}
-	cards, err := m.store.DrillableCards()
+	cards, err := m.store.StudyPool(m.clock(), journey.MinStageWords)
 	if err != nil {
 		m.loadErr = err
 		return m

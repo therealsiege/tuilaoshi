@@ -16,6 +16,8 @@ type studyRecord struct {
 	Shielded     []string       `yaml:"shielded,omitempty"`      // missed days a shield covered
 	FreqDay      string         `yaml:"freq_day,omitempty"`      // the day frequency words were last introduced
 	Assessed     string         `yaml:"assessed,omitempty"`      // the day the level check was last taken
+	AheadDay     string         `yaml:"ahead_day,omitempty"`     // the day Ahead counts
+	Ahead        int            `yaml:"ahead,omitempty"`         // new words studied ahead that day (gentle.go)
 }
 
 func (s *Store) readStudy() (studyRecord, error) {

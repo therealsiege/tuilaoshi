@@ -17,7 +17,7 @@ vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
 const { POST } = await import("@/app/api/claude/route");
 const { default: Anthropic } = await import("@anthropic-ai/sdk");
 
-setupTestEnv({ ANTHROPIC_API_KEY: "sk-test-not-real", CLAUDE_DAILY_CAP: "2" });
+const env = setupTestEnv({ ANTHROPIC_API_KEY: "sk-test-not-real", CLAUDE_DAILY_CAP: "2", ALLOW_LIST: "user-1, User-2, friend@example.com" });
 
 const events = [
   { type: "message_start", message: { id: "msg_1", role: "assistant", content: [], model: "claude-sonnet-5-5" } },
@@ -118,6 +118,26 @@ describe("POST /api/claude", () => {
     expect((await call(body)).status).toBe(200);
     expect(create.mock.calls[0][0].messages).toEqual(body.messages);
     expect(create.mock.calls[0][0]).not.toHaveProperty("system");
+  });
+
+  it("refuses an account that isn't invited with 403, spending nothing", async () => {
+    const res = await call(good, "555.stranger");
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toBe("Claude features are for invited accounts");
+    expect(create).not.toHaveBeenCalled();
+    expect(await env.store().bump("claude:555.stranger", new Date().toISOString().slice(0, 10), 5)).toBe(1);
+  });
+
+  it("admits an account by the allow-listed email recorded at sign-in", async () => {
+    expect((await call(good, "999.friend")).status).toBe(403);
+    await env.store().setAccountEmail("999.friend", "friend@example.com", new Date());
+    expect((await call(good, "999.friend")).status).toBe(200);
+  });
+
+  it("checks the allow list on each request", async () => {
+    expect((await call(good)).status).toBe(200);
+    process.env.ALLOW_LIST = "user-2";
+    expect((await call(good)).status).toBe(403);
   });
 
   it("needs a token and a configured key", async () => {

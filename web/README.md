@@ -6,14 +6,21 @@ A Next.js app (App Router, route handlers under `app/api`) that signs people in,
 
 | Route | Request | Response |
 |---|---|---|
-| `POST /api/auth/apple` | `{identityToken, device}` | `{token, user, device, expiresAt}` |
+| `POST /api/auth/apple` | `{identityToken, device}` | `{token, user, device, expiresAt, claude}` |
 | `POST /api/pair` (Bearer) | none | `{code, expiresAt}`: 6 digits, 10 minutes, one use |
-| `POST /api/pair/claim` | `{code, device}` | `{token, user, device, expiresAt}` |
+| `POST /api/pair/claim` | `{code, device}` | `{token, user, device, expiresAt, claude}` |
 | `PUT /api/sync/:device` (Bearer) | `{files: {path: contents}}` | `{device, updated, files}` |
 | `GET /api/sync` (Bearer) | none | `{devices: [{device, updated, files}]}` |
 | `POST /api/claude` (Bearer) | `{system?, messages, max_tokens}` | `text/event-stream` |
+| `DELETE /api/account` (Bearer) | none | 204, no body |
 
 Errors are `{error}` with the status code. Tokens last a year.
+
+**Who may use what.** Any Apple account may sign in, sync and pair a Mac. Claude is for invited accounts: those `ALLOW_LIST` names by Apple id (`sub`) or by verified email. `/api/claude` checks the list on every request (`lib/invite.ts`), so taking someone off it revokes Claude at once; anyone else gets 403 `Claude features are for invited accounts`. A paired device's token names only the user, so sign-in records the verified email in `accounts`, but only when the list names it. `claude` in the sign-in and claim replies says whether the account was invited at that moment, for the app to show.
+
+**Limits per account.** Sync requests (`GET` and `PUT` together) are capped at `SYNC_PER_HOUR` (120), exports at `SYNC_MAX_DEVICES` devices (10; a new device beyond that gets 409), and pairing codes at `PAIR_PER_HOUR` (10). Claims are capped at 20 an hour per address, and Claude at `CLAUDE_DAILY_CAP` calls a day.
+
+**Deleting an account.** `DELETE /api/account` removes the user's exports from every device, their pairing codes, their recorded email and their counters. Each token carries the user's token version (`ver`, 0 until the first deletion); deletion moves the version on in `token_versions`, so every token issued before is refused with 401, while signing in again starts a fresh, empty account. The version row is kept so the old tokens stay refused. Progress on the devices themselves is untouched.
 
 **Sync payload.** `files` is one device's export folder as written by `Store.Export` (internal/wiki/backup.go): `schedules.yaml`, `updated.yaml`, `reviews.csv` and each doc under its own name (`journey.yaml`, `saves/<id>.yaml`, ...). Paths are relative, `.yaml` or the root `reviews.csv`, with no `..` or hidden parts. To sync, a device writes each other device's `files` to `<root>/<device>/<path>` and runs `Store.Sync(root, name)`, which merges them and exports its own folder to `<root>/<name>`. It then uploads that folder with `PUT /api/sync/<name>`.
 

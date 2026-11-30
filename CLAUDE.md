@@ -104,7 +104,7 @@ Wiki health check. Look for:
 
 ## Spaced Review Tracking
 
-Review state lives in `wiki/progress.db` (SQLite, ignored by git), not in page frontmatter; pages are content only. A page's `introduced`, `last_reviewed`, `review_interval` and `next_review` frontmatter is only the starting schedule for a card never reviewed in the game.
+Review state lives in `wiki/progress.db` (SQLite, ignored by git), not in page frontmatter; pages are content only. A page's `introduced`, `last_reviewed`, `review_interval` and `next_review` frontmatter doesn't schedule anything in the game: a card never reviewed there is new, and new cards join the reviews at the "New words a day" setting (default 10), easiest first (`internal/wiki/gentle.go`).
 
 - `schedules`: one row per card (`card_id` is a page path, or `path#word` for a vocabulary row) with `introduced`, `last_reviewed`, `review_interval` (days), `next_review`, `reps`, `lapses`
 - `reviews`: every answer, with `card_id`, `at`, `rating` (0 again, 1 hard, 2 good, 3 easy), `interval_was`, `interval_now`

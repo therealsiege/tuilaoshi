@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -20,7 +21,7 @@ import (
 func storeModel(t *testing.T) Model {
 	t.Helper()
 	dir := t.TempDir()
-	page := "---\ntype: vocabulary\nreview_interval: 10\nnext_review: 2026-12-01\n---\n\n# Basics\n\n" +
+	page := "---\ntype: vocabulary\nreview_interval: 4\n---\n\n# Basics\n\n" +
 		"| Word | Pinyin | English |\n|------|--------|---------|\n" +
 		"| 书 | shū | book |\n| 水 | shuǐ | water |\n| 火 | huǒ | fire |\n| 山 | shān | mountain |\n"
 	if err := os.MkdirAll(filepath.Join(dir, "vocabulary"), 0755); err != nil {
@@ -30,7 +31,18 @@ func storeModel(t *testing.T) Model {
 		t.Fatal(err)
 	}
 
-	m := skipScene(New(wiki.NewStore(dir), nil, nil).Refresh())
+	// Each word studied once already, a while ago: interval 4 grown to 10.
+	store := wiki.NewStore(dir)
+	cards, err := store.DrillableCards()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cards {
+		if err := store.RecordReview(&c, model.DiffGood, time.Now().AddDate(0, 0, -20)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := skipScene(New(store, nil, nil).Refresh())
 	if m.battle == nil || len(m.cards) != 4 {
 		t.Fatalf("battle not loaded from wiki: %d cards", len(m.cards))
 	}

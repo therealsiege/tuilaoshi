@@ -7,12 +7,9 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/therealsiege/tuilaoshi/internal/town"
 	"github.com/therealsiege/tuilaoshi/internal/ui"
-	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
-
-// Grader grades Chinese written for a task against criteria, 0-2, with feedback.
-type Grader func(ctx context.Context, task, criteria, answer string) (int, string, error)
 
 type gradeMsg struct {
 	score    int
@@ -34,7 +31,7 @@ func (m Model) submitWriting() (Model, tea.Cmd) {
 	m.grading, m.feedback, m.note = true, "", ""
 	grader := m.grader
 	return m, func() tea.Msg {
-		score, fb, err := grader(context.Background(), q.Text+" ("+q.English+")", q.Criteria, text)
+		score, fb, err := town.Grade(context.Background(), grader, q, text)
 		return gradeMsg{score, fb, err}
 	}
 }
@@ -51,8 +48,7 @@ func (m Model) onGrade(msg gradeMsg) Model {
 	if msg.score == 0 {
 		return m
 	}
-	q := m.towns[m.town].Quests[m.quest]
-	if err := m.store.FinishQuest(q.ID, wiki.Wallet{Tongqian: q.Pay(msg.score)}); err != nil {
+	if err := town.PayWriting(m.store, m.towns[m.town].Quests[m.quest], msg.score); err != nil {
 		m.loadErr = err
 	}
 	m.answered = msg.score
