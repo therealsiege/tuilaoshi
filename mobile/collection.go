@@ -3,10 +3,10 @@ package mobile
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
 
 	"github.com/therealsiege/tuilaoshi/internal/collection"
 	"github.com/therealsiege/tuilaoshi/internal/journey"
+	"github.com/therealsiege/tuilaoshi/internal/pinyin"
 	"github.com/therealsiege/tuilaoshi/internal/shrine"
 )
 
@@ -52,17 +52,6 @@ type collectionOut struct {
 	Paid    bool      `json:"paid,omitempty"`
 }
 
-// pinyinOf is a name's pinyin, word by word as the glosser knows them.
-func (g glosser) pinyinOf(text string) string {
-	var parts []string
-	for _, t := range g.split(text) {
-		if t.Pinyin != "" {
-			parts = append(parts, t.Pinyin)
-		}
-	}
-	return strings.Join(parts, " ")
-}
-
 // Collection is the card collection as JSON: the enemies' and the
 // characters' sets, each with its members and whether it is complete
 // and claimed. Enemies not yet met stay hidden.
@@ -87,7 +76,7 @@ func (c *Core) collection(out collectionOut) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	g, err := c.glosser(journey.StoryGlossary())
+	g, err := c.glosser(journey.StoryGlossary(), pinyin.NewDict())
 	if err != nil {
 		return "", err
 	}
@@ -113,15 +102,15 @@ func (c *Core) collection(out collectionOut) (string, error) {
 	return string(data), err
 }
 
-func member(t collection.Tab, name string, got bool, g glosser) cardMember {
+func member(t collection.Tab, name string, got bool, g func(text, linePinyin string) []token) cardMember {
 	if t == collection.Characters {
-		return cardMember{Chinese: name, Pinyin: g.pinyinOf(name), Got: got}
+		return cardMember{Chinese: name, Pinyin: pinyinOf(g, name), Got: got}
 	}
 	e := journey.EnemyLookup(name)
 	if !got || e == nil {
 		return cardMember{}
 	}
-	return cardMember{Chinese: name, Pinyin: g.pinyinOf(name), English: e.English, Portrait: portrait(e.ImagePath), Got: true}
+	return cardMember{Chinese: name, Pinyin: pinyinOf(g, name), English: e.English, Portrait: portrait(e.ImagePath), Got: true}
 }
 
 type shrineItem struct {
@@ -186,13 +175,13 @@ func (c *Core) shrine(out shrineOut) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	gl, err := c.glosser(journey.StoryGlossary())
+	gl, err := c.glosser(journey.StoryGlossary(), pinyin.NewDict())
 	if err != nil {
 		return "", err
 	}
 	out.Tongqian, out.Yuanbao, out.Items, out.Materials = sh.Wallet.Tongqian, sh.Wallet.Yuanbao, []shrineItem{}, []string{}
 	for _, g := range sh.Items {
-		it := shrineItem{ID: g.ID, Name: g.Name, Pinyin: gl.pinyinOf(g.Name), English: g.English, Slot: g.Slot,
+		it := shrineItem{ID: g.ID, Name: g.Name, Pinyin: pinyinOf(gl, g.Name), English: g.English, Slot: g.Slot,
 			SlotName: journey.SlotNames[g.Slot], Desc: g.Desc, State: sh.State(g), Opens: g.Opens}
 		if g.Crafted() {
 			it.Recipe = shrine.RecipeText(g.Recipe, g.Price)

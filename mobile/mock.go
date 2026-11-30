@@ -10,6 +10,7 @@ import (
 
 	"github.com/therealsiege/tuilaoshi/internal/assess"
 	"github.com/therealsiege/tuilaoshi/internal/claude"
+	"github.com/therealsiege/tuilaoshi/internal/pinyin"
 	"github.com/therealsiege/tuilaoshi/internal/remote"
 	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
@@ -273,22 +274,22 @@ func (c *Core) mockJSON(saveErr error) (string, error) {
 }
 
 func (c *Core) mockItem(it assess.Item, placed []int) (*mockItem, error) {
-	g, err := c.glosser(nil)
+	g, err := c.glosser(nil, pinyin.NewDict())
 	if err != nil {
 		return nil, err
 	}
 	mi := &mockItem{Kind: kindNames[it.Kind], Audio: it.Audio, Text: it.Text, Prompt: it.Prompt, Choices: it.Choices,
 		Tiles: it.Tiles, Placed: append([]int{}, placed...)}
 	if it.Text != "" {
-		mi.Tokens = g.split(it.Text)
+		mi.Tokens = g(it.Text, "")
 	}
 	if it.Kind == assess.HeardWord || it.Kind == assess.Gap {
 		for _, ch := range it.Choices {
-			mi.Pinyin = append(mi.Pinyin, g.pinyinOf(ch))
+			mi.Pinyin = append(mi.Pinyin, pinyinOf(g, ch))
 		}
 	}
 	for _, t := range it.Tiles {
-		mi.TilesPy = append(mi.TilesPy, g.pinyinOf(t))
+		mi.TilesPy = append(mi.TilesPy, pinyinOf(g, t))
 	}
 	for _, p := range placed {
 		mi.Sentence += it.Tiles[p]
