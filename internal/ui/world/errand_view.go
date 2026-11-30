@@ -13,7 +13,7 @@ import (
 // across, and as much of the talk as the window holds, newest last.
 func (m Model) errandView() string {
 	e := m.errand
-	er := e.errand
+	er := e.Errand.Errand
 	var head strings.Builder
 	head.WriteString(ui.TitleStyle.MarginBottom(0).Render("任务 An errand in "+m.towns[m.town].Name) + "  " +
 		ui.MutedStyle.Render(er.Role+" "+er.Name+" · "+er.RoleEnglish) + "\n")
@@ -21,16 +21,16 @@ func (m Model) errandView() string {
 	head.WriteString(m.lines(ui.MutedStyle, er.GoalEnglish, "  ", 76))
 	for _, p := range er.Points {
 		mark, style := "☐", ui.MutedStyle
-		if e.done[p.ID] {
+		if e.Done[p.ID] {
 			mark, style = "✓", ui.SuccessStyle
 		}
 		head.WriteString(m.lines(style, mark+" "+p.Chinese+"  "+p.English, "  ", 76))
 	}
 
 	var foot strings.Builder
-	left := journey.ErrandTurns - e.turns
+	left := journey.ErrandTurns - e.Turns
 	switch {
-	case e.finished:
+	case e.Finished:
 		foot.WriteString(m.lines(ui.SuccessStyle, fmt.Sprintf("任务完成！%s thanks you: +%d 铜钱, and the party's spirits lift.", er.Name, er.Reward), "  ", 76))
 		foot.WriteString("\n" + ui.HelpStyle.Render("  enter back to town"))
 	case e.over():
@@ -49,16 +49,16 @@ func (m Model) errandView() string {
 	label := max(lipgloss.Width(er.Name), 4)
 	pad := strings.Repeat(" ", label+3)
 	var talk []string
-	for _, l := range e.lines {
+	for _, l := range e.Lines {
 		who, style := ui.SubtitleStyle.Render("你"+strings.Repeat(" ", label-2)), ui.UnselectedStyle.UnsetPadding()
-		if l.merchant {
+		if l.Them {
 			who, style = ui.ChineseStyle.Render(er.Name+strings.Repeat(" ", label-lipgloss.Width(er.Name))), ui.ChineseStyle
 		}
-		said := strings.Split(strings.TrimRight(m.lines(style, l.zh, pad, 100), "\n"), "\n")
+		said := strings.Split(strings.TrimRight(m.lines(style, l.Zh, pad, 100), "\n"), "\n")
 		said[0] = "  " + who + " " + strings.TrimPrefix(said[0], pad)
 		talk = append(talk, said...)
-		if l.en != "" {
-			talk = append(talk, strings.Split(strings.TrimRight(m.lines(ui.MutedStyle, l.en, pad, 100), "\n"), "\n")...)
+		if l.En != "" {
+			talk = append(talk, strings.Split(strings.TrimRight(m.lines(ui.MutedStyle, l.En, pad, 100), "\n"), "\n")...)
 		}
 	}
 	// The talk gets the rows left once the goal, the box and a note fit.

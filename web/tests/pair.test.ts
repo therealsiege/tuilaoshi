@@ -61,6 +61,22 @@ describe("pairing", () => {
     expect((await claimCode(code, "mac")).status).toBe(200); // the 409 didn't use it up
   });
 
+  it("limits each account's pairing codes an hour", async () => {
+    process.env.PAIR_PER_HOUR = "2";
+    await newCode();
+    await newCode("ipad");
+    const res = await pair(jsonRequest("/api/pair", "POST", undefined, await tokenFor("user-1", "iphone")));
+    expect(res.status).toBe(429);
+    expect((await res.json()).error).toMatch(/too many pairing codes: 2 an hour/);
+    expect((await pair(jsonRequest("/api/pair", "POST", undefined, await tokenFor("user-2", "iphone")))).status).toBe(200);
+  });
+
+  it("tells the claiming device whether the account is invited to Claude", async () => {
+    expect((await (await claimCode(await newCode())).json()).claude).toBe(false);
+    process.env.ALLOW_LIST = "user-1";
+    expect((await (await claimCode(await newCode(), "mac2")).json()).claude).toBe(true);
+  });
+
   it("limits claim attempts per address", async () => {
     for (let i = 0; i < 20; i++) expect((await claimCode("999999", "mac", "198.51.100.7")).status).toBe(404);
     expect((await claimCode("999999", "mac", "198.51.100.7")).status).toBe(429);

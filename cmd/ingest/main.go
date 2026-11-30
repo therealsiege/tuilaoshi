@@ -16,6 +16,7 @@
 //
 //	go run ./cmd/ingest -source NAME [-books DIR] [-wiki wiki] [-lessons 1-23] [-dry]
 //	go run ./cmd/ingest -check [-wiki wiki]
+//	go run ./cmd/ingest -proofread [-source NAME] [-wiki wiki] [-dry] [-claude]
 //
 // It needs textutil, opencc, ffmpeg and whisper-cli; scanned books also
 // pdftoppm or ddjvu, unar and swiftc (see ocr.go). It gives each iCloud
@@ -38,6 +39,7 @@ type options struct {
 	books, wiki, cache, model string
 	from, to                  int
 	dry, audio, translate     bool
+	claude                    bool // with -proofread, Claude judges the flagged lines
 }
 
 func main() {
@@ -53,7 +55,16 @@ func main() {
 	flag.BoolVar(&o.audio, "audio", true, "cut and time the audio")
 	flag.BoolVar(&o.translate, "translate", true, "have Claude write English the book doesn't give")
 	checkOnly := flag.Bool("check", false, "open the written course in the readers and print counts")
+	proof := flag.Bool("proofread", false, "check the scanned courses' timed lines against their recordings' transcripts and fix the scan's misreadings")
+	flag.BoolVar(&o.claude, "claude", false, "with -proofread, have Claude judge the lines left flagged")
 	flag.Parse()
+	if *proof {
+		if err := proofread(o, *source); err != nil {
+			fmt.Fprintln(os.Stderr, "ingest:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if *checkOnly {
 		if err := check(o.wiki); err != nil {
 			fmt.Fprintln(os.Stderr, "ingest:", err)

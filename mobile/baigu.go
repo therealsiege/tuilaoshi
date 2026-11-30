@@ -4,12 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/therealsiege/tuilaoshi/internal/fight"
 	"github.com/therealsiege/tuilaoshi/internal/journey"
-	"github.com/therealsiege/tuilaoshi/internal/model"
+	"github.com/therealsiege/tuilaoshi/internal/pinyin"
 )
 
 // The White Bone Demon's tribulation and the fights at camp, by the Mac's
@@ -84,8 +83,10 @@ func (c *Core) toBaigu(bg *fight.Baigu) *baiguView {
 	for i, x := range bg.Trial.Disguises {
 		out.Disguises = append(out.Disguises, baiguDisguise{x.Name, x.English, x.Skill, bg.Seen(i)})
 	}
-	if g, err := c.glosser(journey.StoryGlossary(), nil); err == nil {
-		out.Tokens = g.split(r.Text, "")
+	if gloss, err := c.glosser(journey.StoryGlossary(), pinyin.NewDict()); err == nil {
+		if toks := gloss(r.Text, ""); toks != nil {
+			out.Tokens = toks
+		}
 	}
 	for _, j := range bg.Order {
 		ch := baiguChoice{Chinese: r.Choices[j]}
@@ -168,36 +169,4 @@ func (c *Core) StartInnerDemon() (string, error) {
 // StartNightmare starts the nightmare rematch CampFights names, at camp.
 func (c *Core) StartNightmare() (string, error) {
 	return c.start(func(setting string) (*fight.Run, error) { return fight.Nightmare(c.store, setting, fightRand()) })
-}
-
-// ReachStage records every stage before n cleared, and enough characters
-// known to open it (wiki.Store.MarkKnown), so tribulation n is the open
-// one, for the app's UI tests (-reach-stage).
-func (c *Core) ReachStage(n int) error {
-	t := journey.TribulationAt(n)
-	if t == nil {
-		return fmt.Errorf("no tribulation %d", n)
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	cards, err := c.store.DrillableCards()
-	if err != nil {
-		return err
-	}
-	var chars []model.Card
-	for _, cd := range cards {
-		if strings.HasPrefix(cd.ID, "characters/") && len(chars) < t.Unlock {
-			chars = append(chars, cd)
-		}
-	}
-	if _, err := c.store.MarkKnown(chars, time.Now()); err != nil {
-		return err
-	}
-	for i := 1; i < n; i++ {
-		if err := c.store.RecordStageCleared(i, time.Now()); err != nil {
-			return err
-		}
-	}
-	c.walk = nil
-	return nil
 }

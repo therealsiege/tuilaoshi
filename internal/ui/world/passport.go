@@ -2,14 +2,13 @@ package world
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/therealsiege/tuilaoshi/internal/journey"
+	"github.com/therealsiege/tuilaoshi/internal/town"
 	"github.com/therealsiege/tuilaoshi/internal/ui"
-	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
 
 // The travel rescript (通关文牒): at a kingdom's gate the officer asks four
@@ -21,9 +20,8 @@ import (
 // openPassport opens the town's gate if its kingdom hasn't stamped the
 // rescript yet, else the passport.
 func (m Model) openPassport() (Model, tea.Cmd) {
-	t := m.towns[m.town]
-	g, ok := journey.GateFor(t.ID)
-	if !ok || slices.Contains(m.stamps, t.ID) {
+	g, ok := town.GateOpen(m.towns[m.town], m.stamps)
+	if !ok {
 		m.screen, m.note = screenPassport, ""
 		return m, nil
 	}
@@ -57,7 +55,7 @@ func (m Model) updateGate(k tea.KeyMsg) (Model, tea.Cmd) {
 		if m.gateQ < len(m.gate.Questions) {
 			return m, nil
 		}
-		if err := m.store.Stamp(m.gate.Town, wiki.Wallet{Tongqian: journey.StampPay}); err != nil {
+		if err := town.StampGate(m.store, m.gate); err != nil {
 			m.loadErr = err
 		}
 		m.answered = 1
@@ -100,22 +98,19 @@ func (m Model) gateView() string {
 // passportView shows every kingdom's seal collected, in order along the road.
 func (m Model) passportView() string {
 	var b strings.Builder
+	seals := town.Seals(m.stamps, m.cleared)
 	got := 0
-	for _, g := range journey.Gates() {
-		if slices.Contains(m.stamps, g.Town) {
+	for _, s := range seals {
+		if s.Stamped {
 			got++
 		}
 	}
-	b.WriteString(ui.TitleStyle.MarginBottom(0).Render("通关文牒 The travel rescript") + "  " + ui.MutedStyle.Render(fmt.Sprintf("%d of %d seals", got, len(journey.Gates()))) + "\n\n")
-	names := map[string]journey.Town{}
-	for _, t := range m.towns {
-		names[t.ID] = t
-	}
-	for _, g := range journey.Gates() {
-		t := names[g.Town]
-		if slices.Contains(m.stamps, g.Town) {
+	b.WriteString(ui.TitleStyle.MarginBottom(0).Render("通关文牒 The travel rescript") + "  " + ui.MutedStyle.Render(fmt.Sprintf("%d of %d seals", got, len(seals))) + "\n\n")
+	for _, s := range seals {
+		t := s.Town
+		if s.Stamped {
 			fmt.Fprintf(&b, "  %s  %s\n", ui.ErrorStyle.Render("【"+t.Name+"印】"), ui.MutedStyle.Render(t.English))
-		} else if t.Stage <= m.cleared+1 {
+		} else if s.Passed {
 			fmt.Fprintf(&b, "  %s  %s\n", ui.WarningStyle.Render("【 "+t.Name+" 】"), ui.MutedStyle.Render(t.English+": passed without its seal; go back to its gate (p)"))
 		} else {
 			fmt.Fprintf(&b, "  %s  %s\n", ui.MutedStyle.Render("【 ？？ 】"), ui.MutedStyle.Render(fmt.Sprintf("a kingdom ahead (tribulation %d)", t.Stage)))

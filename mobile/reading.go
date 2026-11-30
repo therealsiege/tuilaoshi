@@ -156,57 +156,63 @@ func (c *Core) Reading(id string) (string, error) {
 	if title == "" {
 		return "", fmt.Errorf("nothing to read called %q", id)
 	}
-	g, err := c.glosser(vocab, dict)
+	gloss, err := c.glosser(vocab, dict)
 	if err != nil {
 		return "", err
 	}
 	for i := range lines {
-		lines[i].Tokens = g.split(lines[i].Tokens[0].Text, lines[i].Pinyin)
+		lines[i].Tokens = gloss(lines[i].Tokens[0].Text, lines[i].Pinyin)
 	}
 	data, err := json.Marshal(map[string]any{"title": title, "audio": audio, "lines": lines})
 	return string(data), err
 }
 
-// glosser splits Chinese text into words glossed by a text's own
-// vocabulary first and then the learner's decks, with the characters'
-// readings for words neither glosses.
-type glosser struct {
-	decks    map[string][]model.Card
-	glossary map[string]model.Card
-	known    map[string]bool
-	dict     *pinyin.Dict
-}
-
-// glosser glosses by vocab and the decks, adding both's readings to dict
-// (a new one when dict is nil).
-func (c *Core) glosser(vocab []model.Card, dict *pinyin.Dict) (glosser, error) {
+// glosser splits a line into words (with the line's own pinyin, when it
+// has some), each glossed by vocab first and then the learner's decks;
+// dict, filled with the decks' and vocab's readings, gives the pinyin of
+// words with no other.
+func (c *Core) glosser(vocab []model.Card, dict *pinyin.Dict) (func(text, linePinyin string) []token, error) {
 	decks, err := c.decks()
 	if err != nil {
-		return glosser{}, err
+		return nil, err
 	}
-	if dict == nil {
-		dict = pinyin.NewDict()
-	}
-	g := glosser{decks: decks, glossary: map[string]model.Card{}, known: map[string]bool{}, dict: dict}
+	glossary := map[string]model.Card{}
+	known := map[string]bool{}
 	for w, cs := range decks {
-		g.glossary[w], g.known[w] = cs[0], true
+		glossary[w], known[w] = cs[0], true
 		dict.Add(w, cs[0].Pinyin)
 	}
 	for _, v := range vocab {
-		g.glossary[v.Chinese], g.known[v.Chinese] = v, true // the text's own meaning first
+		glossary[v.Chinese], known[v.Chinese] = v, true // the text's own meaning first
 		dict.Add(v.Chinese, v.Pinyin)
 	}
-	return g, nil
+	return func(text, linePinyin string) []token {
+		return glossLine(text, linePinyin, known, glossary, decks, dict)
+	}, nil
 }
 
-// split is a line in words, each word known glossed with its pinyin and
-// English. A word's pinyin is from linePinyin when it spells the line,
-// else the glosses, else the characters' readings.
-func (g glosser) split(text, linePinyin string) []token {
+// Gloss splits a line of Chinese met on the road or in town into words,
+// as JSON tokens like Reading's, each glossed with pinyin and English by
+// the learner's decks and the journey's story words where they know it.
+func (c *Core) Gloss(text string) (string, error) {
+	gloss, err := c.glosser(journey.StoryGlossary(), pinyin.NewDict())
+	if err != nil {
+		return "", err
+	}
+	toks := gloss(text, "")
+	if toks == nil {
+		toks = []token{}
+	}
+	data, err := json.Marshal(toks)
+	return string(data), err
+}
+
+// glossLine splits a line into words with their pinyin and meanings.
+func glossLine(text, linePinyin string, known map[string]bool, glossary map[string]model.Card, decks map[string][]model.Card, dict *pinyin.Dict) []token {
 	syl := pinyin.ForHan(text, linePinyin) // a syllable a character, when the line's pinyin spells it
 	han := 0
-	toks := []token{}
-	for _, t := range segment.Split(text, g.known) {
+	var toks []token
+	for _, t := range segment.Split(text, known) {
 		tok := token{Text: t.Text, Word: t.Word}
 		n := 0
 		for _, r := range t.Text {
@@ -214,15 +220,15 @@ func (g glosser) split(text, linePinyin string) []token {
 				n++
 			}
 		}
-		if w, ok := g.glossary[t.Text]; ok && t.Word {
-			tok.Pinyin, tok.English, tok.InDeck = w.Pinyin, w.English, len(g.decks[t.Text]) > 0
+		if g, ok := glossary[t.Text]; ok && t.Word {
+			tok.Pinyin, tok.English, tok.InDeck = g.Pinyin, g.English, len(decks[t.Text]) > 0
 		}
 		if t.Word && n > 0 {
 			switch {
 			case syl != nil && han+n <= len(syl):
 				tok.Pinyin = strings.Join(syl[han:han+n], "")
 			case tok.Pinyin == "":
-				tok.Pinyin = g.dict.Word(t.Text)
+				tok.Pinyin = dict.Word(t.Text)
 			}
 		}
 		han += n

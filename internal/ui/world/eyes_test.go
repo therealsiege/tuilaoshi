@@ -63,12 +63,12 @@ func TestQuestioningAVillager(t *testing.T) {
 	var prompts []string
 	m := villagersAt(t, &prompts)
 	m = askEyes(t, m, 2, "你昨天晚上在哪儿？")
-	v := m.eyes.mystery.Villagers[1]
+	v := m.eyes.Mystery.Villagers[1]
 	if len(prompts) != 1 || !strings.Contains(prompts[0], v.Name) {
 		t.Fatalf("the question went to the wrong villager: %v", prompts)
 	}
-	if want := m.eyes.demon == 1; strings.Contains(prompts[0], v.Lie) != want {
-		t.Errorf("villager 2 tells the lie only as the demon (demon %d):\n%s", m.eyes.demon, prompts[0])
+	if want := m.eyes.Demon == 1; strings.Contains(prompts[0], v.Lie) != want {
+		t.Errorf("villager 2 tells the lie only as the demon (demon %d):\n%s", m.eyes.Demon, prompts[0])
 	}
 	if !strings.Contains(m.View(), "哪儿也没去") || strings.Contains(m.View(), "went nowhere") {
 		t.Fatalf("the answer should show, its English hidden:\n%s", m.View())
@@ -86,8 +86,8 @@ func TestQuestioningAVillager(t *testing.T) {
 		t.Fatalf("esc should leave for town, screen %d", m.screen)
 	}
 	m, _ = m.Update(press("f"))
-	if m.eyes.asked != 1 || len(m.eyes.talks[1]) != 1 {
-		t.Errorf("the mystery should resume where it was: asked %d", m.eyes.asked)
+	if m.eyes.Asked != 1 || len(m.eyes.Talks[1]) != 1 {
+		t.Errorf("the mystery should resume where it was: asked %d", m.eyes.Asked)
 	}
 }
 
@@ -98,8 +98,8 @@ func TestAFailedQuestionIsGivenBack(t *testing.T) {
 		return "", errors.New("offline")
 	}
 	m = askEyes(t, m, 1, "你好")
-	if m.eyes.asked != 0 || len(m.eyes.talks[0]) != 0 || !strings.Contains(m.note, "offline") {
-		t.Errorf("a failed call should cost nothing: asked %d, %q", m.eyes.asked, m.note)
+	if m.eyes.Asked != 0 || len(m.eyes.Talks[0]) != 0 || !strings.Contains(m.note, "offline") {
+		t.Errorf("a failed call should cost nothing: asked %d, %q", m.eyes.Asked, m.note)
 	}
 }
 
@@ -125,12 +125,12 @@ func TestAccusingTheDemonUnmasksIt(t *testing.T) {
 	var prompts []string
 	m := villagersAt(t, &prompts)
 	m, _ = m.Update(press("a"))
-	m, _ = m.Update(press(string(rune('1' + m.eyes.demon))))
+	m, _ = m.Update(press(string(rune('1' + m.eyes.Demon))))
 	w, err := m.store.Wallet()
 	if err != nil || w.Tongqian != journey.MysteryBounty || !strings.Contains(m.View(), "Fight!") {
 		t.Fatalf("unmasked: purse %+v %v\n%s", w, err, m.View())
 	}
-	if deeds, err := m.store.Deeds(); err != nil || len(deeds) != 1 || deeds[0].Kind != wiki.DeedUnmask || deeds[0].What != m.eyes.mystery.Villagers[m.eyes.demon].Name {
+	if deeds, err := m.store.Deeds(); err != nil || len(deeds) != 1 || deeds[0].Kind != wiki.DeedUnmask || deeds[0].What != m.eyes.Mystery.Villagers[m.eyes.Demon].Name {
 		t.Errorf("the unmasking should be kept for the gazette: %+v %v", deeds, err)
 	}
 	m, cmd := m.Update(enter)
@@ -158,7 +158,7 @@ func TestAccusingAnInnocentLetsTheDemonGo(t *testing.T) {
 		t.Fatal(err)
 	}
 	m, _ = m.Update(press("a"))
-	m, _ = m.Update(press(string(rune('1' + (m.eyes.demon+1)%3))))
+	m, _ = m.Update(press(string(rune('1' + (m.eyes.Demon+1)%3))))
 	after, _, err := journey.LoadTrail(m.store, cleared)
 	if err != nil || after.Morale[journey.Master] != before.Morale[journey.Master]-journey.MysteryMorale {
 		t.Fatalf("morale %d -> %d (%v)", before.Morale[journey.Master], after.Morale[journey.Master], err)
