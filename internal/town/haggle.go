@@ -1,0 +1,149 @@
+package town
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/therealsiege/tuilaoshi/internal/claude"
+	"github.com/therealsiege/tuilaoshi/internal/journey"
+	"github.com/therealsiege/tuilaoshi/internal/wiki"
+)
+
+// Haggling (讨价还价) at the store: a merchant, played by Claude, asks too
+// much for a big bundle of 斋饭 and bargains in Chinese. Good reasons said
+// politely (we are monks, we buy a lot, your food is good) bring the price
+// down, never below a floor; rudeness can push it up. The price on offer
+// can be taken at any time; after HaggleRounds the merchant's word is
+// final.
+
+// Talker answers as a character: a system prompt, the talk so far, and the
+// new message (claude.Client.ChatAs).
+type Talker func(ctx context.Context, system string, history []claude.ChatMessage, message string) (string, error)
+
+// Line is a line said in a talk, by the townsperson or the learner, and
+// its English.
+type Line struct {
+	Them   bool // said by the merchant, the errand's person or a villager
+	Zh, En string
+}
+
+// The bundle haggled over, and how the price is set from the town's price
+// for a bundle of 斋饭: asking 30% over, never below 60%.
+const (
+	HaggleBundle = 20
+	HaggleRounds = 5
+	HaggleAsk    = 130 // percent of the town's price
+	HaggleFloor  = 60  // percent
+)
+
+// ErrLastPrice is a haggle with no rounds left: the merchant won't budge.
+var ErrLastPrice = errors.New("the merchant folds his arms: that is his last price")
+
+// merchantPrompt sets the merchant's character and the reply format.
+const merchantPrompt = `You are a shrewd but good-natured merchant in %s, a market town on the road west in Journey to the West, selling a sack of %d portions of 斋饭 (vegetarian food) to a travelling monk who is learning Chinese.
+Your current price is %d 铜钱. You will never go below %d 铜钱.
+Lower the price a little for good reasons said politely in Chinese (they are monks, they have little money, they buy a lot, they praise your food, they will tell others), more for very good or well-said ones. If they are rude or make no sense, keep the price or raise it a little. Bargain a bit before giving in.
+Answer in one or two short sentences of simple spoken Chinese (HSK3-4), in character, naming your price.
+Then on separate lines, exactly:
+EN: <the English of what you said>
+PRICE: <your price now, a whole number>`
+
+// Haggle is a haggle in progress.
+type Haggle struct {
+	Town         journey.Town
+	Price, Floor int
+	Rounds       int
+	History      []claude.ChatMessage
+	Lines        []Line
+	Bought       bool
+}
+
+// NewHaggle meets the town's merchant, asking too much.
+func NewHaggle(t journey.Town) *Haggle {
+	base := t.Price(journey.FoodPrice) * HaggleBundle / journey.FoodBundle
+	h := &Haggle{Town: t, Price: base * HaggleAsk / 100, Floor: base * HaggleFloor / 100}
+	h.Lines = []Line{{true, fmt.Sprintf("这袋斋饭有%d份，%d个铜钱，便宜吧？", HaggleBundle, h.Price),
+		fmt.Sprintf("This sack holds %d portions, %d copper. Cheap, isn't it?", HaggleBundle, h.Price)}}
+	h.History = []claude.ChatMessage{{Role: "user", Content: "（顾客走过来）"}, {Role: "assistant", Content: h.Lines[0].Zh}}
+	return h
+}
+
+// Say puts an argument to the merchant, spending a round, and returns the
+// merchant's system prompt and the talk before it, for the Talker; the
+// reply goes to Hear. With no rounds left it is ErrLastPrice.
+func (h *Haggle) Say(said string) (string, []claude.ChatMessage, error) {
+	if h.Rounds >= HaggleRounds {
+		return "", nil, ErrLastPrice
+	}
+	h.Rounds++
+	h.Lines = append(h.Lines, Line{false, said, ""})
+	history := append([]claude.ChatMessage{}, h.History...)
+	h.History = append(h.History, claude.ChatMessage{Role: "user", Content: said})
+	return fmt.Sprintf(merchantPrompt, h.Town.Name, HaggleBundle, h.Price, h.Floor), history, nil
+}
+
+// Hear takes the merchant's answer; a rude buyer pays at most a fifth more.
+func (h *Haggle) Hear(reply string) {
+	zh, en, price := ParseHaggle(reply, h.Price, h.Floor)
+	h.Price = min(price, h.Price*12/10)
+	h.Lines = append(h.Lines, Line{true, zh, en})
+	h.History = append(h.History, claude.ChatMessage{Role: "assistant", Content: zh})
+}
+
+// Talk says an argument and hears the answer through talk; a failed call
+// is taken back and costs no round.
+func (h *Haggle) Talk(ctx context.Context, talk Talker, said string) error {
+	system, history, err := h.Say(said)
+	if err != nil {
+		return err
+	}
+	reply, err := talk(ctx, system, history, said)
+	if err != nil {
+		h.Rounds--
+		h.Lines, h.History = h.Lines[:len(h.Lines)-1], h.History[:len(h.History)-1]
+		return err
+	}
+	h.Hear(reply)
+	return nil
+}
+
+// Buy buys the sack at the price on offer, keeping the deed for the
+// gazette.
+func (h *Haggle) Buy(s *wiki.Store, now time.Time) (string, error) {
+	if err := s.Spend(wiki.Wallet{Tongqian: h.Price}); err != nil {
+		return fmt.Sprintf("The sack is %d 铜钱: not enough in the purse.", h.Price), nil
+	}
+	deed := s.AddDeed(wiki.Deed{Date: Day(now), Kind: wiki.DeedHaggle, Town: h.Town.ID, What: fmt.Sprintf("%d份斋饭", HaggleBundle), Coins: h.Price})
+	food := 0
+	trail := WithTrail(s, func(tr *journey.Trail, _ []string) {
+		tr.Food += HaggleBundle
+		food = tr.Food
+	})
+	h.Bought = true
+	return fmt.Sprintf("Bought %d 斋饭 for %d 铜钱: %d now.", HaggleBundle, h.Price, food), errors.Join(deed, trail)
+}
+
+// ParseHaggle reads the merchant's reply: the Chinese, its English and the
+// price, which can't go below floor.
+func ParseHaggle(reply string, current, floor int) (zh, en string, price int) {
+	price = current
+	var said []string
+	for _, line := range strings.Split(reply, "\n") {
+		line = strings.TrimSpace(line)
+		switch {
+		case strings.HasPrefix(line, "EN:"):
+			en = strings.TrimSpace(strings.TrimPrefix(line, "EN:"))
+		case strings.HasPrefix(line, "PRICE:"):
+			if n, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(line, "PRICE:"))); err == nil {
+				price = n
+			}
+		case line != "":
+			said = append(said, line)
+		}
+	}
+	return strings.Join(said, " "), en, max(price, floor)
+}

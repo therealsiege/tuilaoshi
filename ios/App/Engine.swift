@@ -112,8 +112,13 @@ final class Engine {
         }
         do {
             handle = try await Self.open(wiki: wiki, progress: progress)
+            // UI tests that need a town start the fresh journey further on.
+            let args = ProcessInfo.processInfo.arguments
+            if args.contains("-fresh-progress"), let i = args.firstIndex(of: "-reach-stage"), i + 1 < args.count, let n = Int(args[i + 1]) {
+                try await call { try $0.core.reachStage(n) }
+            }
             // UI tests meet a soldier on every step onto wild ground.
-            if ProcessInfo.processInfo.arguments.contains("-force-encounter") { handle?.core.forceEncounters(true) }
+            if args.contains("-force-encounter") { handle?.core.forceEncounters(true) }
             _ = try? await settings()
             await syncNow()
             await refresh()

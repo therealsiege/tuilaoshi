@@ -26,6 +26,7 @@ type Core struct {
 
 	mu    sync.Mutex
 	walk  *road.Walk // the road as last loaded (see road.go); nil: load it
+	visit *visit     // what is under way in the town last visited (see town.go)
 	event *openEvent // an event or crossing being met (see trail.go)
 	plot  *openPlot  // demons overheard plotting
 	gate  *road.Gate // the grammar gate being taken (see gate.go)

@@ -64,8 +64,8 @@ extension StepOutcome {
 /// overheard, the region's crossing and the grammar gate before its lair
 /// play as sheets (RoadSheets.swift). A soldier met on wild ground, or the
 /// open tribulation, is fought full screen (BattleView), after which the
-/// road and camp reload. Towns come to the phone later (#62): entering one
-/// only says so.
+/// road and camp reload. A town walked into opens from the banner
+/// (TownView).
 struct RoadView: View {
     @Environment(Engine.self) private var engine
     @State private var map: RoadMap?
@@ -315,6 +315,13 @@ struct RoadView: View {
             .padding(.horizontal)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("road.banner")
+            if b.kind == "town", let t = b.town {
+                NavigationLink { TownView(id: t.id, title: "\(t.name) \(t.english)") } label: {
+                    Label("Go into \(t.name) \(t.english)", systemImage: "building.columns")
+                }
+                .buttonStyle(.borderedProminent).tint(Theme.ochre)
+                .accessibilityIdentifier("road.enterTown")
+            }
         }
     }
 

@@ -1,0 +1,266 @@
+package mobile
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/therealsiege/tuilaoshi/internal/claude/claudetest"
+	"github.com/therealsiege/tuilaoshi/internal/journey"
+	"github.com/therealsiege/tuilaoshi/internal/wiki"
+)
+
+// townCore is a journey at tribulation 12, which reaches Chang'an, with
+// copper in the purse.
+func townCore(t *testing.T, copper int) *Core {
+	t.Helper()
+	c := openCore(t)
+	if err := c.ReachStage(12); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.store.Earn(wiki.Wallet{Tongqian: copper}); err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestTownsAreReachedByTheRoad(t *testing.T) {
+	c := openCore(t)
+	towns := decode[[]townEntry](t)(c.Towns())
+	if len(towns) != len(journey.Towns()) || towns[0].ID != "changan" || towns[0].Reached {
+		t.Fatalf("a new pilgrim's towns %+v", towns[0])
+	}
+	if _, err := c.Town("changan"); err == nil || !strings.Contains(err.Error(), "further down the road") {
+		t.Errorf("an unreached town opened: %v", err)
+	}
+	c = townCore(t, 0)
+	if towns := decode[[]townEntry](t)(c.Towns()); !towns[0].Reached || !towns[2].Reached || towns[3].Reached {
+		t.Errorf("at tribulation 12: %+v %+v", towns[2], towns[3])
+	}
+	tv := decode[townView](t)(c.Town("changan"))
+	if tv.Name != "长安" || len(tv.Quests) == 0 || tv.Prices.Inn == 0 || tv.Food != journey.StartFood {
+		t.Errorf("town %+v", tv)
+	}
+}
+
+func TestTheInnAndTheStoreOnThePhone(t *testing.T) {
+	c := townCore(t, 0)
+	note := decode[map[string]string](t)(c.TownDo("changan", "rest"))["note"]
+	if !strings.Contains(note, "A room here is") {
+		t.Errorf("resting with no copper: %q", note)
+	}
+	if _, err := c.TownDo("changan", "dance"); err == nil {
+		t.Error("an unknown service")
+	}
+	c = townCore(t, 500)
+	p := decode[purchaseView](t)(c.OpenPurchase("changan", false))
+	if p.Item != "斋饭" || len(p.Choices) != 4 || !strings.Contains(p.Asked, "___") {
+		t.Fatalf("purchase %+v", p)
+	}
+	wrong := "条"
+	for _, m := range p.Choices {
+		if m != "包" {
+			wrong = m
+		}
+	}
+	got := decode[map[string]any](t)(c.Purchase("changan", wrong))
+	if got["correct"] != false || got["right"] != "包" || !strings.Contains(got["laugh"].(string), "斋饭论包") {
+		t.Errorf("a wrong measure word %+v", got)
+	}
+	if _, err := c.Purchase("changan", "包"); err == nil {
+		t.Error("bought twice from one request")
+	}
+	tv := decode[townView](t)(c.Town("changan"))
+	if tv.Food != journey.StartFood+journey.FoodBundle || tv.Tongqian != 500-tv.Prices.Food*120/100 {
+		t.Errorf("after buying: food %d, purse %d", tv.Food, tv.Tongqian)
+	}
+}
+
+func TestAReadingRequestOnThePhone(t *testing.T) {
+	c := townCore(t, 0)
+	q := decode[questView](t)(c.OpenQuest("changan", "changan-baker"))
+	if q.Kind != "read" || len(q.Choices) == 0 || q.English != "" || q.Closed != "" {
+		t.Fatalf("quest %+v", q)
+	}
+	right := journey.Towns()[0].Quests[0].Choices[0]
+	got := decode[map[string]any](t)(c.AnswerQuest("changan", "changan-baker", right))
+	if got["correct"] != true || got["pay"].(float64) != 20 || got["english"] == "" {
+		t.Errorf("answer %+v", got)
+	}
+	if q := decode[questView](t)(c.OpenQuest("changan", "changan-baker")); q.Status != "done" || q.Closed == "" {
+		t.Errorf("a done request %+v", q)
+	}
+	if _, err := c.AnswerQuest("changan", "changan-baker", right); err == nil {
+		t.Error("a done request paid twice")
+	}
+}
+
+func TestAlmsRiddlesAndTheStoneOnThePhone(t *testing.T) {
+	c := townCore(t, 0)
+	a := decode[map[string]any](t)(c.OpenAlms("changan"))
+	if a["text"] == "" || len(a["choices"].([]any)) != 3 {
+		t.Fatalf("alms %+v", a)
+	}
+	asked := decode[map[string]any](t)(c.AskAlms("changan", 0))
+	if _, ok := asked["right"]; !ok || len(asked["choicesEnglish"].([]any)) != 3 {
+		t.Errorf("asked %+v", asked)
+	}
+	if again := decode[map[string]any](t)(c.OpenAlms("changan")); !strings.Contains(again["note"].(string), "tomorrow") {
+		t.Errorf("alms twice: %+v", again)
+	}
+
+	r := decode[riddleView](t)(c.OpenRiddle("changan"))
+	if r.Riddle == "" || r.TriesLeft != journey.RiddleTries {
+		t.Fatalf("riddle %+v", r)
+	}
+	for i := range journey.RiddleTries {
+		r = decode[riddleView](t)(c.GuessRiddle("changan", "?"))
+		if r.Over != (i == journey.RiddleTries-1) {
+			t.Errorf("guess %d: %+v", i, r)
+		}
+	}
+	if r.Solved || r.Answer == "" || r.Explain == "" {
+		t.Errorf("given up %+v", r)
+	}
+	if r = decode[riddleView](t)(c.OpenRiddle("changan")); r.Note == "" {
+		t.Errorf("a second riddle today %+v", r)
+	}
+
+	tw := journey.Towns()[0]
+	if tw.Stone == nil {
+		t.Skip("Chang'an has no stone")
+	}
+	s := decode[stoneView](t)(c.Stone("changan", true))
+	if !s.Hinted || s.Pinyin == "" || s.Open {
+		t.Fatalf("stone %+v", s)
+	}
+	if s = decode[stoneView](t)(c.OpenStone("changan", "不对")); s.Open {
+		t.Error("a wrong idiom opened it")
+	}
+	if s = decode[stoneView](t)(c.OpenStone("changan", tw.Stone.Idiom)); !s.Open || !strings.Contains(s.Reward, "铜钱") {
+		t.Errorf("opened %+v", s)
+	}
+}
+
+func TestTheGateStampsThePapersOnThePhone(t *testing.T) {
+	g := journey.Gates()[0]
+	c := openCore(t)
+	var stage int
+	for _, x := range journey.Towns() {
+		if x.ID == g.Town {
+			stage = x.Stage
+		}
+	}
+	if err := c.ReachStage(stage); err != nil {
+		t.Fatal(err)
+	}
+	v := decode[gateView](t)(c.OpenGate(g.Town))
+	if v.Number != 1 || v.Ask == "" || v.English != "" {
+		t.Fatalf("gate %+v", v)
+	}
+	v = decode[gateView](t)(c.AnswerGate(g.Town, "我不知道"))
+	v = decode[gateView](t)(c.AnswerGate(g.Town, "我不知道"))
+	if !v.Missed || v.English == "" || v.Sample == "" {
+		t.Errorf("two misses %+v", v)
+	}
+	for range g.Questions {
+		v = decode[gateView](t)(c.AnswerGate(g.Town, v.Sample))
+		if !v.Stamped {
+			v = decode[gateView](t)(c.AnswerGate(g.Town, "?"))
+			v = decode[gateView](t)(c.AnswerGate(g.Town, "?"))
+		}
+	}
+	if !v.Stamped || v.Pay != journey.StampPay {
+		t.Fatalf("after four answers %+v", v)
+	}
+	seals := decode[[]sealView](t)(c.Passport())
+	if !seals[0].Stamped || seals[0].Town != g.Town {
+		t.Errorf("passport %+v", seals[0])
+	}
+	if _, err := c.OpenGate(g.Town); err == nil {
+		t.Error("a stamped gate asks again")
+	}
+}
+
+func TestTownTalksGoThroughTheServer(t *testing.T) {
+	c := townCore(t, 100)
+	if _, err := c.StartHaggle("", "", "changan"); err == nil || !strings.Contains(err.Error(), "sign in") {
+		t.Errorf("signed out: %v", err)
+	}
+	if _, err := c.StartErrand("", "", "changan"); err == nil {
+		t.Error("an errand started signed out")
+	}
+	if taken, _ := c.store.ErrandTaken("changan", time.Now()); taken { //nolint:errcheck // test
+		t.Error("a signed-out errand spent the day's")
+	}
+	srv := claudetest.New(t, "那就二十个吧。\nEN: Then twenty.\nPRICE: 20")
+	h := decode[haggleView](t)(c.StartHaggle(srv.URL, "tok", "changan"))
+	if h.Price == 0 || len(h.Lines) != 1 || h.RoundsLeft != 5 {
+		t.Fatalf("haggle %+v", h)
+	}
+	h = decode[haggleView](t)(c.HaggleSay(srv.URL, "tok", "changan", "我们是出家人，便宜一点儿吧。"))
+	if h.Price != 20 || len(h.Lines) != 3 || h.Lines[2].English != "Then twenty." || h.RoundsLeft != 4 {
+		t.Errorf("after a round %+v", h)
+	}
+	srv.Refuse(http.StatusTooManyRequests)
+	if _, err := c.HaggleSay(srv.URL, "tok", "changan", "再便宜一点儿！"); err == nil || !strings.Contains(err.Error(), "Claude limit") {
+		t.Errorf("over the cap: %v", err)
+	}
+	h = decode[haggleView](t)(c.HaggleBuy("changan"))
+	if !h.Bought || h.RoundsLeft != 4 || !strings.Contains(h.Note, "Bought") {
+		t.Errorf("bought %+v", h)
+	}
+}
+
+func TestAnErrandAndARumourThroughTheServer(t *testing.T) {
+	c := townCore(t, 0)
+	srv := claudetest.New(t)
+	e := decode[errandView](t)(c.StartErrand(srv.URL, "tok", "changan"))
+	if e.Name == "" || len(e.Points) == 0 || len(e.Lines) != 1 || e.TurnsLeft != journey.ErrandTurns {
+		t.Fatalf("errand %+v", e)
+	}
+	var ids []string
+	for _, p := range e.Points {
+		ids = append(ids, p.ID)
+	}
+	srv = claudetest.New(t, "好的！\nEN: Fine!\nDONE: "+strings.Join(ids, ", "))
+	e = decode[errandView](t)(c.ErrandSay(srv.URL, "tok", "changan", "我们要……"))
+	if !e.Finished || !e.Over || !e.Points[0].Done || len(e.Lines) != 3 {
+		t.Errorf("errand done %+v", e)
+	}
+	if w, _ := c.store.Wallet(); w.Tongqian != e.Reward { //nolint:errcheck // test
+		t.Errorf("paid %d, reward %d", w.Tongqian, e.Reward)
+	}
+	if again := decode[map[string]any](t)(c.StartErrand(srv.URL, "tok", "changan")); again["note"] == nil {
+		t.Errorf("a second errand today %+v", again)
+	}
+
+	srv = claudetest.New(t, "我一直在家。\nEN: I was at home all along.")
+	r := decode[rumourView](t)(c.OpenRumour(srv.URL, "tok", "changan"))
+	if len(r.Villagers) != 3 || r.QuestionsLeft != journey.MysteryQuestions || r.Verdict != nil {
+		t.Fatalf("rumour %+v", r)
+	}
+	r = decode[rumourView](t)(c.AskVillager(srv.URL, "tok", "changan", 1, "你昨天在哪儿？"))
+	if x := r.Villagers[1].Talks; len(x) != 1 || x[0].Answer != "我一直在家。" || r.QuestionsLeft != journey.MysteryQuestions-1 {
+		t.Errorf("asked %+v", r.Villagers[1])
+	}
+	r = decode[rumourView](t)(c.Accuse("changan", 0))
+	if r.Verdict == nil || r.Verdict.Accused != r.Villagers[0].Name || r.Verdict.Flaw == "" {
+		t.Errorf("verdict %+v", r.Verdict)
+	}
+	if again := decode[rumourView](t)(c.OpenRumour(srv.URL, "tok", "changan")); again.Note == "" {
+		t.Errorf("a second rumour today %+v", again)
+	}
+}
+
+func TestGlossGivesPinyinForKnownWords(t *testing.T) {
+	c := openCore(t)
+	toks := decode[[]token](t)(c.Gloss("我有一本书。"))
+	for _, tok := range toks {
+		if tok.Text == "书" && tok.Pinyin == "shū" && tok.English == "book" {
+			return
+		}
+	}
+	t.Errorf("书 not glossed: %+v", toks)
+}
