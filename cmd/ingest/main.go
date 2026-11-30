@@ -17,10 +17,14 @@
 //	go run ./cmd/ingest -source NAME [-books DIR] [-wiki wiki] [-lessons 1-23] [-dry]
 //	go run ./cmd/ingest -check [-wiki wiki]
 //	go run ./cmd/ingest -proofread [-source NAME] [-wiki wiki] [-dry] [-claude]
+//	go run ./cmd/ingest -publish [-prune] [-wiki wiki]
 //
 // It needs textutil, opencc, ffmpeg and whisper-cli; scanned books also
 // pdftoppm or ddjvu, unar and swiftc (see ocr.go). It gives each iCloud
-// file back (brctl evict) once read, and prints counts only.
+// file back (brctl evict) once read, and prints counts only. -publish
+// uploads the written courses to the game's server, for allow-listed
+// accounts only, with the Mac's pairing (tuilaoshi -pair); the phone
+// downloads them from there.
 package main
 
 import (
@@ -32,6 +36,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/therealsiege/tuilaoshi/internal/remote"
 )
 
 // options are the command's settings.
@@ -57,9 +63,22 @@ func main() {
 	checkOnly := flag.Bool("check", false, "open the written course in the readers and print counts")
 	proof := flag.Bool("proofread", false, "check the scanned courses' timed lines against their recordings' transcripts and fix the scan's misreadings")
 	flag.BoolVar(&o.claude, "claude", false, "with -proofread, have Claude judge the lines left flagged")
+	publishOnly := flag.Bool("publish", false, "upload the written courses to the game's server for the phone, only changed files")
+	prune := flag.Bool("prune", false, "with -publish, also delete files from the server that are gone here")
 	flag.Parse()
 	if *proof {
 		if err := proofread(o, *source); err != nil {
+			fmt.Fprintln(os.Stderr, "ingest:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if *publishOnly {
+		path, err := remote.SavedPath()
+		if err == nil {
+			err = publish(o.wiki, *prune, path)
+		}
+		if err != nil {
 			fmt.Fprintln(os.Stderr, "ingest:", err)
 			os.Exit(1)
 		}

@@ -41,20 +41,20 @@ func TestShrineScreen(t *testing.T) {
 func TestBuyWearAndTakeOff(t *testing.T) {
 	m := pick(t, shrineWith(t, 100), "peach-staff")
 	m, _ = m.Update(enter)
-	if m.noteErr || m.kit.Worn["weapon"] != "peach-staff" || m.wallet.Tongqian != 20 {
-		t.Fatalf("after buying the staff: %q, worn %v, purse %+v", m.note, m.kit.Worn, m.wallet)
+	if m.noteErr || m.shelf.Kit.Worn["weapon"] != "peach-staff" || m.shelf.Wallet.Tongqian != 20 {
+		t.Fatalf("after buying the staff: %q, worn %v, purse %+v", m.note, m.shelf.Kit.Worn, m.shelf.Wallet)
 	}
 	if !strings.Contains(m.View(), "+3 damage per hit") {
 		t.Errorf("character sheet doesn't show the staff:\n%s", m.View())
 	}
 	m, _ = m.Update(enter)
-	if m.kit.Worn["weapon"] != "" || m.wallet.Tongqian != 20 {
-		t.Fatalf("enter on worn gear should take it off for free: worn %v, purse %+v", m.kit.Worn, m.wallet)
+	if m.shelf.Kit.Worn["weapon"] != "" || m.shelf.Wallet.Tongqian != 20 {
+		t.Fatalf("enter on worn gear should take it off for free: worn %v, purse %+v", m.shelf.Kit.Worn, m.shelf.Wallet)
 	}
 	m = pick(t, m, "talisman")
 	m, _ = m.Update(enter)
-	if !m.noteErr || !strings.Contains(m.note, "100 more 铜钱") || len(m.kit.Owned) != 1 {
-		t.Errorf("buying beyond the purse: %q, owned %v", m.note, m.kit.Owned)
+	if !m.noteErr || !strings.Contains(m.note, "100 more 铜钱") || len(m.shelf.Kit.Owned) != 1 {
+		t.Errorf("buying beyond the purse: %q, owned %v", m.note, m.shelf.Kit.Owned)
 	}
 	m = pick(t, m, "demon-mirror")
 	m, _ = m.Update(enter)
@@ -74,7 +74,7 @@ func TestCraftFromMaterials(t *testing.T) {
 	}
 	m = m.Refresh()
 	m, _ = m.Update(enter)
-	if m.noteErr || m.kit.Worn["robe"] != "hide-vest" || m.wallet.Tongqian != 80 {
-		t.Errorf("crafted: %q, worn %v, purse %+v", m.note, m.kit.Worn, m.wallet)
+	if m.noteErr || m.shelf.Kit.Worn["robe"] != "hide-vest" || m.shelf.Wallet.Tongqian != 80 {
+		t.Errorf("crafted: %q, worn %v, purse %+v", m.note, m.shelf.Kit.Worn, m.shelf.Wallet)
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/therealsiege/tuilaoshi/internal/bonds"
 	"github.com/therealsiege/tuilaoshi/internal/claude"
 	"github.com/therealsiege/tuilaoshi/internal/journey"
+	"github.com/therealsiege/tuilaoshi/internal/pinyin"
 	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
 
@@ -150,14 +151,14 @@ func (c *Core) BondScene(name string, n int) (string, error) {
 		return "", errors.New(why)
 	}
 	sc := m.Bond.Scenes[n]
-	g, err := c.glosser(journey.StoryGlossary())
+	g, err := c.glosser(journey.StoryGlossary(), pinyin.NewDict())
 	if err != nil {
 		return "", err
 	}
 	lines := []readingLine{}
 	for _, l := range strings.Split(strings.TrimSpace(sc.Text), "\n") {
 		if l = strings.TrimSpace(l); l != "" {
-			lines = append(lines, readingLine{Tokens: g.split(l)})
+			lines = append(lines, readingLine{Tokens: g(l, "")})
 		}
 	}
 	data, err := json.Marshal(map[string]any{"title": sc.Title, "englishTitle": sc.EnglishTitle, "lines": lines, "english": strings.TrimSpace(sc.English)})
@@ -194,11 +195,11 @@ func (c *Core) toTalk(note string) (string, error) {
 	for _, w := range t.Words {
 		out.Words = append(out.Words, talkWord{w.Chinese, w.Pinyin, w.English})
 	}
-	g, gerr := c.glosser(t.Words)
+	g, gerr := c.glosser(t.Words, pinyin.NewDict())
 	for _, h := range t.Shown() {
 		l := talkLine{You: h.Role == "user", Text: h.Content, Tokens: []token{{Text: h.Content}}}
 		if gerr == nil {
-			l.Tokens = g.split(h.Content)
+			l.Tokens = g(h.Content, "")
 		}
 		out.Lines = append(out.Lines, l)
 	}

@@ -2,11 +2,8 @@ package main
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -46,37 +43,14 @@ func serverURL() string {
 	return DefaultServer
 }
 
-// session is this Mac's pairing with the game's server, kept in
-// ~/.config/tuilaoshi/session.json, readable only by the learner.
-type session struct {
-	Base   string `json:"base"`
-	Token  string `json:"token"`
-	Device string `json:"device"`
-}
-
-func sessionPath() (string, error) {
-	home, err := os.UserHomeDir()
-	return filepath.Join(home, ".config", "tuilaoshi", "session.json"), err
-}
-
-// loadSession reads the pairing, or nil when this Mac isn't paired.
-func loadSession() (*session, error) {
-	path, err := sessionPath()
+// loadSession reads this Mac's pairing with the game's server
+// (remote.SavedPath), or nil when this Mac isn't paired.
+func loadSession() (*remote.Saved, error) {
+	path, err := remote.SavedPath()
 	if err != nil {
 		return nil, err
 	}
-	data, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var s session
-	if err := json.Unmarshal(data, &s); err != nil || s.Token == "" || s.Base == "" {
-		return nil, fmt.Errorf("%s is damaged; pair again with -pair", path)
-	}
-	return &s, nil
+	return remote.LoadSaved(path)
 }
 
 // pair claims a code shown on the phone, so this Mac syncs through the
@@ -91,18 +65,11 @@ func pair(base, code string) error {
 	if err != nil {
 		return err
 	}
-	path, err := sessionPath()
+	path, err := remote.SavedPath()
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	data, err := json.Marshal(session{Base: base, Token: got.Token, Device: got.Device})
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(path, data, 0o600)
+	return remote.Saved{Base: base, Token: got.Token, Device: got.Device}.Save(path)
 }
 
 // syncProgress merges the other devices' progress in and writes this

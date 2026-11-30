@@ -4,24 +4,21 @@
 package collection
 
 import (
-	"errors"
-	"fmt"
-	"slices"
-
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/therealsiege/tuilaoshi/internal/audio"
+	rules "github.com/therealsiege/tuilaoshi/internal/collection"
 	"github.com/therealsiege/tuilaoshi/internal/journey"
 	"github.com/therealsiege/tuilaoshi/internal/ui"
 	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
 
-type tab int
+type tab = rules.Tab
 
 const (
-	tabEnemies tab = iota
-	tabCharacters
+	tabEnemies    = rules.Enemies
+	tabCharacters = rules.Characters
 )
 
 // Model is the collection view model.
@@ -29,9 +26,7 @@ type Model struct {
 	store   *wiki.Store
 	gkeys   ui.GlobalKeys
 	tab     tab
-	sets    [2][]journey.CardSet
-	got     [2]map[string]bool // collected members, per tab
-	claimed []string
+	book    rules.Book // the sets, what is collected and what is claimed
 	cursor  [2]int
 	offset  [2]int
 	note    string
@@ -56,19 +51,9 @@ func (m Model) SetSize(w, h int) Model {
 
 // Refresh reloads the enemies beaten and the characters mastered.
 func (m Model) Refresh() Model {
-	pages, pagesErr := m.store.ListPages()
-	c, colErr := m.store.Collection()
-	m.loadErr = errors.Join(pagesErr, colErr)
-	m.sets[tabEnemies] = journey.EnemySets()
-	m.sets[tabCharacters] = journey.RadicalSets(pages)
-	m.got[tabEnemies] = map[string]bool{}
-	for _, d := range c.Defeated {
-		m.got[tabEnemies][d] = true
-	}
-	m.got[tabCharacters] = journey.MasteredCharacters(pages)
-	m.claimed = c.Claimed
+	m.book, m.loadErr = rules.Load(m.store)
 	for t := range m.cursor {
-		m.cursor[t] = min(m.cursor[t], max(len(m.sets[t])-1, 0))
+		m.cursor[t] = min(m.cursor[t], max(len(m.book.Sets[t])-1, 0))
 	}
 	m.note = ""
 	return m
@@ -101,10 +86,10 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 
 func (m *Model) move(by int) {
 	t := m.tab
-	if len(m.sets[t]) == 0 {
+	if len(m.book.Sets[t]) == 0 {
 		return
 	}
-	m.cursor[t] = min(max(m.cursor[t]+by, 0), len(m.sets[t])-1)
+	m.cursor[t] = min(max(m.cursor[t]+by, 0), len(m.book.Sets[t])-1)
 	rows := m.listRows()
 	if m.cursor[t] < m.offset[t] {
 		m.offset[t] = m.cursor[t]
@@ -115,29 +100,19 @@ func (m *Model) move(by int) {
 
 // claim pays the selected set's reward once it is complete.
 func (m Model) claim() Model {
-	if len(m.sets[m.tab]) == 0 {
+	if len(m.book.Sets[m.tab]) == 0 {
 		return m
 	}
-	s := m.sets[m.tab][m.cursor[m.tab]]
-	switch have := s.Have(m.got[m.tab]); {
-	case slices.Contains(m.claimed, s.ID):
-		m.note, m.noteErr = "Already claimed.", false
-	case have < len(s.Members):
-		m.note, m.noteErr = fmt.Sprintf("%d more to complete this set.", len(s.Members)-have), true
-	default:
-		if _, err := m.store.Claim(s.ID, wiki.Wallet(s.Reward)); err != nil {
-			m.note, m.noteErr = err.Error(), true
-			return m
-		}
+	note, isErr, paid := rules.Claim(m.store, m.book, m.tab, m.cursor[m.tab])
+	if paid {
 		ui.Cue(audio.Coins)
 		m = m.Refresh()
-		m.note, m.noteErr = "Set complete! The Earth God pays "+priceText(s.Reward)+".", false
 	}
+	m.note, m.noteErr = note, isErr
 	return m
 }
 
 // status counts what set s has, and whether it is complete and claimed.
 func (m Model) status(t tab, s journey.CardSet) (have int, complete, claimed bool) {
-	have = s.Have(m.got[t])
-	return have, have == len(s.Members), slices.Contains(m.claimed, s.ID)
+	return m.book.Status(t, s)
 }

@@ -84,7 +84,7 @@ func verdictWord(passed bool) string {
 
 // timeLeft is the section's time left as m:ss.
 func (m Model) timeLeft() string {
-	left := m.mock.deadline.Sub(m.clock())
+	left := m.mock.Deadline.Sub(m.clock())
 	if left < 0 {
 		left = 0
 	}
@@ -97,7 +97,7 @@ func (m Model) viewMockSection() string {
 	t := m.mock
 	it := m.current()
 	fmt.Fprintf(&b, "  %s  %s\n\n", ui.SubtitleStyle.Render(fmt.Sprintf("%s · HSK%d · %d of %d",
-		assess.SectionNames[t.section], t.test.Level, t.item+1, len(t.items[t.section]))), ui.MutedStyle.Render(m.timeLeft()))
+		assess.SectionNames[t.Section], t.Test.Level, t.Item+1, len(t.Items[t.Section]))), ui.MutedStyle.Render(m.timeLeft()))
 	if it.Text != "" {
 		b.WriteString(ui.ChineseStyle.Render(ui.WrapIndent(it.Text, m.width)) + "\n\n")
 	}
@@ -122,8 +122,8 @@ func (m Model) viewMockSection() string {
 			help = "  ↑↓ choose · 1-4 answer · tab hear again · esc stop (nothing saved)"
 		}
 	}
-	if t.last != "" {
-		lines := strings.Split(ui.WrapIndent("last: "+t.last, m.width), "\n")
+	if t.Last != "" {
+		lines := strings.Split(ui.WrapIndent("last: "+t.Last, m.width), "\n")
 		b.WriteString("\n" + ui.MutedStyle.Render(strings.Join(lines[:min(lastLines, len(lines))], "\n")) + "\n")
 	}
 	if t.audioErr != nil {
@@ -155,7 +155,7 @@ func (m Model) viewChoices(it assess.Item) string {
 func (m Model) viewTiles(it assess.Item) string {
 	placed := map[int]bool{}
 	sentence := ""
-	for _, p := range m.mock.placed {
+	for _, p := range m.mock.Placed {
 		placed[p] = true
 		sentence += it.Tiles[p]
 	}
@@ -188,20 +188,20 @@ func (m Model) viewTiles(it assess.Item) string {
 func (m Model) viewMockDone() string {
 	var b strings.Builder
 	t := m.mock
-	fmt.Fprintf(&b, "  %s\n\n", ui.SubtitleStyle.Render(fmt.Sprintf("Mock test 模拟考 · HSK%d", t.test.Level)))
-	for s, sc := range t.scores {
+	fmt.Fprintf(&b, "  %s\n\n", ui.SubtitleStyle.Render(fmt.Sprintf("Mock test 模拟考 · HSK%d", t.Test.Level)))
+	for s, sc := range t.Scores {
 		mark := fmt.Sprintf("%3d / 100", sc.Score())
 		if sc.Skipped {
-			mark = ui.MutedStyle.Render("skipped: " + t.why[s])
+			mark = ui.MutedStyle.Render("skipped: " + t.Why[s])
 		}
 		fmt.Fprintf(&b, "  %-16s %s\n", assess.SectionNames[s], mark)
 	}
 	b.WriteString("\n")
-	if t.most == 0 {
+	if t.Most == 0 {
 		b.WriteString(ui.WrapIndent("Nothing could be sat: the wiki needs more pages at this level.", m.width) + "\n\n")
 	} else {
-		fmt.Fprintf(&b, "  Total %d / %d · pass mark %d · %s\n", t.total, t.most, (t.most*assess.MockPassPercent+99)/100, verdictWord(t.passed))
-		b.WriteString(ui.WrapIndent(assess.Verdict(t.test.Level, t.passed, t.estimate), m.width) + "\n\n")
+		fmt.Fprintf(&b, "  Total %d / %d · pass mark %d · %s\n", t.Total, t.Most, (t.Most*assess.MockPassPercent+99)/100, verdictWord(t.Passed))
+		b.WriteString(ui.WrapIndent(assess.Verdict(t.Test.Level, t.Passed, t.Estimate), m.width) + "\n\n")
 	}
 	b.WriteString(m.viewSittings())
 	b.WriteString(ui.HelpStyle.Render("  m another sitting · enter dashboard · esc back"))

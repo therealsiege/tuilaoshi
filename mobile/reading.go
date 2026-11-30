@@ -191,6 +191,17 @@ func (c *Core) glosser(vocab []model.Card, dict *pinyin.Dict) (func(text, linePi
 	}, nil
 }
 
+// pinyinOf is text's pinyin, word by word as gloss reads it.
+func pinyinOf(gloss func(text, linePinyin string) []token, text string) string {
+	var parts []string
+	for _, t := range gloss(text, "") {
+		if t.Pinyin != "" {
+			parts = append(parts, t.Pinyin)
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
 // Gloss splits a line of Chinese met on the road or in town into words,
 // as JSON tokens like Reading's, each glossed with pinyin and English by
 // the learner's decks and the journey's story words where they know it.

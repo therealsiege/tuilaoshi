@@ -9,6 +9,21 @@ export interface DeviceExport {
   files: ExportFiles;
 }
 
+// One file of the course content (see lib/content.ts): text kept in the
+// database, binary in the blob store under blobPath.
+export interface ContentEntry {
+  path: string; // relative to wiki/private/courses, its course first
+  sha256: string;
+  size: number;
+  contentType: string;
+  updated: string; // RFC 3339
+}
+
+export interface ContentFile extends ContentEntry {
+  body: string | null;
+  blobPath: string | null;
+}
+
 export type ClaimResult =
   | { ok: true; user: string }
   | { ok: false; reason: "missing" | "expired" | "used" | "same-device" };
@@ -29,6 +44,14 @@ export interface Store {
   // also covers the user's paired devices; null forgets it.
   setAccountEmail(user: string, email: string | null, now: Date): Promise<void>;
   accountEmail(user: string): Promise<string | null>;
+  listContent(): Promise<ContentEntry[]>;
+  getContent(path: string): Promise<ContentFile | null>;
+  // putContent saves a file and returns the one it replaced, if any.
+  putContent(file: ContentFile): Promise<ContentFile | null>;
+  // deleteContent removes a file and returns it, or null if there was none.
+  deleteContent(path: string): Promise<ContentFile | null>;
+  // blobInUse reports whether any file still points at a blob.
+  blobInUse(blobPath: string): Promise<boolean>;
   // deleteAccount removes everything kept for user (exports, pairing codes,
   // recorded email, the user's counters) and moves its token version on, so
   // every token issued before stops working. Deleting twice is harmless.
@@ -56,8 +79,9 @@ export class MemoryStore implements Store {
   private pairings = new Map<string, Pairing>();
   private exports = new Map<string, Map<string, DeviceExport>>();
   private counters = new Map<string, number>();
-  private versions = new Map<string, number>();
   private emails = new Map<string, { email: string; updated: Date }>();
+  private content = new Map<string, ContentFile>();
+  private versions = new Map<string, number>();
 
   async createPairing(code: string, user: string, device: string, expiresAt: Date, now: Date) {
     const old = this.pairings.get(code);
@@ -120,5 +144,32 @@ export class MemoryStore implements Store {
 
   async tokenVersion(user: string) {
     return this.versions.get(user) ?? 0;
+  }
+
+  async listContent(): Promise<ContentEntry[]> {
+    return [...this.content.values()]
+      .map(({ path, sha256, size, contentType, updated }) => ({ path, sha256, size, contentType, updated }))
+      .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  }
+
+  async getContent(path: string) {
+    const f = this.content.get(path);
+    return f ? { ...f } : null;
+  }
+
+  async putContent(file: ContentFile) {
+    const old = this.content.get(file.path) ?? null;
+    this.content.set(file.path, { ...file });
+    return old;
+  }
+
+  async deleteContent(path: string) {
+    const old = this.content.get(path) ?? null;
+    this.content.delete(path);
+    return old;
+  }
+
+  async blobInUse(blobPath: string) {
+    return [...this.content.values()].some((f) => f.blobPath === blobPath);
   }
 }
