@@ -155,7 +155,14 @@ struct DiaryView: View {
     @State private var note: String?
 
     /// Today's entry is in the diary.
-    private var written: Bool { entries.first?.date == DiaryView.today() }
+    private var written: Bool { DiaryView.written(last: entries.first?.date) }
+
+    /// Whether an entry dated last is now's, by the engine's rule
+    /// (wiki.DiaryWritten): a date up to two days ahead counts too.
+    nonisolated static func written(last: String?, now: Date = .now) -> Bool {
+        guard let last, let ahead = Calendar.current.date(byAdding: .day, value: 2, to: now) else { return false }
+        return last >= today(now) && last <= today(ahead)
+    }
 
     nonisolated static func today(_ now: Date = .now) -> String {
         let f = DateFormatter()

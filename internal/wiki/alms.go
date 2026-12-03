@@ -58,6 +58,19 @@ func (s *Store) Diary() ([]DiaryEntry, error) {
 	return rec.Diary, err
 }
 
+// DiaryWritten reports whether now's entry is in the diary. An entry dated
+// a little ahead counts too: it was written where it was already tomorrow
+// (before flying west, or by an iPhone that kept UTC days), and a second
+// one now would put the diary out of order and leave two of one date. A
+// date further ahead is a clock that was wrong, and closes nothing.
+func DiaryWritten(entries []DiaryEntry, now time.Time) bool {
+	if len(entries) == 0 {
+		return false
+	}
+	last := entries[len(entries)-1].Date
+	return last >= now.Format(dateFmt) && last <= now.AddDate(0, 0, 2).Format(dateFmt)
+}
+
 // WriteDiary adds an entry to the travel diary.
 func (s *Store) WriteDiary(e DiaryEntry) error {
 	rec, err := s.readJourney()

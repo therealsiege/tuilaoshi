@@ -45,8 +45,7 @@ func DiaryDay(store *wiki.Store, now time.Time) (day int, written bool, err erro
 		return 0, false, err
 	}
 	t, _, err := journey.LoadTrail(store, cleared)
-	written = len(entries) > 0 && entries[len(entries)-1].Date == now.Format("2006-01-02")
-	return t.Day, written, err
+	return t.Day, wiki.DiaryWritten(entries, now), err
 }
 
 // KeepDiaryEntry keeps a passing entry and lifts the party's morale on the
