@@ -65,6 +65,33 @@ final class StudyUITests: XCTestCase {
         }
     }
 
+    /// The Random Mix asks three cards, each in its own mode, by touch.
+    func testTheRandomMixAnswersCardsInMixedModes() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-fresh-progress", "-quiet"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["camp.due"].waitForExistence(timeout: 30))
+        app.buttons["door.study"].tap()
+        let mix = app.buttons["mode.random"]
+        for _ in 0..<4 where !mix.isHittable { app.swipeUp() }
+        mix.tap()
+        for n in 1...3 {
+            let check = app.buttons["Check"], show = app.buttons["Show answer"]
+            let asked = NSPredicate { _, _ in check.exists || show.exists }
+            wait(for: [XCTNSPredicateExpectation(predicate: asked, object: nil)], timeout: 10)
+            if check.exists {
+                app.textFields.firstMatch.tap()
+                app.textFields.firstMatch.typeText("书\n")
+            } else {
+                show.tap()
+            }
+            XCTAssertTrue(app.buttons["Good"].waitForExistence(timeout: 5), "card \(n): rating buttons after the answer")
+            app.buttons["Good"].tap()
+        }
+        shot(app, "random-mix")
+    }
+
     /// Settings turn the voice off, and it stays off: settings live in the
     /// progress file, which also syncs them with the Mac.
     func testVoicesCanBeTurnedOff() throws {
