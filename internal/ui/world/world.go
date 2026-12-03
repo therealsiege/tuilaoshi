@@ -299,3 +299,9 @@ func (m Model) answer(k tea.KeyMsg) Model {
 	}
 	return m
 }
+
+// Claude's answers reach a town that was left (ui.Reply).
+func (gradeMsg) ReplyTo() ui.View     { return ui.ViewWorld }
+func (haggleMsg) ReplyTo() ui.View    { return ui.ViewWorld }
+func (eyesReplyMsg) ReplyTo() ui.View { return ui.ViewWorld }
+func (errandMsg) ReplyTo() ui.View    { return ui.ViewWorld }
