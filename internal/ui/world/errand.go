@@ -2,6 +2,7 @@ package world
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -103,7 +104,9 @@ func (m Model) onErrand(msg errandMsg) Model {
 		m.note = "Couldn't reach Claude: " + msg.err.Error()
 		return m
 	}
-	if err := e.Hear(m.store, msg.reply, m.now()); err != nil {
+	if err := e.Hear(m.store, msg.reply, m.now()); errors.Is(err, claude.ErrNoReply) {
+		m.note = "Couldn't hear them: " + err.Error()
+	} else if err != nil {
 		m.loadErr = err
 	}
 	if e.over() {

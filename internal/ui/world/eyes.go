@@ -175,7 +175,10 @@ func (m Model) onEyesReply(r eyesReplyMsg) Model {
 		m.note = "Couldn't reach Claude: " + r.err.Error()
 		return m
 	}
-	e.Hear(r.who, r.reply)
+	if err := e.Hear(r.who, r.reply); err != nil {
+		m.note = "Couldn't hear the villager: " + err.Error()
+		return m
+	}
 	if e.Asked >= journey.MysteryQuestions {
 		e.asking = false
 		m.input.Blur()

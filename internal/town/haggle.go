@@ -74,7 +74,8 @@ func NewHaggle(t journey.Town) *Haggle {
 
 // Say puts an argument to the merchant, spending a round, and returns the
 // merchant's system prompt and the talk before it, for the Talker; the
-// reply goes to Hear. With no rounds left it is ErrLastPrice.
+// reply goes to Hear, or a failed call to Unsay. With no rounds left it
+// is ErrLastPrice.
 func (h *Haggle) Say(said string) (string, []claude.ChatMessage, error) {
 	if h.Rounds >= HaggleRounds {
 		return "", nil, ErrLastPrice
@@ -86,16 +87,28 @@ func (h *Haggle) Say(said string) (string, []claude.ChatMessage, error) {
 	return fmt.Sprintf(merchantPrompt, h.Town.Name, HaggleBundle, h.Price, h.Floor), history, nil
 }
 
+// Unsay takes back what was said when the call failed: it costs no round.
+func (h *Haggle) Unsay() {
+	h.Rounds--
+	h.Lines, h.History = h.Lines[:len(h.Lines)-1], h.History[:len(h.History)-1]
+}
+
 // Hear takes the merchant's answer; a rude buyer pays at most a fifth more.
-func (h *Haggle) Hear(reply string) {
+// One with no Chinese in it takes back what was said (claude.ErrNoReply).
+func (h *Haggle) Hear(reply string) error {
 	zh, en, price := ParseHaggle(reply, h.Price, h.Floor)
+	if zh == "" {
+		h.Unsay()
+		return claude.ErrNoReply
+	}
 	h.Price = min(price, h.Price*12/10)
 	h.Lines = append(h.Lines, Line{true, zh, en})
 	h.History = append(h.History, claude.ChatMessage{Role: "assistant", Content: zh})
+	return nil
 }
 
 // Talk says an argument and hears the answer through talk; a failed call
-// is taken back and costs no round.
+// or a blank answer is taken back and costs no round.
 func (h *Haggle) Talk(ctx context.Context, talk Talker, said string) error {
 	system, history, err := h.Say(said)
 	if err != nil {
@@ -103,12 +116,10 @@ func (h *Haggle) Talk(ctx context.Context, talk Talker, said string) error {
 	}
 	reply, err := talk(ctx, system, history, said)
 	if err != nil {
-		h.Rounds--
-		h.Lines, h.History = h.Lines[:len(h.Lines)-1], h.History[:len(h.History)-1]
+		h.Unsay()
 		return err
 	}
-	h.Hear(reply)
-	return nil
+	return h.Hear(reply)
 }
 
 // Buy buys the sack at the price on offer, keeping the deed for the
