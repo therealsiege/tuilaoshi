@@ -208,3 +208,61 @@ func TestAHuntIsAcceptedThenCollected(t *testing.T) {
 		t.Errorf("state %v %d", taken, beaten)
 	}
 }
+
+// spoilTrail leaves the trail unreadable, so what is bought can't be kept.
+func spoilTrail(t *testing.T, s *wiki.Store) {
+	t.Helper()
+	if err := s.SaveTrail("spoilt"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCoinsComeBackWhenWhatTheyBoughtIsntKept(t *testing.T) {
+	tw := changan(t)
+	h := NewHaggle(tw)
+	for name, buy := range map[string]func(*wiki.Store) (string, error){
+		"food":     func(s *wiki.Store) (string, error) { return Buy(s, tw, 0) },
+		"inn":      func(s *wiki.Store) (string, error) { return Rest(s, tw) },
+		"offering": func(s *wiki.Store) (string, error) { return Offer(s, tw, day) },
+		"haggle":   func(s *wiki.Store) (string, error) { return h.Buy(s, day) },
+	} {
+		s := store(t, 500)
+		spoilTrail(t, s)
+		if note, err := buy(s); err == nil || note != "" || purse(t, s) != 500 {
+			t.Errorf("%s: %q %v, purse %d, want an error and 500", name, note, err, purse(t, s))
+		}
+	}
+	if h.Bought {
+		t.Error("a sack that wasn't kept counts as bought")
+	}
+}
+
+func TestAMaterialComesBackWhenItsFoodIsntKept(t *testing.T) {
+	s := store(t, 0)
+	if err := s.AddMaterials([]string{"jade"}); err != nil {
+		t.Fatal(err)
+	}
+	spoilTrail(t, s)
+	note, err := Trade(s)
+	held, herr := s.Materials()
+	if err == nil || note != "" || herr != nil || held["jade"] != 1 {
+		t.Errorf("trade %q %v, held %v %v", note, err, held, herr)
+	}
+}
+
+func TestAStoreErrorIsNotAnEmptyPurse(t *testing.T) {
+	tw := changan(t)
+	h := NewHaggle(tw)
+	for name, buy := range map[string]func(*wiki.Store) (string, error){
+		"food":   func(s *wiki.Store) (string, error) { return Buy(s, tw, 0) },
+		"haggle": func(s *wiki.Store) (string, error) { return h.Buy(s, day) },
+	} {
+		s := store(t, 500)
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if note, err := buy(s); err == nil || note != "" {
+			t.Errorf("%s with the progress closed: %q %v", name, note, err)
+		}
+	}
+}

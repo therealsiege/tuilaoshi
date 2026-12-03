@@ -74,7 +74,8 @@ func NewHaggle(t journey.Town) *Haggle {
 
 // Say puts an argument to the merchant, spending a round, and returns the
 // merchant's system prompt and the talk before it, for the Talker; the
-// reply goes to Hear. With no rounds left it is ErrLastPrice.
+// reply goes to Hear, or a failed call to Unsay. With no rounds left it
+// is ErrLastPrice.
 func (h *Haggle) Say(said string) (string, []claude.ChatMessage, error) {
 	if h.Rounds >= HaggleRounds {
 		return "", nil, ErrLastPrice
@@ -86,16 +87,28 @@ func (h *Haggle) Say(said string) (string, []claude.ChatMessage, error) {
 	return fmt.Sprintf(merchantPrompt, h.Town.Name, HaggleBundle, h.Price, h.Floor), history, nil
 }
 
+// Unsay takes back what was said when the call failed: it costs no round.
+func (h *Haggle) Unsay() {
+	h.Rounds--
+	h.Lines, h.History = h.Lines[:len(h.Lines)-1], h.History[:len(h.History)-1]
+}
+
 // Hear takes the merchant's answer; a rude buyer pays at most a fifth more.
-func (h *Haggle) Hear(reply string) {
+// One with no Chinese in it takes back what was said (claude.ErrNoReply).
+func (h *Haggle) Hear(reply string) error {
 	zh, en, price := ParseHaggle(reply, h.Price, h.Floor)
+	if zh == "" {
+		h.Unsay()
+		return claude.ErrNoReply
+	}
 	h.Price = min(price, h.Price*12/10)
 	h.Lines = append(h.Lines, Line{true, zh, en})
 	h.History = append(h.History, claude.ChatMessage{Role: "assistant", Content: zh})
+	return nil
 }
 
 // Talk says an argument and hears the answer through talk; a failed call
-// is taken back and costs no round.
+// or a blank answer is taken back and costs no round.
 func (h *Haggle) Talk(ctx context.Context, talk Talker, said string) error {
 	system, history, err := h.Say(said)
 	if err != nil {
@@ -103,28 +116,31 @@ func (h *Haggle) Talk(ctx context.Context, talk Talker, said string) error {
 	}
 	reply, err := talk(ctx, system, history, said)
 	if err != nil {
-		h.Rounds--
-		h.Lines, h.History = h.Lines[:len(h.Lines)-1], h.History[:len(h.History)-1]
+		h.Unsay()
 		return err
 	}
-	h.Hear(reply)
-	return nil
+	return h.Hear(reply)
 }
 
 // Buy buys the sack at the price on offer, keeping the deed for the
 // gazette.
 func (h *Haggle) Buy(s *wiki.Store, now time.Time) (string, error) {
-	if err := s.Spend(wiki.Wallet{Tongqian: h.Price}); err != nil {
+	food := 0
+	ok, err := pay(s, h.Price, func() error {
+		return WithTrail(s, func(tr *journey.Trail, _ []string) {
+			tr.Food += HaggleBundle
+			food = tr.Food
+		})
+	})
+	switch {
+	case err != nil:
+		return "", err
+	case !ok:
 		return fmt.Sprintf("The sack is %d 铜钱: not enough in the purse.", h.Price), nil
 	}
-	deed := s.AddDeed(wiki.Deed{Date: Day(now), Kind: wiki.DeedHaggle, Town: h.Town.ID, What: fmt.Sprintf("%d份斋饭", HaggleBundle), Coins: h.Price})
-	food := 0
-	trail := WithTrail(s, func(tr *journey.Trail, _ []string) {
-		tr.Food += HaggleBundle
-		food = tr.Food
-	})
 	h.Bought = true
-	return fmt.Sprintf("Bought %d 斋饭 for %d 铜钱: %d now.", HaggleBundle, h.Price, food), errors.Join(deed, trail)
+	deed := s.AddDeed(wiki.Deed{Date: Day(now), Kind: wiki.DeedHaggle, Town: h.Town.ID, What: fmt.Sprintf("%d份斋饭", HaggleBundle), Coins: h.Price})
+	return fmt.Sprintf("Bought %d 斋饭 for %d 铜钱: %d now.", HaggleBundle, h.Price, food), deed
 }
 
 // ParseHaggle reads the merchant's reply: the Chinese, its English and the
@@ -134,14 +150,15 @@ func ParseHaggle(reply string, current, floor int) (zh, en string, price int) {
 	var said []string
 	for _, line := range strings.Split(reply, "\n") {
 		line = strings.TrimSpace(line)
-		switch {
-		case strings.HasPrefix(line, "EN:"):
-			en = strings.TrimSpace(strings.TrimPrefix(line, "EN:"))
-		case strings.HasPrefix(line, "PRICE:"):
-			if n, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(line, "PRICE:"))); err == nil {
+		if v, ok := journey.ReplyField(line, "EN"); ok {
+			en = v
+		} else if v, ok := journey.ReplyField(line, "PRICE"); ok {
+			// "25" or "25 铜钱".
+			digits := strings.IndexFunc(v+" ", func(r rune) bool { return r < '0' || r > '9' })
+			if n, err := strconv.Atoi(v[:digits]); err == nil {
 				price = n
 			}
-		case line != "":
+		} else if line != "" {
 			said = append(said, line)
 		}
 	}

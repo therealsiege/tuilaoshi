@@ -223,6 +223,7 @@ extension Engine {
 struct CampFightsPanel: View {
     @Environment(Engine.self) private var engine
     @State private var fights: CampFights?
+    @State private var failed: String?
     @State private var fighting: BattleStart?
     @State private var opened = false
 
@@ -235,9 +236,10 @@ struct CampFightsPanel: View {
                     if let n = fights.nightmare { foe("梦魇", n, start: .nightmare, id: "camp.nightmare") }
                 }
             }
+            if let failed { LoadNote(what: "Fights at camp", message: failed) { await load() } }
         }
         .task(id: engine.status) {
-            fights = try? await engine.campFights()
+            await load()
             // UI tests open the tribulation straight from camp.
             if case .ready = engine.status, !opened, ProcessInfo.processInfo.arguments.contains("-open-tribulation") {
                 opened = true
@@ -248,9 +250,20 @@ struct CampFightsPanel: View {
             BattleView(start: start) {
                 fighting = nil
                 await engine.refresh()
-                fights = try? await engine.campFights()
+                await load()
             }
             .environment(engine)
+        }
+    }
+
+    /// A failed refresh keeps the panel as it was, and says why.
+    private func load() async {
+        guard case .ready = engine.status else { return }
+        do {
+            fights = try await engine.campFights()
+            failed = nil
+        } catch {
+            failed = error.localizedDescription
         }
     }
 
