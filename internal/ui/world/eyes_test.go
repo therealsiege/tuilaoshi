@@ -180,3 +180,25 @@ func TestFieryEyesScreen(t *testing.T) {
 	m, _ = m.Update(press("e"))
 	uitest.Golden(t, "eyes", m.View())
 }
+
+func TestALateVillagerAfterTheFightStartsIsIgnored(t *testing.T) {
+	var prompts []string
+	m := villagersAt(t, &prompts)
+	m, _ = m.Update(press("1"))
+	m.input.SetValue("你昨天在哪儿？")
+	m, reply := m.Update(enter)
+	m, _ = m.Update(esc)
+	m, _ = m.Update(press("a"))
+	m, _ = m.Update(press(string(rune('1' + m.eyes.Demon))))
+	if m.eyes.Accused < 0 || m.eyes.Foe == nil {
+		t.Fatalf("not unmasked: %+v", m.eyes.Rumour)
+	}
+	m, fight := m.Update(enter) // into the fight: the mystery is closed
+	if fight == nil {
+		t.Fatal("no fight")
+	}
+	m, _ = m.Update(reply()) // indexed past the closed mystery's talks
+	if m.eyes.waiting || m.eyes.Town != "" {
+		t.Errorf("a late answer opened the mystery again: %+v", m.eyes)
+	}
+}

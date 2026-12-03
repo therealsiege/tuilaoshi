@@ -58,6 +58,8 @@ type Model struct {
 	grader   town.Grader
 	input    input.Model
 	grading  bool
+	since    int // the first of the calls made in this journey
+	calls    int // calls made to Claude, to tell whose an answer is
 	feedback string
 
 	stones []string       // towns whose stone is open
@@ -124,6 +126,15 @@ func (m Model) OpenTown(id string) Model {
 		}
 	}
 	return m
+}
+
+// NewJourney forgets what was under way in the journey played before: an
+// answer still to come isn't for this one.
+func (m Model) NewJourney() Model {
+	m.calls++
+	m.since, m.screen, m.grading = m.calls, screenTown, false
+	m.haggle, m.errand, m.eyes = nil, nil, eyes{talker: m.eyes.talker, keyed: m.eyes.keyed}
+	return m.Refresh()
 }
 
 // Refresh reloads the quests' states, the stones opened and the hunts.
@@ -269,6 +280,8 @@ func (m Model) openQuest() Model {
 		return m
 	}
 	m.screen, m.answered, m.note, m.feedback = screenQuest, -1, "", ""
+	m.grading = false
+	m.calls++ // a grade still to come is for another visit
 	if q.Hunting() {
 		return m
 	}

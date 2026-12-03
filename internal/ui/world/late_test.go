@@ -1,0 +1,106 @@
+package world
+
+import (
+	"context"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/therealsiege/tuilaoshi/internal/claude"
+	"github.com/therealsiege/tuilaoshi/internal/wiki"
+)
+
+// sentRequest is a town whose writing request was answered (the grade is
+// in cmd), with the request's index.
+func sentRequest(t *testing.T, score int) (Model, tea.Cmd, int) {
+	t.Helper()
+	m := worldAt(t, 11)
+	m.grader = func(context.Context, string, string, string) (int, string, error) { return score, "好", nil }
+	for i, q := range m.towns[m.town].Quests {
+		if q.Writing() {
+			m.quest = i
+		}
+	}
+	at := m.quest
+	m, _ = m.Update(enter)
+	m.input.SetValue("大便宜")
+	m, cmd := m.Update(enter)
+	if cmd == nil {
+		t.Fatal("not sent")
+	}
+	return m, cmd, at
+}
+
+func TestALateGradePaysTheRequestItAnswers(t *testing.T) {
+	m, grade, at := sentRequest(t, 2)
+	m, _ = m.Update(esc)
+	m.quest = 0
+	m, _ = m.Update(enter) // another request
+	other, wrote := m.towns[m.town].Quests[0], m.towns[m.town].Quests[at]
+	m, _ = m.Update(grade())
+	if m.answered >= 0 {
+		t.Error("the open request was answered by another's grade")
+	}
+	w, err := m.store.Wallet()
+	if err != nil || w.Tongqian != wrote.Pay(2) || m.states[wrote.ID] != wiki.QuestDone || m.states[other.ID] == wiki.QuestDone {
+		t.Errorf("purse %+v %v, states %v", w, err, m.states)
+	}
+}
+
+func TestALateMissLeavesAReopenedRequestAlone(t *testing.T) {
+	m, grade, at := sentRequest(t, 0)
+	m, _ = m.Update(esc)
+	m.quest = at
+	m, _ = m.Update(enter)
+	if m.grading {
+		t.Fatal("a reopened request can't be sent")
+	}
+	if m, _ = m.Update(grade()); m.feedback != "" {
+		t.Errorf("another visit's feedback shown: %q", m.feedback)
+	}
+}
+
+func TestAGradeFromAnotherJourneyPaysNothing(t *testing.T) {
+	m, grade, _ := sentRequest(t, 2)
+	m, _ = m.NewJourney().Update(grade())
+	if w, err := m.store.Wallet(); err != nil || w.Tongqian != 0 {
+		t.Errorf("purse %+v %v", w, err)
+	}
+}
+
+func TestALateMerchantDoesNotPriceTheNextHaggle(t *testing.T) {
+	m := worldAt(t, 11)
+	m.talker = func(context.Context, string, []claude.ChatMessage, string) (string, error) {
+		return "好吧。\nEN: All right.\nPRICE: 1", nil
+	}
+	m, _ = m.Update(press("h"))
+	m.input.SetValue("便宜一点儿吧。")
+	m, reply := m.Update(enter)
+	m, _ = m.Update(esc)
+	m, _ = m.Update(press("h"))
+	price, lines := m.haggle.Price, len(m.haggle.Lines)
+	if m, _ = m.Update(reply()); m.haggle.Price != price || len(m.haggle.Lines) != lines {
+		t.Errorf("price %d -> %d", price, m.haggle.Price)
+	}
+}
+
+func TestALateVillagerDoesNotAnswerInANewMystery(t *testing.T) {
+	var prompts []string
+	m := villagersAt(t, &prompts)
+	ask := func() tea.Cmd {
+		m, _ = m.Update(press("1"))
+		m.input.SetValue("你昨天在哪儿？")
+		var cmd tea.Cmd
+		m, cmd = m.Update(enter)
+		return cmd
+	}
+	old := ask()
+	m.eyes.Town = "elsewhere" // the mystery here is another
+	m, _ = m.Update(esc)
+	m, _ = m.Update(esc)
+	m, _ = m.Update(press("f"))
+	ask()
+	if m, _ = m.Update(old()); !m.eyes.waiting {
+		t.Error("an old answer was taken for the new question's")
+	}
+}
