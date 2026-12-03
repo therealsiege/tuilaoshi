@@ -15,11 +15,11 @@ import (
 func TestANewDrillStartsItsOwnCombo(t *testing.T) {
 	store := uitest.Wiki(t, map[string]string{"characters/shu1.md": uitest.OverdueCharacter})
 	m := New(store, claude.New(), nil, input.NewDict()).SetSize(80, 30)
-	m.state = statePrompt
 	for range 6 {
 		m.cards = append(m.cards, model.Card{ID: "characters/shu1.md", Chinese: "书"})
 	}
 	for range 5 {
+		m.state = stateEval // an answer is out to be graded
 		m, _ = m.Update(evalResultMsg{result: model.DrillResult{Correct: true}})
 		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	}
