@@ -121,11 +121,21 @@ type evalResultMsg struct {
 	err    error
 }
 
-// effectiveMode returns the mode for the current card: Random Mix's is
-// the card's own (mixMode), the same at every redraw and when graded.
+// effectiveMode returns the mode for the current card, shown and graded
+// alike: Random Mix's is the card's own (mixMode); a sentence card with no
+// sentence holding its word is asked its meaning, as recognition.
 func (m *Model) effectiveMode() model.DrillMode {
-	if m.mode == model.DrillMode("random") && m.current < len(m.cards) {
-		return mixMode(m.cards[m.current])
+	if m.current >= len(m.cards) {
+		return m.mode
+	}
+	card := m.cards[m.current]
+	switch {
+	case m.mode == model.DrillMode("random"):
+		return mixMode(card)
+	case m.mode == model.ModeSentence:
+		if _, ok := sentenceFor(card); !ok {
+			return model.ModeRecognition
+		}
 	}
 	return m.mode
 }

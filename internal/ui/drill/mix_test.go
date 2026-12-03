@@ -2,6 +2,7 @@ package drill
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/therealsiege/tuilaoshi/internal/model"
@@ -48,5 +49,24 @@ func TestASentenceCardKeepsItsSentence(t *testing.T) {
 	m := Model{mode: model.ModeSentence, cards: []model.Card{c}}
 	if a, b := m.renderCard(c), m.renderCard(c); a != b {
 		t.Error("the card changed between two redraws")
+	}
+}
+
+// A sentence card with no sentence holding its word is asked its meaning,
+// and graded as what it asks: recognition, shown and graded alike.
+func TestASentenceCardWithoutASentenceIsAskedAndGradedAsRecognition(t *testing.T) {
+	bare := model.Card{ID: "characters/shu1.md", Chinese: "书", English: "book", Examples: []string{"- 他走了。"}}
+	m := Model{mode: model.ModeSentence, cards: []model.Card{bare}}
+	if got := m.effectiveMode(); got != model.ModeRecognition {
+		t.Errorf("graded as %s", got)
+	}
+	if view := m.renderCard(bare); !strings.Contains(view, "What does this mean?") || !strings.Contains(view, string(model.ModeRecognition)) {
+		t.Errorf("shown as:\n%s", view)
+	}
+	with := bare
+	with.Examples = []string{"- 我有一本书。"}
+	m.cards = []model.Card{with}
+	if got := m.effectiveMode(); got != model.ModeSentence {
+		t.Errorf("a card with a sentence graded as %s", got)
 	}
 }
