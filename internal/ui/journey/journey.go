@@ -14,7 +14,8 @@ import (
 type Model struct {
 	store          *wiki.Store
 	state          journey.State
-	tab            int // 0=journey, 1=party, 2=bosses, 3=artifacts, 4=quests, 5=achievements, 6=lore, 7=bestiary
+	achievements   []journey.Achievement // read apart from state: they read the whole review log
+	tab            int                   // 0=journey, 1=party, 2=bosses, 3=artifacts, 4=quests, 5=achievements, 6=lore, 7=bestiary
 	width          int
 	height         int
 	bestiaryCursor int   // selected demon index in the bestiary tab
@@ -111,6 +112,9 @@ func (m Model) SetSize(w, h int) Model {
 // Refresh reloads data from the wiki store.
 func (m Model) Refresh() Model {
 	m.state, m.loadErr = journey.Calculate(m.store)
+	if m.loadErr == nil {
+		m.achievements, m.loadErr = journey.Achievements(m.store)
+	}
 	return m
 }
 
@@ -473,87 +477,6 @@ func (m Model) renderQuests() string {
 			b.WriteString(ui.MutedStyle.Render(fmt.Sprintf(" %d/%d", quest.Current, quest.Target)))
 		}
 		b.WriteString("\n")
-	}
-
-	b.WriteString(m.tabFooter())
-
-	return b.String()
-}
-
-// renderAchievements renders the achievements view (tab 5).
-func (m Model) renderAchievements() string {
-	var b strings.Builder
-
-	b.WriteString(ui.SubtitleStyle.Render("  成就 Achievements"))
-	b.WriteString("\n\n")
-
-	achievements := m.state.Achievements
-	earned := journey.EarnedCount(achievements)
-	total := len(achievements)
-
-	// Summary line
-	fmt.Fprintf(&b, "  %d / %d earned", earned, total)
-	b.WriteString("\n\n")
-
-	// Group by category and render each group
-	categories := []struct {
-		key   string
-		label string
-	}{
-		{"literacy", "Literacy"},
-		{"dedication", "Dedication"},
-		{"mastery", "Mastery"},
-		{"journey", "Journey"},
-	}
-
-	for _, cat := range categories {
-		var group []journey.Achievement
-		for _, a := range achievements {
-			if a.Category == cat.key {
-				group = append(group, a)
-			}
-		}
-		if len(group) == 0 {
-			continue
-		}
-
-		catEarned := 0
-		for _, a := range group {
-			if a.Earned {
-				catEarned++
-			}
-		}
-		header := fmt.Sprintf("  -- %s (%d/%d) --", cat.label, catEarned, len(group))
-		b.WriteString(ui.SubtitleStyle.Render(header))
-		b.WriteString("\n\n")
-
-		for _, a := range group {
-			b.WriteString("  ")
-			if a.Earned {
-				b.WriteString(ui.SuccessStyle.Render("✓ "))
-				b.WriteString(ui.ChineseStyle.Render(a.Chinese))
-				b.WriteString(" · " + a.Name)
-				b.WriteString("\n")
-				b.WriteString(ui.MutedStyle.Render(fmt.Sprintf("     %s", a.Desc)))
-			} else if a.Hidden {
-				b.WriteString(ui.MutedStyle.Render("? "))
-				b.WriteString(ui.MutedStyle.Render("??? — ???"))
-			} else {
-				b.WriteString(ui.MutedStyle.Render("· "))
-				b.WriteString(ui.MutedStyle.Render(a.Chinese + " · " + a.Name))
-				b.WriteString("\n")
-				b.WriteString(ui.MutedStyle.Render(fmt.Sprintf("     %s", a.Desc)))
-			}
-			b.WriteString("\n")
-		}
-		b.WriteString("\n")
-	}
-
-	// Hidden achievements remaining count
-	hiddenRemaining := journey.HiddenUnearnedCount(achievements)
-	if hiddenRemaining > 0 {
-		b.WriteString(ui.MutedStyle.Render(fmt.Sprintf("  %d hidden achievements remaining", hiddenRemaining)))
-		b.WriteString("\n\n")
 	}
 
 	b.WriteString(m.tabFooter())

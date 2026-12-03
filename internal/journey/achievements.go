@@ -1,6 +1,10 @@
 package journey
 
-import "github.com/therealsiege/tuilaoshi/internal/wiki"
+import (
+	"time"
+
+	"github.com/therealsiege/tuilaoshi/internal/wiki"
+)
 
 // Achievement is a milestone the learner has reached.
 type Achievement struct {
@@ -26,6 +30,33 @@ type studyStats struct {
 	noLeech                         int         // characters mastered never answered "again"
 	habits                          wiki.Habits // when and how the reviews were given
 	chars                           charSets    // what the character pages say
+}
+
+// Achievements reads every achievement from the store. It reads the whole
+// review log, so only the screens that show achievements call it; the
+// rest of the game's state is Calculate's.
+func Achievements(store *wiki.Store) ([]Achievement, error) {
+	pages, err := store.ListPages()
+	if err != nil {
+		return nil, err
+	}
+	st := studyStats{mastered: CountMastered(pages), streak: store.Streak(), chars: readCharSets(pages)}
+	if st.totalReviewed, err = store.ReviewCount(); err != nil {
+		return nil, err
+	}
+	lapsed, err := store.LapsedCards()
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range pages {
+		if IsMastered(p) && !lapsed[p.Path] {
+			st.noLeech++
+		}
+	}
+	if st.habits, err = store.ReviewHabits(PerfectDayReviews, time.Local); err != nil {
+		return nil, err
+	}
+	return buildAchievements(st), nil
 }
 
 // buildAchievements computes all achievements from study metrics.

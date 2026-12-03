@@ -11,9 +11,9 @@ import (
 	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
 
-func earned(t *testing.T, s State, name string) bool {
+func earned(t *testing.T, all []Achievement, name string) bool {
 	t.Helper()
-	for _, a := range s.Achievements {
+	for _, a := range all {
 		if a.Name == name {
 			return a.Earned
 		}
@@ -45,7 +45,7 @@ func TestCenturyClubComesWithTheHundredthReview(t *testing.T) {
 			t.Fatal(err)
 		}
 		if i == 99 || i == 100 {
-			s, err := Calculate(store)
+			s, err := Achievements(store)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -74,7 +74,7 @@ func charWiki(t *testing.T, n int) *wiki.Store {
 
 // masterAll masters every character in a wiki of n, the first answered
 // "again" once on the way.
-func masterAll(t *testing.T, n int) State {
+func masterAll(t *testing.T, n int) []Achievement {
 	t.Helper()
 	store := charWiki(t, n)
 	cards, err := store.DrillableCards()
@@ -102,7 +102,11 @@ func masterAll(t *testing.T, n int) State {
 	if s.Counts.Mastered != n {
 		t.Fatalf("mastered %d, want %d", s.Counts.Mastered, n)
 	}
-	return s
+	all, err := Achievements(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return all
 }
 
 // No Leech: fifty characters mastered, none ever forgotten; one forgotten
@@ -137,7 +141,7 @@ func TestPerfectDayIsTwentyReviewsNoneForgotten(t *testing.T) {
 	}
 	day(1, PerfectDayReviews-1, false) // too few
 	day(2, PerfectDayReviews, true)    // one forgotten
-	s, err := Calculate(store)
+	s, err := Achievements(store)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +149,7 @@ func TestPerfectDayIsTwentyReviewsNoneForgotten(t *testing.T) {
 		t.Error("earned without a perfect day")
 	}
 	day(3, PerfectDayReviews, false)
-	if s, err = Calculate(store); err != nil || !earned(t, s, "Perfect Day") {
+	if s, err = Achievements(store); err != nil || !earned(t, s, "Perfect Day") {
 		t.Errorf("twenty right in a day: not earned (%v)", err)
 	}
 }
@@ -163,7 +167,7 @@ func TestIronRodIsFiftyReviewsOfOneCharacter(t *testing.T) {
 			t.Fatal(err)
 		}
 		if i == IronRodReviews-1 || i == IronRodReviews {
-			s, err := Calculate(store)
+			s, err := Achievements(store)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -181,7 +185,7 @@ func char(c, py, radical string, interval int) model.Page {
 
 func earnedBy(t *testing.T, pages []model.Page, name string) bool {
 	t.Helper()
-	return earned(t, State{Achievements: buildAchievements(studyStats{chars: readCharSets(pages)})}, name)
+	return earned(t, buildAchievements(studyStats{chars: readCharSets(pages)}), name)
 }
 
 func TestRadicalMasterSpansTwentyRadicals(t *testing.T) {
@@ -227,5 +231,59 @@ func TestCharacterSetsAreEveryCharacterMastered(t *testing.T) {
 	}
 	if len(fourNovels) != 13 { // 西游记 水浒传 三国演义 红楼梦
 		t.Errorf("the four titles have %d characters, want 13", len(fourNovels))
+	}
+}
+
+// reviewedWiki is a small wiki with n reviews in its log.
+func reviewedWiki(b *testing.B, n int) *wiki.Store {
+	b.Helper()
+	dir := b.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "characters"), 0o755); err != nil {
+		b.Fatal(err)
+	}
+	page := "---\ntype: character\nlevel: HSK1\n---\n# 书\n\n**Pinyin**: shū\n**Meaning**: book\n"
+	if err := os.WriteFile(filepath.Join(dir, "characters", "shu1.md"), []byte(page), 0o644); err != nil {
+		b.Fatal(err)
+	}
+	store := wiki.NewStore(dir)
+	cards, err := store.DrillableCards()
+	if err != nil {
+		b.Fatal(err)
+	}
+	c := cards[0]
+	for i := range n {
+		if err := store.RecordReview(&c, model.DiffGood, time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC).Add(time.Duration(i)*time.Hour)); err != nil {
+			b.Fatal(err)
+		}
+	}
+	return store
+}
+
+// Calculate, which towns call on every action, doesn't grow with the
+// review log; Achievements, called only where they are shown, does.
+func BenchmarkCalculateWith20000Reviews(b *testing.B) {
+	store := reviewedWiki(b, 20000)
+	for b.Loop() {
+		if _, err := Calculate(store); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkAchievementsWith20000Reviews(b *testing.B) {
+	store := reviewedWiki(b, 20000)
+	for b.Loop() {
+		if _, err := Achievements(store); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkCalculateWithNoReviews(b *testing.B) {
+	store := reviewedWiki(b, 0)
+	for b.Loop() {
+		if _, err := Calculate(store); err != nil {
+			b.Fatal(err)
+		}
 	}
 }

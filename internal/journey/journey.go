@@ -1,8 +1,6 @@
 package journey
 
 import (
-	"time"
-
 	"fmt"
 
 	"github.com/therealsiege/tuilaoshi/internal/model"
@@ -77,19 +75,18 @@ type Quest struct {
 
 // State is the complete gamification state.
 type State struct {
-	Rank         Rank
-	Level        Level
-	Progress     Progress
-	Companions   []Companion
-	Bosses       []Boss
-	NextBoss     *Boss
-	Stage        *Stage       // the stage being worked on; nil once all are cleared
-	Counts       Counts       // characters being learned and mastered, which open stages
-	StageWords   WordProgress // learned words of the current stage's theme
-	Artifacts    []Artifact
-	Quests       []Quest
-	Achievements []Achievement
-	Lore         []LoreEntry
+	Rank       Rank
+	Level      Level
+	Progress   Progress
+	Companions []Companion
+	Bosses     []Boss
+	NextBoss   *Boss
+	Stage      *Stage       // the stage being worked on; nil once all are cleared
+	Counts     Counts       // characters being learned and mastered, which open stages
+	StageWords WordProgress // learned words of the current stage's theme
+	Artifacts  []Artifact
+	Quests     []Quest
+	Lore       []LoreEntry
 }
 
 // masteredInterval is the review interval, in days, at which a character
@@ -149,25 +146,6 @@ func Calculate(store *wiki.Store) (State, error) {
 	nextBoss := NextBoss(bosses)
 	stages := Stages(counts, cleared)
 
-	totalReviewed, err := store.ReviewCount()
-	if err != nil {
-		return State{}, err
-	}
-	lapsed, err := store.LapsedCards()
-	if err != nil {
-		return State{}, err
-	}
-	noLeech := 0
-	for _, p := range pages {
-		if IsMastered(p) && !lapsed[p.Path] {
-			noLeech++
-		}
-	}
-	habits, err := store.ReviewHabits(PerfectDayReviews, time.Local)
-	if err != nil {
-		return State{}, err
-	}
-
 	progress := Pilgrimage(pages, cleared)
 
 	var stageWords WordProgress
@@ -180,19 +158,18 @@ func Calculate(store *wiki.Store) (State, error) {
 	}
 
 	return State{
-		Rank:         calculateRank(mastered),
-		Level:        LevelFor(counts.LevelPoints()),
-		Progress:     progress,
-		Stage:        CurrentStage(stages),
-		Counts:       counts,
-		StageWords:   stageWords,
-		Companions:   buildCompanions(cleared),
-		Bosses:       bosses,
-		NextBoss:     nextBoss,
-		Artifacts:    buildArtifacts(mastered, streak),
-		Quests:       buildQuests(mastered, streak, nextBoss),
-		Achievements: buildAchievements(studyStats{mastered, totalReviewed, streak, noLeech, habits, readCharSets(pages)}),
-		Lore:         buildLore(progress.Tribulation),
+		Rank:       calculateRank(mastered),
+		Level:      LevelFor(counts.LevelPoints()),
+		Progress:   progress,
+		Stage:      CurrentStage(stages),
+		Counts:     counts,
+		StageWords: stageWords,
+		Companions: buildCompanions(cleared),
+		Bosses:     bosses,
+		NextBoss:   nextBoss,
+		Artifacts:  buildArtifacts(mastered, streak),
+		Quests:     buildQuests(mastered, streak, nextBoss),
+		Lore:       buildLore(progress.Tribulation),
 	}, nil
 }
 
