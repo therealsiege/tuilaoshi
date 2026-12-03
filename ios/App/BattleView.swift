@@ -1,3 +1,4 @@
+import PencilKit
 import SwiftUI
 import UIKit
 
@@ -15,6 +16,10 @@ struct BattleView: View {
     @Environment(Engine.self) private var engine
     @State private var battle: Battle?
     @State private var typed = ""
+    @State private var drawing = PKDrawing() // a boss's character, written by hand
+    @State private var typeInstead = false
+    @State private var reading = false
+    @State private var strike: Task<Void, Never>? // the reading under way, dropped on leaving
     @State private var error: String?
     @State private var turns = 0 // answers given, for the haptics
     @State private var busy = false
@@ -126,6 +131,7 @@ struct BattleView: View {
         battle = b
         if fresh {
             typed = ""
+            drawing = PKDrawing()
             secondsLeft = b.question?.seconds ?? 0
         }
         if b.boss, !shownEntrance {
@@ -144,8 +150,29 @@ struct BattleView: View {
     }
 
     private func leave() async {
+        strike?.cancel()
         try? await engine.leaveBattle()
         await done()
+    }
+
+    /// Reads the drawn character on the device and strikes with what was
+    /// read. Nothing else moves, the timer included, while it's read, and
+    /// the reading only counts for the question it was written for.
+    private func strikeWritten() async {
+        guard !busy, let image = Handwriting.image(of: drawing) else { return }
+        let asked = battle?.question
+        busy = true
+        reading = true
+        let readings = await Handwriting.read(image)
+        reading = false
+        busy = false
+        guard !Task.isCancelled, battle?.question == asked else { return }
+        if readings.isEmpty {
+            error = "That couldn't be read. Write it again, larger, or type it."
+            return
+        }
+        drawing = PKDrawing()
+        await move(.write(readings))
     }
 
     private func submit() {
@@ -236,6 +263,25 @@ struct BattleView: View {
                     }
                 }
                 Button("Undo") { Task { await move(.undo) } }.disabled(q.built?.isEmpty ?? true)
+            case "write" where !typeInstead:
+                HandwritingPad(drawing: $drawing)
+                    .frame(height: 220)
+                    .clipShape(.rect(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.slate.opacity(0.4)))
+                HStack {
+                    Button("Clear") { drawing = PKDrawing() }.disabled(drawing.strokes.isEmpty || reading)
+                        .accessibilityIdentifier("battle.clear")
+                    Button("Type instead") { typeInstead = true }.disabled(reading)
+                        .accessibilityIdentifier("battle.typeInstead")
+                    Spacer()
+                    Button { strike = Task { await strikeWritten() } } label: {
+                        if reading { ProgressView() } else { Text("Strike") }
+                    }
+                    .buttonStyle(.borderedProminent).tint(Theme.cinnabar)
+                    .disabled(drawing.strokes.isEmpty || reading)
+                    .accessibilityIdentifier("battle.strikeWritten")
+                }
+                Text("Write the character in the square.").font(.caption).foregroundStyle(.secondary)
             default:
                 HStack {
                     TextField(q.mode == "pinyin" ? "pinyin, e.g. ni3 hao3" : "汉字", text: $typed)
@@ -250,7 +296,7 @@ struct BattleView: View {
                         .accessibilityIdentifier("battle.submit")
                 }
                 if q.mode == "write" {
-                    Text("Write the character. Handwriting comes later: type it for now.").font(.caption).foregroundStyle(.secondary)
+                    Button("Write it instead") { typeInstead = false }.font(.caption)
                 }
             }
         }
