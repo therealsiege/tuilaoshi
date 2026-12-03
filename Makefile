@@ -50,8 +50,11 @@ freqlist:
 
 # The iOS app: the Go engine as an xcframework (needs gomobile), then its
 # tests in the iPhone simulator (needs XcodeGen).
+# IOS_TARGETS are the platforms the engine is built for; CI, which only
+# builds for the simulator on Apple Silicon, passes iossimulator/arm64.
+IOS_TARGETS ?= ios,iossimulator
 ios-core:
-	PATH="$$HOME/go/bin:$$PATH" gomobile bind -target=ios,iossimulator -o ios/build/TuiLaoShiCore.xcframework ./mobile
+	PATH="$$HOME/go/bin:$$PATH" gomobile bind -target=$(IOS_TARGETS) -o ios/build/TuiLaoShiCore.xcframework ./mobile
 
 # Build the app and open it in the iPhone 17 Pro simulator.
 ios: ios-core
