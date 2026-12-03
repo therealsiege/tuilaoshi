@@ -223,3 +223,22 @@ func TestEveryGateScreenFitsASmallWindow(t *testing.T) {
 		check("passed")
 	}
 }
+
+func TestALateGradeDoesNotPassTheNextGate(t *testing.T) {
+	m, _ := lairOpen(t)
+	m.grader = func(context.Context, string, string, string) (int, string, error) { return 2, "说得对。", nil }
+	open := func() {
+		m = m.openGate()
+		for round := 0; round < gateRounds-1; round++ {
+			m = pressAll(m, rightOrder(m.gate))
+		}
+	}
+	open()
+	m.gateIn.SetValue("悟空把金箍棒放进了耳朵里。")
+	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	open()
+	if m, _ = m.Update(cmd()); m.gate.passed() {
+		t.Error("a sentence from the gate left before passed this one")
+	}
+}

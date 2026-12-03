@@ -20,7 +20,7 @@ func (m Model) startJourney() (tea.Model, tea.Cmd) {
 			}
 		}
 	}
-	m.world, m.diary = m.world.Refresh(), m.diary.NewJourney()
+	m.world, m.diary = m.world.NewJourney(), m.diary.NewJourney()
 	return m, ui.SwitchTo(ui.ViewMap)
 }
 

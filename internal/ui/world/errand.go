@@ -27,6 +27,7 @@ func (e *errandTalk) over() bool {
 }
 
 type errandMsg struct {
+	of    *errandTalk // the errand it answers
 	reply string
 	err   error
 }
@@ -81,7 +82,7 @@ func (m Model) updateErrand(k tea.KeyMsg, back bool) (Model, tea.Cmd) {
 		talker := m.talker
 		return m, func() tea.Msg {
 			reply, err := talker(context.Background(), system, history, said)
-			return errandMsg{reply, err}
+			return errandMsg{e, reply, err}
 		}
 	}
 	var cmd tea.Cmd
@@ -93,7 +94,7 @@ func (m Model) updateErrand(k tea.KeyMsg, back bool) (Model, tea.Cmd) {
 // all are, it pays the reward once.
 func (m Model) onErrand(msg errandMsg) Model {
 	e := m.errand
-	if e == nil || !e.waiting {
+	if e == nil || msg.of != e || !e.waiting {
 		return m
 	}
 	e.waiting = false
