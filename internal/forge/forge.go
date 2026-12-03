@@ -6,6 +6,7 @@ package forge
 
 import (
 	"math/rand"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -71,7 +72,7 @@ func Tray(parts []string, pool []string, rng *rand.Rand) []string {
 	return tray
 }
 
-// Pool gathers every part seen in the cache, for decoys.
+// Pool gathers every part seen in the cache, for decoys, in a fixed order.
 func Pool(comps map[string][]string) []string {
 	seen := map[string]bool{}
 	var pool []string
@@ -83,6 +84,7 @@ func Pool(comps map[string][]string) []string {
 			}
 		}
 	}
+	slices.Sort(pool) // the same pool each time, so a seeded round is too
 	return pool
 }
 
