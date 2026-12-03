@@ -1,12 +1,18 @@
 package mobile
 
 import (
+	"fmt"
 	"math/rand"
+	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/therealsiege/tuilaoshi/internal/claude/claudetest"
 	"github.com/therealsiege/tuilaoshi/internal/journey"
 )
 
@@ -111,5 +117,93 @@ func TestAGateCanBeLeftAndCheckedForThePattern(t *testing.T) {
 	}
 	if rm := must[roadMap](t)(c.Road()); rm.Gate == nil || rm.Gate.Passed {
 		t.Errorf("a gate left unpassed: %+v", rm.Gate)
+	}
+}
+
+// typedRound is the lair's gate opened signed in, its four tile rounds laid.
+func typedRound(t *testing.T) *Core {
+	t.Helper()
+	c := beforeTheLair(t)
+	c.SetGrading(true)
+	step(t, c, -1, 0)
+	var g *roadGate
+	for range 4 {
+		for _, p := range inOrder(c) {
+			g = must[*roadGate](t)(c.LayTile(p))
+		}
+	}
+	if !g.Typed || g.Round != 4 || len(g.Tiles) != 0 {
+		t.Fatalf("after four tile rounds: %+v", g)
+	}
+	return c
+}
+
+func TestSignedInTheGateEndsWithASentenceClaudeGrades(t *testing.T) {
+	c := typedRound(t)
+	srv := claudetest.New(t, "SCORE: 0\nFEEDBACK: 把 needs a verb after the object.", "SCORE: 2\nFEEDBACK: 很好！")
+	g := must[*roadGate](t)(c.GateWrite(srv.URL, "tok", "我很好。"))
+	if !g.Typed || !strings.Contains(g.Note, g.Pattern) || len(srv.Requests()) != 0 {
+		t.Fatalf("a sentence without %s went to Claude: %+v", g.Pattern, g)
+	}
+	own := c.gate.Examples[0].Chinese // uses the pattern
+	if g = must[*roadGate](t)(c.GateWrite(srv.URL, "tok", own)); !g.Typed || g.Passed || g.Note != "Not yet: mend it and send it again." || g.Feedback == "" {
+		t.Fatalf("a sentence Claude scored 0: %+v", g)
+	}
+	if g = must[*roadGate](t)(c.GateWrite(srv.URL, "tok", own)); !g.Passed || !strings.HasPrefix(g.Note, "对！") || g.Feedback != "很好！" {
+		t.Fatalf("a sentence Claude passed: %+v", g)
+	}
+	if body := fmt.Sprint(srv.Requests()[0].Body); !strings.Contains(body, c.gate.Pattern) {
+		t.Errorf("graded without the Mac's task: %s", body)
+	}
+	if rm := must[roadMap](t)(c.Road()); rm.Gate == nil || !rm.Gate.Passed {
+		t.Errorf("the gate on the road: %+v", rm.Gate)
+	}
+}
+
+func TestWithoutClaudeTheTypedRoundIsLaidInTiles(t *testing.T) {
+	c := typedRound(t)
+	g := must[*roadGate](t)(c.GateWrite("", "", c.gate.Examples[0].Chinese))
+	if !g.Typed || !strings.Contains(g.Note, "Lay tiles instead") || !strings.Contains(g.Note, "Sign in") {
+		t.Fatalf("signed out: %+v", g)
+	}
+	if g = must[*roadGate](t)(c.GateTilesInstead()); g.Typed || len(g.Tiles) < 2 || g.English == "" || g.Note != "" {
+		t.Fatalf("tiles instead: %+v", g)
+	}
+	for _, p := range inOrder(c) {
+		g = must[*roadGate](t)(c.LayTile(p))
+	}
+	if !g.Passed {
+		t.Errorf("the fifth sentence laid: %+v", g)
+	}
+}
+
+// A grade that comes after the gate was left for another typed round
+// counts for neither: the sentence was written for the first.
+func TestALateGradeDoesNotPassAnotherGate(t *testing.T) {
+	c := typedRound(t)
+	first := c.gate
+	srv := claudetest.New(t, "SCORE: 2\nFEEDBACK: 很好！")
+	to, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy := httputil.NewSingleHostReverseProxy(to)
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c.mu.Lock() // while Claude reads, another gate's typed round is reached
+		other := *first
+		c.gate = &other
+		c.mu.Unlock()
+		proxy.ServeHTTP(w, r)
+	}))
+	defer slow.Close()
+	g := must[*roadGate](t)(c.GateWrite(slow.URL, "tok", first.Examples[0].Chinese))
+	if len(srv.Requests()) != 1 || c.gate == first {
+		t.Fatalf("%d requests; the gate wasn't changed mid-grade", len(srv.Requests()))
+	}
+	if g.Passed || !g.Typed || g.Feedback != "" || first.Passed() {
+		t.Errorf("the late grade counted: %+v, first passed %v", g, first.Passed())
+	}
+	if rm := must[roadMap](t)(c.Road()); rm.Gate != nil && rm.Gate.Passed {
+		t.Error("the late grade was saved as a passed gate")
 	}
 }
