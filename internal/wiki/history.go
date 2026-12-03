@@ -142,3 +142,15 @@ func (s *Store) ReviewsBetween(from, to time.Time) (right, total int, err error)
 		stamp(from), stamp(to)).Scan(&total, &right)
 	return right, total, err
 }
+
+// ReviewCount is how many answers have been given in the game, every one
+// recorded in the progress file.
+func (s *Store) ReviewCount() (int, error) {
+	db, err := s.progress()
+	if err != nil {
+		return 0, err
+	}
+	var n int
+	err = db.QueryRow(`SELECT count(*) FROM reviews`).Scan(&n)
+	return n, err
+}
