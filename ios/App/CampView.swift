@@ -5,6 +5,7 @@ import SwiftUI
 struct CampView: View {
     @Environment(Engine.self) private var engine
     @State private var today: Today?
+    @State private var todayFailed: String?
 
     var body: some View {
         Group {
@@ -19,6 +20,7 @@ struct CampView: View {
                         header(camp)
                         numbers(camp)
                         if let today { TodayPanel(today: today) }
+                        if let todayFailed { LoadNote(what: "Today's panel", message: todayFailed) { await loadToday() } }
                         if let stage = camp.stage { StageCard(stage: stage) }
                         party(camp)
                         PartyDoors()
@@ -33,7 +35,7 @@ struct CampView: View {
                 .refreshable { await engine.refresh() }
             }
         }
-        .task(id: engine.status) { today = try? await engine.today() }
+        .task(id: engine.status) { await loadToday() }
         .navigationTitle("营地 Camp")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -57,6 +59,17 @@ struct CampView: View {
             case .talk: TalkView()
             case .towns: TownListView()
             }
+        }
+    }
+
+    /// A failed refresh keeps the panel as it was, and says why.
+    private func loadToday() async {
+        guard case .ready = engine.status else { return }
+        do {
+            today = try await engine.today()
+            todayFailed = nil
+        } catch {
+            todayFailed = error.localizedDescription
         }
     }
 
