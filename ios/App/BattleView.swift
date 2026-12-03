@@ -19,6 +19,7 @@ struct BattleView: View {
     @State private var drawing = PKDrawing() // a boss's character, written by hand
     @State private var typeInstead = false
     @State private var reading = false
+    @State private var strike: Task<Void, Never>? // the reading under way, dropped on leaving
     @State private var error: String?
     @State private var turns = 0 // answers given, for the haptics
     @State private var busy = false
@@ -130,6 +131,7 @@ struct BattleView: View {
         battle = b
         if fresh {
             typed = ""
+            drawing = PKDrawing()
             secondsLeft = b.question?.seconds ?? 0
         }
         if b.boss, !shownEntrance {
@@ -148,16 +150,23 @@ struct BattleView: View {
     }
 
     private func leave() async {
+        strike?.cancel()
         try? await engine.leaveBattle()
         await done()
     }
 
-    /// Reads the drawn character on the device and strikes with what was read.
+    /// Reads the drawn character on the device and strikes with what was
+    /// read. Nothing else moves, the timer included, while it's read, and
+    /// the reading only counts for the question it was written for.
     private func strikeWritten() async {
-        guard let image = Handwriting.image(of: drawing) else { return }
+        guard !busy, let image = Handwriting.image(of: drawing) else { return }
+        let asked = battle?.question
+        busy = true
         reading = true
         let readings = await Handwriting.read(image)
         reading = false
+        busy = false
+        guard !Task.isCancelled, battle?.question == asked else { return }
         if readings.isEmpty {
             error = "That couldn't be read. Write it again, larger, or type it."
             return
@@ -265,7 +274,7 @@ struct BattleView: View {
                     Button("Type instead") { typeInstead = true }.disabled(reading)
                         .accessibilityIdentifier("battle.typeInstead")
                     Spacer()
-                    Button { Task { await strikeWritten() } } label: {
+                    Button { strike = Task { await strikeWritten() } } label: {
                         if reading { ProgressView() } else { Text("Strike") }
                     }
                     .buttonStyle(.borderedProminent).tint(Theme.cinnabar)

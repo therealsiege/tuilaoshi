@@ -27,6 +27,18 @@ final class HandwritingTests: XCTestCase {
         }
     }
 
+    /// An image Vision can't work with reads as nothing, rather than
+    /// resuming twice (its handler called, and perform throwing) and crashing.
+    func testAnImageTooSmallToReadIsNoReading() async throws {
+        for side in [1, 2] {
+            let ctx = try XCTUnwrap(CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
+                                              space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+            let image = try XCTUnwrap(ctx.makeImage())
+            let readings = await Handwriting.read(image)
+            XCTAssertEqual(readings, [])
+        }
+    }
+
     func testNothingDrawnIsNoImage() {
         XCTAssertNil(Handwriting.image(of: PKDrawing()))
     }

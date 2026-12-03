@@ -8,28 +8,23 @@ enum Handwriting {
     /// What the image could say, likeliest first: each reading whole, then
     /// its characters one by one, without repeats.
     static func read(_ image: CGImage) async -> [String] {
-        await withCheckedContinuation { done in
-            let request = VNRecognizeTextRequest { request, _ in
-                var out: [String] = []
-                for observation in request.results as? [VNRecognizedTextObservation] ?? [] {
-                    for candidate in observation.topCandidates(5) {
-                        let text = candidate.string.filter { !$0.isWhitespace && !$0.isPunctuation }
-                        for reading in [text] + text.map(String.init) where !reading.isEmpty && !out.contains(reading) {
-                            out.append(reading)
-                        }
-                    }
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.recognitionLanguages = ["zh-Hans"]
+        request.usesLanguageCorrection = false
+        // perform returns once the request is done, so the results are read
+        // after it: a completion handler can be called and perform still throw.
+        do { try VNImageRequestHandler(cgImage: image).perform([request]) } catch { return [] }
+        var out: [String] = []
+        for observation in request.results ?? [] {
+            for candidate in observation.topCandidates(5) {
+                let text = candidate.string.filter { !$0.isWhitespace && !$0.isPunctuation }
+                for reading in [text] + text.map(String.init) where !reading.isEmpty && !out.contains(reading) {
+                    out.append(reading)
                 }
-                done.resume(returning: out)
-            }
-            request.recognitionLevel = .accurate
-            request.recognitionLanguages = ["zh-Hans"]
-            request.usesLanguageCorrection = false
-            do {
-                try VNImageRequestHandler(cgImage: image).perform([request])
-            } catch {
-                done.resume(returning: [])
             }
         }
+        return out
     }
 
     /// A drawing as black strokes on white, with a margin, as the
