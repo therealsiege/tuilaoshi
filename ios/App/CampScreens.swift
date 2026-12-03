@@ -262,6 +262,10 @@ struct ProgressScreen: View {
                         }
                     }
                 }
+                Section {
+                    NavigationLink { AchievementsScreen() } label: { Label("成就 Achievements", systemImage: "seal") }
+                        .accessibilityIdentifier("progress.achievements")
+                }
                 Section("The wiki") {
                     LabeledContent("Characters", value: "\(r.characters)")
                     LabeledContent("Vocabulary pages", value: "\(r.words)")
