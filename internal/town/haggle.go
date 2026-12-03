@@ -134,14 +134,15 @@ func ParseHaggle(reply string, current, floor int) (zh, en string, price int) {
 	var said []string
 	for _, line := range strings.Split(reply, "\n") {
 		line = strings.TrimSpace(line)
-		switch {
-		case strings.HasPrefix(line, "EN:"):
-			en = strings.TrimSpace(strings.TrimPrefix(line, "EN:"))
-		case strings.HasPrefix(line, "PRICE:"):
-			if n, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(line, "PRICE:"))); err == nil {
+		if v, ok := journey.ReplyField(line, "EN"); ok {
+			en = v
+		} else if v, ok := journey.ReplyField(line, "PRICE"); ok {
+			// "25" or "25 铜钱".
+			digits := strings.IndexFunc(v+" ", func(r rune) bool { return r < '0' || r > '9' })
+			if n, err := strconv.Atoi(v[:digits]); err == nil {
 				price = n
 			}
-		case line != "":
+		} else if line != "" {
 			said = append(said, line)
 		}
 	}
