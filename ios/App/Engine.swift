@@ -312,13 +312,13 @@ final class Engine {
 
     /// Runs work against the engine off the main thread.
     func call<T: Sendable>(_ work: @Sendable @escaping (CoreHandle) throws -> T) async throws -> T {
-        guard let handle else { throw CocoaError(.fileNoSuchFile) }
+        guard let handle, !LoadHooks.failing.contains(String(describing: T.self)) else { throw EngineError.notOpen }
         return try await Task.detached { try work(handle) }.value
     }
 
     /// Up to limit cards due now.
     func dueCards(limit: Int) async throws -> [Card] {
-        guard let handle else { throw CocoaError(.fileNoSuchFile) }
+        guard let handle else { throw EngineError.notOpen }
         return try await Self.dueCards(handle, limit: limit)
     }
 
@@ -330,13 +330,13 @@ final class Engine {
 
     /// Saves an answer: rating 0 again, 1 hard, 2 good, 3 easy.
     func review(_ id: String, rating: Int) async throws {
-        guard let handle else { throw CocoaError(.fileNoSuchFile) }
+        guard let handle else { throw EngineError.notOpen }
         try await Self.review(handle, id: id, rating: rating)
     }
 
     /// Records a finished study session for the streak and the day's stats.
     func finishSession(kind: String, started: Date, answers: [(id: String, correct: Bool, rating: Int)]) async throws {
-        guard let handle else { throw CocoaError(.fileNoSuchFile) }
+        guard let handle else { throw EngineError.notOpen }
         let list = answers.map { ["id": $0.id, "correct": $0.correct, "rating": $0.rating] as [String: Any] }
         let json = String(decoding: try JSONSerialization.data(withJSONObject: list), as: UTF8.self)
         try await Self.finish(handle, kind: kind, started: Int64(started.timeIntervalSince1970), answers: json)
@@ -362,7 +362,7 @@ final class Engine {
     /// Writes the progress as readable files into the app's Documents
     /// folder, which the Files app shows, and returns the folder.
     func export() async throws -> URL {
-        guard let handle else { throw CocoaError(.fileNoSuchFile) }
+        guard let handle else { throw EngineError.notOpen }
         let stamp = Date.now.formatted(.iso8601.year().month().day())
         let dir = URL.documentsDirectory.appending(path: "Export \(stamp)")
         try await Self.export(handle, to: dir)
@@ -396,5 +396,17 @@ final class Engine {
         let json = handle.core.camp(&error)
         if let error { throw error }
         return try JSONDecoder().decode(Camp.self, from: Data(json.utf8))
+    }
+}
+
+/// Why an engine call couldn't be made, in the learner's words.
+enum EngineError: LocalizedError {
+    /// The journey isn't open (it failed to open, or is still opening).
+    case notOpen
+
+    var errorDescription: String? {
+        switch self {
+        case .notOpen: "The journey isn't open yet. Go back to camp, and if it says why, that comes first."
+        }
     }
 }
