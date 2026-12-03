@@ -98,6 +98,12 @@ final class Engine {
     var content = ContentState.idle
     private(set) var handle: CoreHandle?
 
+    init() {}
+
+    /// An engine over a core already open, for unit tests: nothing is
+    /// opened from the bundle, synced or downloaded.
+    init(opened core: MobileCore) { handle = CoreHandle(core) }
+
     /// This device's name among the synced ones.
     nonisolated static let syncName = "iphone"
 
