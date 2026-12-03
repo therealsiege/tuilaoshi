@@ -70,3 +70,31 @@ func TestASentenceCardWithoutASentenceIsAskedAndGradedAsRecognition(t *testing.T
 		t.Errorf("a card with a sentence graded as %s", got)
 	}
 }
+
+// A grammar card's Chinese is a pattern: the typed modes leave it out, and
+// Random Mix asks it in recognition.
+func TestGrammarCardsStayOutOfTheTypedModes(t *testing.T) {
+	word := model.Card{ID: "characters/shu1.md", Chinese: "书", Type: model.CardCharacter}
+	pattern := model.Card{ID: "grammar/ba3-construction.md", Chinese: "Subject + 把 + Object + Verb + Complement", Type: model.CardGrammar}
+	deck := []model.Card{word, pattern}
+	for _, mode := range []model.DrillMode{model.ModeProduction, model.ModeListening, model.ModeSentence} {
+		if got := askable(deck, mode); len(got) != 1 || got[0].ID != word.ID {
+			t.Errorf("%s asks %v", mode, got)
+		}
+	}
+	for _, mode := range []model.DrillMode{model.ModeRecognition, model.DrillMode("random")} {
+		if got := askable(deck, mode); len(got) != 2 {
+			t.Errorf("%s asks %d cards, want both", mode, len(got))
+		}
+	}
+	if len(deck) != 2 || deck[1].ID != pattern.ID {
+		t.Error("askable changed the deck it was given")
+	}
+	for i := range 50 {
+		p := pattern
+		p.ID = fmt.Sprintf("grammar/g%d.md", i)
+		if got := mixMode(p); got != model.ModeRecognition {
+			t.Fatalf("%s mixed as %s", p.ID, got)
+		}
+	}
+}

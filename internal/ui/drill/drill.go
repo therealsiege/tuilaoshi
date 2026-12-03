@@ -155,6 +155,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		} else {
 			m.cards = due
 		}
+		m.cards = askable(m.cards, m.mode)
 
 		// Shuffle cards
 		rand.Shuffle(len(m.cards), func(i, j int) {
