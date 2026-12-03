@@ -156,7 +156,7 @@ func Calculate(store *wiki.Store) (State, error) {
 
 	var stageWords WordProgress
 	if s := CurrentStage(stages); s != nil {
-		cards, err := store.DrillableCards()
+		cards, err := store.DrillableCardsOf(pages)
 		if err != nil {
 			return State{}, err
 		}
