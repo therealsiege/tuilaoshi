@@ -83,10 +83,11 @@ struct Battle: Decodable, Equatable, Sendable {
     var boss: Bool { foe.rank == "boss" }
 }
 
-/// What a battle is started by: a soldier met, the open tribulation, or
-/// a fight at camp.
+/// What a battle is started by: a soldier met, the open tribulation, a
+/// demon unmasked in a town (by the town's id), or a fight at camp.
 enum BattleStart: Identifiable, Equatable, Sendable {
     case encounter(String)
+    case unmasked(String)
     case stage
     case innerDemon
     case nightmare
@@ -94,6 +95,7 @@ enum BattleStart: Identifiable, Equatable, Sendable {
     var id: String {
         switch self {
         case .encounter(let name): "encounter-\(name)"
+        case .unmasked(let town): "unmasked-\(town)"
         case .stage: "stage"
         case .innerDemon: "inner"
         case .nightmare: "nightmare"
@@ -102,6 +104,9 @@ enum BattleStart: Identifiable, Equatable, Sendable {
 
     /// Whether it is fought at camp, and returns there.
     var atCamp: Bool { self == .innerDemon || self == .nightmare }
+
+    /// Whether it is fought in a town, and returns there.
+    var inTown: Bool { if case .unmasked = self { true } else { false } }
 }
 
 /// A move in a battle.
@@ -128,6 +133,7 @@ extension Engine {
         try await decode(Battle.self) { h, e in
             switch start {
             case .encounter(let name): h.core.startEncounter(name, error: e)
+            case .unmasked(let town): h.core.fightUnmasked(town, error: e)
             case .stage: h.core.startStage(e)
             case .innerDemon: h.core.startInnerDemon(e)
             case .nightmare: h.core.startNightmare(e)
