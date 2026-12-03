@@ -45,6 +45,7 @@ type Model struct {
 	input    input.Model
 	feedback string
 	result   model.DrillResult
+	asked    int   // answers sent to be checked; a grade for an earlier one is late
 	gradeErr error // why the last grading call failed, while its card waits
 	correct  int
 	total    int
@@ -84,6 +85,7 @@ func (m Model) Init() tea.Cmd {
 type loadDueMsg struct{}
 
 type reviewEvalMsg struct {
+	asked  int // the answer it grades (Model.asked)
 	result model.DrillResult
 	err    error
 }
@@ -103,6 +105,9 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		return m, nil
 
 	case reviewEvalMsg:
+		if msg.asked != m.asked || m.state != stateEval {
+			return m, nil // its card was left before the grade came
+		}
 		if msg.err != nil {
 			// Not graded, so not wrong: the answer waits in the box.
 			m.gradeErr = msg.err
@@ -162,7 +167,8 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 
 			if msg.Type == tea.KeyTab && m.gradeErr != nil && m.input.Value() != "" {
 				result := claude.LocalGrade(m.items[m.cursor], m.input.Value(), model.ModeRecognition)
-				return m.Update(reviewEvalMsg{result: result})
+				m.state = stateEval
+				return m.Update(reviewEvalMsg{asked: m.asked, result: result})
 			}
 
 			if key.Matches(msg, m.gkeys.Enter) {
@@ -171,10 +177,12 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 					return m, nil
 				}
 				m.state = stateEval
+				m.asked++
+				asked := m.asked
 				card := m.items[m.cursor]
 				return m, func() tea.Msg {
 					result, err := m.claude.EvaluateDrill(context.Background(), card, answer, model.ModeRecognition)
-					return reviewEvalMsg{result: result, err: err}
+					return reviewEvalMsg{asked: asked, result: result, err: err}
 				}
 			}
 			var cmd tea.Cmd
