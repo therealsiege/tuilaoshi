@@ -315,8 +315,8 @@ struct WebScreen: View {
     @State private var web: SpiderWeb?
     @State private var trail: [String] = []
     @State private var walking: [Card]?
+    @State private var opening = false
     @State private var failed: String?
-    @State private var shown = "" // the word the web is centred on
 
     var body: some View {
         List {
@@ -341,7 +341,7 @@ struct WebScreen: View {
                 Section("Tied by a shared character") {
                     if web.links.isEmpty { Text("No other studied word shares a character with this one yet.").foregroundStyle(.secondary) }
                     ForEach(web.links, id: \.word) { n in
-                        Button { trail.append(c.word); Task { await open(n.word) } } label: {
+                        Button { Task { if await open(n.word) { trail.append(c.word) } } } label: {
                             HStack {
                                 Text(n.word).font(.title3).foregroundStyle(n.weak ? Theme.cinnabar : .primary)
                                 Text(n.english).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
@@ -355,7 +355,7 @@ struct WebScreen: View {
                 ContentUnavailableView("No web yet", systemImage: "circle.hexagongrid",
                                        description: Text("Words join the web once they've been reviewed."))
             } else if let failed {
-                LoadFailed(what: "The web", message: failed) { await open(shown) }
+                LoadFailed(what: "The web", message: failed) { await open("") }
             } else {
                 ProgressView()
             }
@@ -364,7 +364,11 @@ struct WebScreen: View {
         .toolbar {
             if !trail.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Back to \(trail.last ?? "")") { Task { await open(trail.removeLast()) } }
+                    Button("Back to \(trail.last ?? "")") {
+                        Task {
+                            if let last = trail.last, await open(last) { trail.removeLast() }
+                        }
+                    }
                 }
             }
         }
@@ -374,13 +378,19 @@ struct WebScreen: View {
         .task { await open("") }
     }
 
-    private func open(_ word: String) async {
-        shown = word
+    /// Centres the web on a word; false, with the web (and the way back)
+    /// left as they were, when it couldn't.
+    @discardableResult private func open(_ word: String) async -> Bool {
+        guard !opening else { return false } // one at a time, so the way back keeps its order
+        opening = true
+        defer { opening = false }
         do {
             web = try await engine.spiderWeb(word)
             failed = nil
+            return true
         } catch {
-            failed = error.localizedDescription // the web shown before, if any, stays
+            failed = error.localizedDescription
+            return false
         }
     }
 }

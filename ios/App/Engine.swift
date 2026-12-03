@@ -295,7 +295,7 @@ final class Engine {
 
     /// Runs work against the engine off the main thread.
     func call<T: Sendable>(_ work: @Sendable @escaping (CoreHandle) throws -> T) async throws -> T {
-        guard let handle else { throw EngineError.notOpen }
+        guard let handle, !LoadHooks.failing.contains(String(describing: T.self)) else { throw EngineError.notOpen }
         return try await Task.detached { try work(handle) }.value
     }
 

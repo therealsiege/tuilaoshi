@@ -140,9 +140,17 @@ struct RoadView: View {
             let m = try await engine.road()
             map = m
             pos = m.pos
-            trail = try await engine.trail()
+            await loadTrail()
         } catch {
             self.error = error.localizedDescription
+            if map != nil { banner = StepOutcome(blocked: "The road didn't load. \(error.localizedDescription)", at: pos) }
+        }
+    }
+
+    /// A failed refresh keeps the trail as it was, and says why.
+    private func loadTrail() async {
+        do { trail = try await engine.trail() } catch {
+            banner = StepOutcome(blocked: "The trail didn't load. \(error.localizedDescription)", at: pos)
         }
     }
 
@@ -165,7 +173,7 @@ struct RoadView: View {
                 if map?.crossing.map({ !$0.crossed && $0.x == o.pos.x && $0.y == o.pos.y }) == true {
                     await load() // across: the crossing shows crossed
                 } else {
-                    trail = try await engine.trail()
+                    await loadTrail()
                 }
             } catch {
                 banner = StepOutcome(blocked: error.localizedDescription, at: pos)
@@ -272,7 +280,7 @@ struct RoadView: View {
                 queued.removeAll() // the new region's map comes first
                 await load()
             } else if o.day != nil || o.sheet != nil {
-                if let t = try? await engine.trail() { trail = t } // keep the last trail if this one fails
+                await loadTrail()
             }
             if let day = o.day { note = day }
             if let next = o.sheet {
