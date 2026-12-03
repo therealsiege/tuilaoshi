@@ -96,23 +96,11 @@ func levelGains(st journey.State, from, openBefore int) []string {
 // achievementCelebration celebrates the achievements earned since the last
 // look (Store.NewlyEarned): the first, and how many more came with it.
 func (m *Model) achievementCelebration() (celebrate.Celebration, bool) {
-	all, err := journey.Achievements(m.store)
-	if err != nil {
-		return celebrate.Celebration{}, false
-	}
-	var earned []string
-	byName := map[string]journey.Achievement{}
-	for _, a := range all {
-		if a.Earned {
-			earned = append(earned, a.Name)
-			byName[a.Name] = a
-		}
-	}
-	fresh, err := m.store.NewlyEarned(earned)
+	fresh, err := journey.NewlyEarned(m.store)
 	if err != nil || len(fresh) == 0 {
 		return celebrate.Celebration{}, false
 	}
-	a := byName[fresh[0]]
+	a := fresh[0]
 	desc := a.Desc
 	if more := len(fresh) - 1; more > 0 {
 		desc += fmt.Sprintf(" (and %d more: see the journey's achievements)", more)
