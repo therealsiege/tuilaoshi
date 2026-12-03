@@ -30,7 +30,7 @@ type Check struct {
 	Last     string // "✓" or "✗ …" for the previous answer
 	Results  []Result
 	rng      *rand.Rand
-	asked    map[string]bool // words asked of the skill being assessed
+	asked    map[string]bool // words asked in this check, of any skill
 }
 
 // LoadSkills reads the skills to assess from the wiki.
@@ -68,7 +68,6 @@ func (c *Check) advance() {
 			continue
 		}
 		c.Skill++
-		c.asked = nil
 	}
 	c.Question, c.Results = nil, nil
 	for i, s := range c.Skills {

@@ -133,3 +133,33 @@ func TestACheckRepeatsAWordWhenNothingElseCanBeAsked(t *testing.T) {
 		t.Errorf("%d questions, result %+v", n, c.Results[0])
 	}
 }
+
+// A word asked of one skill isn't asked of the next while it has others.
+func TestACheckDoesNotRepeatAWordAcrossSkills(t *testing.T) {
+	var shared, more []model.Card
+	for i, zh := range []string{"书", "水", "火", "山", "月", "日", "人", "口"} {
+		card := model.Card{ID: zh, Type: model.CardCharacter, Chinese: zh, English: []string{"book", "water", "fire", "mountain", "moon", "sun", "person", "mouth"}[i]}
+		if i < 4 {
+			shared = append(shared, card)
+		} else {
+			more = append(more, card)
+		}
+	}
+	for seed := int64(0); seed < 50; seed++ {
+		c := NewCheck([]Skill{
+			{Name: "Character recognition", ByLevel: map[int][]model.Card{3: shared}},
+			{Name: "Vocabulary (passive)", ByLevel: map[int][]model.Card{3: append(append([]model.Card{}, shared...), more...)}},
+		}, rand.New(rand.NewSource(seed)))
+		asked := map[string]bool{}
+		for !c.Done() {
+			if asked[c.Question.Chinese] {
+				t.Fatalf("seed %d asks %s twice", seed, c.Question.Chinese)
+			}
+			asked[c.Question.Chinese] = true
+			c.Answer(c.Question.Correct)
+		}
+		if len(asked) != 2*PerLevel {
+			t.Errorf("seed %d asked %d words", seed, len(asked))
+		}
+	}
+}
