@@ -117,7 +117,8 @@ struct RoadView: View {
                 case .plot(let p):
                     PlotSheet(plot: p, answer: { try await engine.answer($0) }, walkOn: walkOn)
                 case .gate(let g):
-                    GateSheet(gate: g, lay: { try await engine.lay($0) }, walkOn: walkOn)
+                    GateSheet(gate: g, lay: { try await engine.lay($0) }, write: { try await engine.gateWrite($0) },
+                              tilesInstead: { try await engine.gateTilesInstead() }, walkOn: walkOn)
                 }
             }
             .environment(engine)
