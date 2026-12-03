@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -218,5 +219,40 @@ func TestLongIntervalsSpreadAndCap(t *testing.T) {
 	card := model.Card{ID: "characters/a.md", ReviewInterval: 300}
 	if updateSRS(&card, model.DiffEasy, now, nil, false); card.ReviewInterval > maxInterval {
 		t.Errorf("interval %d passes the cap %d", card.ReviewInterval, maxInterval)
+	}
+}
+
+// DrillableCardsOf builds the same cards as a fresh listing, saved
+// schedules included, and walks the wiki no second time: a page deleted
+// since the list was made is still among its cards.
+func TestDrillableCardsOfUsesTheListItIsGiven(t *testing.T) {
+	s := gentleWiki(t)
+	pages, err := s.ListPages()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := s.DrillableCards()
+	if err != nil {
+		t.Fatal(err)
+	}
+	card := findCard(t, want, "characters/ren2.md")
+	if err := s.RecordReview(&card, model.DiffGood, time.Date(2026, 11, 30, 12, 0, 0, 0, time.Local)); err != nil {
+		t.Fatal(err)
+	}
+	if want, err = s.DrillableCards(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.DrillableCardsOf(pages) // listed before the review
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("from the list: %+v\nfresh: %+v", got, want)
+	}
+	if err := os.Remove(filepath.Join(s.Dir, "characters/ren2.md")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = s.DrillableCardsOf(pages); err != nil || len(got) != len(want) {
+		t.Errorf("%d cards (%v), want the list's %d", len(got), err, len(want))
 	}
 }

@@ -96,6 +96,28 @@ func TestTheTypedRoundKeepsThePatternsRules(t *testing.T) {
 	}
 }
 
+// When the grader can't be reached the typed round becomes tiles: a fresh
+// sentence, and laying it passes the gate.
+func TestTheTypedRoundCanBeLaidAsTilesInstead(t *testing.T) {
+	g := gateOf(t, true)
+	for range GateRounds - 1 {
+		lay(&g, inOrder(&g))
+	}
+	before := slices.Clone(g.Rounds)
+	g.TilesInstead()
+	if g.Typed() || len(g.Rounds) != GateRounds || slices.Contains(before, g.Rounds[len(g.Rounds)-1]) || len(g.Tiles) == 0 {
+		t.Fatalf("tiles instead: rounds %v after %v, typed %v", g.Rounds, before, g.Typed())
+	}
+	lay(&g, inOrder(&g))
+	if !g.Passed() {
+		t.Error("laying the last sentence didn't pass the gate")
+	}
+	g.TilesInstead() // passed: nothing to change
+	if len(g.Rounds) != GateRounds {
+		t.Errorf("rounds %v after passing", g.Rounds)
+	}
+}
+
 func TestAPassedGateIsKept(t *testing.T) {
 	w := open(t, 0)
 	g := gateOf(t, false)

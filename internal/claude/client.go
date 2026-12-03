@@ -3,7 +3,6 @@ package claude
 import (
 	"context"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/anthropics/anthropic-sdk-go"
@@ -104,7 +103,7 @@ func (c *Client) EvaluateDrill(ctx context.Context, card model.Card, userAnswer 
 	}
 
 	response := extractText(msg)
-	return parseDrillResponse(response), nil
+	return parseDrillResponse(response)
 }
 
 // Chat sends a message in a conversational Mandarin practice session.
@@ -168,25 +167,7 @@ func (c *Client) GradeWriting(ctx context.Context, task, criteria, answer string
 	if err != nil {
 		return 0, "", fmt.Errorf("claude writing grade: %w", err)
 	}
-	score, feedback := ParseWritingGrade(extractText(msg))
-	return score, feedback, nil
-}
-
-// ParseWritingGrade reads the SCORE and FEEDBACK lines of a writing grade.
-func ParseWritingGrade(response string) (score int, feedback string) {
-	for _, line := range strings.Split(response, "\n") {
-		line = strings.TrimSpace(line)
-		if v, ok := strings.CutPrefix(line, "SCORE:"); ok {
-			if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n >= 0 && n <= 2 {
-				score = n
-			}
-		} else if v, ok := strings.CutPrefix(line, "FEEDBACK:"); ok {
-			feedback = strings.TrimSpace(v)
-		} else if feedback != "" && line != "" {
-			feedback += " " + line
-		}
-	}
-	return score, feedback
+	return ParseWritingGrade(extractText(msg))
 }
 
 const decomposeSystemPrompt = `You split simplified Chinese characters into their top-level written components: the two or three parts a learner sees first, each itself a character or radical, which together are exactly the whole character. Use simplified forms only. Examples: 河 氵 可; 想 相 心; 好 女 子; 森 木 木 木; 语 讠 吾; 草 艹 早; 闻 门 耳; 宫 宀 吕; 选 辶 先; 邻 令 阝; 爷 父 卩; 器 吅 犬 吅; 睡 目 垂; 赛 宀 共 贝.
@@ -254,30 +235,4 @@ func extractText(msg *anthropic.Message) string {
 		}
 	}
 	return strings.Join(parts, "\n")
-}
-
-func parseDrillResponse(response string) model.DrillResult {
-	result := model.DrillResult{Feedback: response}
-
-	for _, line := range strings.Split(response, "\n") {
-		line = strings.TrimSpace(line)
-		upper := strings.ToUpper(line)
-		if strings.HasPrefix(upper, "CORRECT:") {
-			val := strings.TrimSpace(strings.TrimPrefix(upper, "CORRECT:"))
-			result.Correct = val == "TRUE"
-		}
-		if strings.HasPrefix(upper, "SCORE:") {
-			val := strings.TrimSpace(strings.TrimPrefix(upper, "SCORE:"))
-			// An unparseable score stays 0; Correct and Feedback still stand.
-			var score int
-			if _, err := fmt.Sscanf(val, "%d", &score); err == nil {
-				result.Score = score
-			}
-		}
-		if strings.HasPrefix(upper, "FEEDBACK:") {
-			result.Feedback = strings.TrimSpace(line[len("FEEDBACK:"):])
-		}
-	}
-
-	return result
 }

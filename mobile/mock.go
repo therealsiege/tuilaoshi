@@ -178,10 +178,11 @@ func (c *Core) GradeMock(server, token, answer string) (string, error) {
 		var reply string
 		reply, err = remote.Client{Base: server, Token: token}.Ask(ctx, system, prompt, claude.WritingMaxTokens)
 		cancel()
+		if err == nil {
+			score, feedback, err = claude.ParseWritingGrade(reply)
+		}
 		if err != nil {
 			err = fmt.Errorf("no grade came from Claude through the game's server, so it isn't counted (%v)", err)
-		} else {
-			score, feedback = claude.ParseWritingGrade(reply)
 		}
 	}
 
