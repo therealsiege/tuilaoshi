@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/therealsiege/tuilaoshi/internal/assess"
+	"github.com/therealsiege/tuilaoshi/internal/claude/claudetest"
 	"github.com/therealsiege/tuilaoshi/internal/ui/uitest"
 	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
@@ -189,6 +190,18 @@ func TestTheMockTestIsSatWithoutVoiceOrServer(t *testing.T) {
 }
 
 func TestTheWrittenSentenceUnreachedIsNotCounted(t *testing.T) {
+	ungraded(t, "http://127.0.0.1:1")
+}
+
+func TestTheWrittenSentenceWithoutAReadableGradeIsNotCounted(t *testing.T) {
+	ungraded(t, claudetest.New(t, "").URL)
+	ungraded(t, claudetest.New(t, "I can't grade this.").URL)
+}
+
+// ungraded sits a mock test whose sentence goes to a server that gives no
+// grade.
+func ungraded(t *testing.T, server string) {
+	t.Helper()
 	fixMock(t)
 	c := openWiki(t, uitest.MockTestPages())
 	m := must[mockOut](t)(c.StartMock(4, true, true))
@@ -206,9 +219,9 @@ func TestTheWrittenSentenceUnreachedIsNotCounted(t *testing.T) {
 	if _, err := c.MockChoose(0); err == nil {
 		t.Error("a sentence is not chosen")
 	}
-	m = must[mockOut](t)(c.GradeMock("http://127.0.0.1:1", "tok", "我推荐这本书。"))
+	m = must[mockOut](t)(c.GradeMock(server, "tok", "我推荐这本书。"))
 	if !m.Done || !strings.Contains(m.Last, "isn't counted") || m.Sections[assess.Writing].Skipped {
-		t.Fatalf("an unreachable server: %+v", m)
+		t.Fatalf("no grade from %s: %+v", server, m)
 	}
 	if got := c.tests.sitting.Scores[assess.Writing].Max; got != assess.TileItems {
 		t.Errorf("writing out of %d: the sentence should leave the marks", got)

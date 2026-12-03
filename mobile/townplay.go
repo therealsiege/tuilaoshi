@@ -221,11 +221,11 @@ func (c *Core) AskAlms(id string, n int) (string, error) {
 		return "", fmt.Errorf("no one is being asked for alms in %s", t.Name)
 	}
 	a, order := *v.alms, v.almsOrder
-	v.alms = nil
 	fitting := order[n] == 0
 	if err := town.AskAlms(c.store, t, time.Now(), fitting); err != nil {
 		return "", err
 	}
+	v.alms = nil
 	out := map[string]any{"fitting": fitting, "english": a.English}
 	en := []string{}
 	for i, j := range order {

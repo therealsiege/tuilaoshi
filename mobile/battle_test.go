@@ -106,6 +106,8 @@ func TestASoldierMetOnWildGroundIsFought(t *testing.T) {
 	if b.Last == nil || b.Last.Correct || b.Last.Damage <= 0 || b.Last.Right == "" || b.Player.HP >= b.Player.MaxHP || b.Combo != 0 {
 		t.Errorf("a miss: %+v, HP %d", b.Last, b.Player.HP)
 	}
+	// Deep wounds: the miss alone can be as little as the answers heal back.
+	c.battle.Battle.Player.HP = c.battle.Battle.Player.MaxHP / 2
 	b = answerRight(t, c)
 	if !b.Last.Correct || b.Foe.HP >= b.Foe.MaxHP || b.Combo != 1 {
 		t.Errorf("a hit: %+v, foe %d", b.Last, b.Foe.HP)
@@ -230,5 +232,42 @@ func TestWukongsRevealOnThePhone(t *testing.T) {
 	}
 	if _, err := c.UseAbility("reveal"); err == nil {
 		t.Error("one reveal a battle")
+	}
+}
+
+// A boss's character written by hand: the recogniser's readings go to the
+// engine, which takes the first the question accepts, so a misreading
+// ahead of the right one doesn't cost the hit; none right is a miss.
+func TestAWrittenAnswerTakesTheReadingThatFits(t *testing.T) {
+	fixRolls(t, never, never)
+	fixFight(t)
+	c, _ := openRoadIn(t, wordsWiki(t, journey.TribulationAt(8).Unlock), t.TempDir())
+	for n := 1; n <= 7; n++ {
+		if err := c.store.RecordStageCleared(n, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c.forgetRoad()
+	must[battleState](t)(c.StartStage())
+	for !c.battle.For.LastFoe {
+		fightToTheEnd(t, c)
+		must[battleState](t)(c.NextFoe())
+	}
+	c.battle.Battle.Player.HP = 1000
+	right := c.battle.Battle.Question.Chinese
+	readings, err := json.Marshal([]string{"口", right, "日"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := must[battleState](t)(c.BattleWrite(string(readings)))
+	if b.Last == nil || !b.Last.Correct {
+		t.Errorf("%s read second: %+v", right, b.Last)
+	}
+	b = must[battleState](t)(c.BattleWrite(`["口","日"]`))
+	if b.Last == nil || b.Last.Correct {
+		t.Errorf("no reading right: %+v", b.Last)
+	}
+	if _, err := c.BattleWrite(`[]`); err == nil {
+		t.Error("nothing read was answered")
 	}
 }
