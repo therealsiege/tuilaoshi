@@ -3,11 +3,11 @@ package rpg
 import (
 	"fmt"
 	"math/rand"
-	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/therealsiege/tuilaoshi/internal/model"
+	"github.com/therealsiege/tuilaoshi/internal/pinyin"
 )
 
 // Answer modes, as the phone asks: by how well the word is known. A word
@@ -105,7 +105,7 @@ func (b *Battle) askAs(card model.Card, d deck, mode string) *CombatQuestion {
 func (b *Battle) pinyinQuestion(card model.Card, d deck) *CombatQuestion {
 	var accepted []string
 	for _, c := range append(d.byChinese[card.Chinese], card) {
-		for _, r := range Readings(c.Pinyin) {
+		for _, r := range pinyin.Readings(c.Pinyin) {
 			if !slices.Contains(accepted, r) {
 				accepted = append(accepted, r)
 			}
@@ -155,21 +155,4 @@ func PinyinKey(s string) string {
 		}
 	}
 	return letters.String() + "|" + tones.String()
-}
-
-// readingSep splits a pinyin field that gives several readings.
-var readingSep = regexp.MustCompile(`\s*(?:/|,|，|;|；|、|\bor\b)\s*`)
-
-// Readings is each reading a pinyin field gives, glosses in parentheses
-// dropped: "jiě (solve) / jiè (escort)" gives "jiě" and "jiè", and
-// "tán/dàn" gives "tán" and "dàn". A single reading comes back as is.
-func Readings(field string) []string {
-	field = parenthetical.ReplaceAllString(field, "")
-	var out []string
-	for _, r := range readingSep.Split(field, -1) {
-		if r = strings.TrimSpace(r); r != "" && !slices.Contains(out, r) {
-			out = append(out, r)
-		}
-	}
-	return out
 }

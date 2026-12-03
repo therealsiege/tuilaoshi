@@ -11,8 +11,22 @@ type Achievement struct {
 	Category string // "literacy", "dedication", "mastery", "journey"
 }
 
+// Thresholds for the mastery achievements read from the review log.
+const (
+	NoLeechMastered   = 50 // characters mastered, none ever answered "again"
+	PerfectDayReviews = 20 // reviews in a day, none answered "again"
+)
+
+// studyStats is what the achievements are earned from.
+type studyStats struct {
+	mastered, totalReviewed, streak int
+	noLeech                         int  // characters mastered never answered "again"
+	perfectDay                      bool // a day of PerfectDayReviews or more, none missed
+}
+
 // buildAchievements computes all achievements from study metrics.
-func buildAchievements(mastered, totalReviewed, streak int) []Achievement {
+func buildAchievements(st studyStats) []Achievement {
+	mastered, totalReviewed, streak := st.mastered, st.totalReviewed, st.streak
 	// Tribulation is derived from mastered chars for journey achievements.
 	// We approximate: 81 tribulations over ~5000 chars total mastery.
 	tribulation := 0
@@ -155,9 +169,9 @@ func buildAchievements(mastered, totalReviewed, streak int) []Achievement {
 		{
 			Name:     "Perfect Day",
 			Chinese:  "完美日",
-			Desc:     "100%% accuracy in a review session",
+			Desc:     "A day of 20 or more reviews, none forgotten",
 			Icon:     "*",
-			Earned:   false, // requires session-level accuracy tracking
+			Earned:   st.perfectDay,
 			Category: "mastery",
 		},
 		{
@@ -165,7 +179,7 @@ func buildAchievements(mastered, totalReviewed, streak int) []Achievement {
 			Chinese:  "无漏洞",
 			Desc:     "Mastered 50 characters without failing any",
 			Icon:     "O",
-			Earned:   false, // requires per-character failure tracking
+			Earned:   st.noLeech >= NoLeechMastered,
 			Category: "mastery",
 		},
 		{
