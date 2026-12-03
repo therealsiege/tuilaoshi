@@ -54,6 +54,7 @@ type battleMember struct {
 }
 
 type battleQuestion struct {
+	Number   int        `json:"number"` // grows with each question, even a word asked twice running
 	Prompt   string     `json:"prompt"`
 	Mode     string     `json:"mode"` // choose, pinyin, write or tiles
 	Category string     `json:"category"`
@@ -289,7 +290,7 @@ func (c *Core) toBattle(r *fight.Run) battleState {
 		return out
 	}
 	if q := b.Question; q != nil {
-		bq := &battleQuestion{Prompt: q.Prompt, Mode: q.Mode(), Category: q.Category, Choices: q.Choices, Seconds: int(b.Effects.TimeLimit.Seconds())}
+		bq := &battleQuestion{Number: r.Asked, Prompt: q.Prompt, Mode: q.Mode(), Category: q.Category, Choices: q.Choices, Seconds: int(b.Effects.TimeLimit.Seconds())}
 		if q.Mode() == rpg.ModeTiles && r.Gate != nil {
 			bq.Choices = nil
 			for p, word := range q.Pieces {

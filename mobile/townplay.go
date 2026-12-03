@@ -150,11 +150,16 @@ func (c *Core) WriteQuest(server, token, id, questID, text string) (string, erro
 	if err != nil {
 		return "", err
 	}
-	if err := town.PayWriting(c.store, q, score); err != nil {
-		return "", err
-	}
 	pay := 0
 	if score > 0 {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if err := c.questOpen(q); err != nil { // another send was paid while this one was read
+			return "", err
+		}
+		if err := town.PayWriting(c.store, q, score); err != nil {
+			return "", err
+		}
 		pay = q.Pay(score)
 	}
 	return marshal(map[string]any{"score": score, "feedback": feedback, "pay": pay})
