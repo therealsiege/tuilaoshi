@@ -63,7 +63,7 @@ struct BattleView: View {
         .task { await begin() }
         .sheet(item: Binding(get: { battle?.result.map { ResultItem(result: $0) } }, set: { _ in })) { item in
             ResultSheet(result: item.result, stage: battle?.stage, foe: battle?.foe.name ?? "",
-                        backTo: start.atCamp ? "camp" : "the road", next: { Task { await move(.nextFoe) } }, back: { Task { await leave() } })
+                        backTo: start.atCamp ? "camp" : start.inTown ? "town" : "the road", next: { Task { await move(.nextFoe) } }, back: { Task { await leave() } })
                 .interactiveDismissDisabled()
         }
         .fullScreenCover(item: Binding(get: { clip.map { Clip(url: $0) } }, set: { if $0 == nil { clip = nil } })) { c in
@@ -81,6 +81,7 @@ struct BattleView: View {
         switch start {
         case .stage: "渡劫 Tribulation"
         case .encounter: "遭遇 Encounter"
+        case .unmasked: "火眼金睛 Unmasked"
         case .innerDemon: "心魔 The Inner Demon"
         case .nightmare: "梦魇 Nightmare"
         }

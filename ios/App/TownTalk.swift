@@ -179,6 +179,8 @@ struct RumourScreen: View {
     @State private var waiting = false
     @State private var english = false
     @State private var trouble: String?
+    @State private var fighting: BattleStart?
+    @State private var fought = false
 
     var body: some View {
         List {
@@ -232,6 +234,14 @@ struct RumourScreen: View {
         }
         .navigationTitle("火眼金睛 Fiery Eyes")
         .navigationBarTitleDisplayMode(.inline)
+        .fullScreenCover(item: $fighting) { start in
+            BattleView(start: start) {
+                fighting = nil
+                fought = true
+                await engine.refresh()
+            }
+            .environment(engine)
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { Toggle("English", isOn: $english).toggleStyle(.button) }
         }
@@ -254,8 +264,13 @@ struct RumourScreen: View {
             ChineseText(text: v.flaw, size: 17)
             Text(v.flawEnglish).font(.caption).foregroundStyle(.secondary)
             if let foe = v.foe {
-                Text("It shows its true form, \(foe) \(v.foeEnglish ?? ""), and flees into the wild before you can fight it.")
-                    .foregroundStyle(Theme.cinnabar)
+                if fought {
+                    Text("You fought \(foe), its true form.").foregroundStyle(.secondary)
+                } else {
+                    Text("It shows its true form, \(foe) \(v.foeEnglish ?? "")!").foregroundStyle(Theme.cinnabar)
+                    Button("Fight \(foe)") { fighting = .unmasked(town) }
+                        .accessibilityIdentifier("rumour.fight")
+                }
             } else if v.core {
                 Text("It flees unmasked, dropping a demon core (妖丹).").foregroundStyle(Theme.jade)
             }

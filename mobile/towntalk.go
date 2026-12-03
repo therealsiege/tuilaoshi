@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/therealsiege/tuilaoshi/internal/fight"
 	"github.com/therealsiege/tuilaoshi/internal/journey"
 	"github.com/therealsiege/tuilaoshi/internal/town"
 )
@@ -311,8 +312,8 @@ func (c *Core) AskVillager(server, token, id string, who int, question string) (
 }
 
 // Accuse names villager who (from 0) the demon and settles the rumour for
-// today, as JSON: the mystery with its verdict. Battles are the Mac's for
-// now (#63), so a demon unmasked as a soldier flees on the phone.
+// today, as JSON: the mystery with its verdict. A demon unmasked as a
+// soldier (the verdict's foe) is fought with FightUnmasked.
 func (c *Core) Accuse(id string, who int) (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -328,4 +329,26 @@ func (c *Core) Accuse(id string, who int) (string, error) {
 		return "", fmt.Errorf("accuse: %w", err)
 	}
 	return marshal(toRumour(r))
+}
+
+// FightUnmasked starts the fight with the demon the town's rumour unmasked
+// as one of the region's soldiers, as the Mac does on leaving the mystery,
+// and returns the battle. The demon is fought once: after this the verdict
+// has no foe.
+func (c *Core) FightUnmasked(id string) (string, error) {
+	c.mu.Lock()
+	_, v, err := c.openTown(id)
+	var foe *journey.Soldier
+	if err == nil && v.rumour != nil {
+		foe, v.rumour.Foe = v.rumour.Foe, nil
+	}
+	c.mu.Unlock()
+	if err != nil {
+		return "", err
+	}
+	if foe == nil {
+		return "", errors.New("no unmasked demon to fight")
+	}
+	s := *foe
+	return c.start(func(setting string) (*fight.Run, error) { return fight.Encounter(c.store, s, setting, fightRand()) })
 }

@@ -264,3 +264,23 @@ func TestGlossGivesPinyinForKnownWords(t *testing.T) {
 	}
 	t.Errorf("书 not glossed: %+v", toks)
 }
+
+func TestTheUnmaskedDemonIsFoughtOnce(t *testing.T) {
+	c := townCore(t, 0)
+	srv := claudetest.New(t)
+	decode[rumourView](t)(c.OpenRumour(srv.URL, "tok", "changan"))
+	if _, err := c.FightUnmasked("changan"); err == nil {
+		t.Error("a fight before anyone is unmasked")
+	}
+	r := decode[rumourView](t)(c.Accuse("changan", c.visit.rumour.Demon))
+	if r.Verdict == nil || !r.Verdict.Right || r.Verdict.Foe == "" {
+		t.Fatalf("verdict %+v", r.Verdict)
+	}
+	b := must[battleState](t)(c.FightUnmasked("changan"))
+	if b.Foe.Name != r.Verdict.Foe {
+		t.Errorf("fought %q, unmasked %q", b.Foe.Name, r.Verdict.Foe)
+	}
+	if _, err := c.FightUnmasked("changan"); err == nil {
+		t.Error("the demon fought twice")
+	}
+}
