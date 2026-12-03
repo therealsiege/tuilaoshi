@@ -83,7 +83,17 @@ final class StudySession {
     var done: Bool { !loading && card == nil }
 
     /// For production: the typed answer is exactly the word.
-    var typedRight: Bool { typed.trimmingCharacters(in: .whitespaces) == card?.chinese }
+    var typedRight: Bool {
+        guard let card else { return false }
+        let answer = Self.trimAnswer(typed)
+        return !answer.isEmpty && answer == Self.trimAnswer(card.chinese)
+    }
+
+    /// A typed answer without the spaces and punctuation around it, which
+    /// input methods often add (书。 「书」), as the engine's TrimAnswer does.
+    nonisolated static func trimAnswer(_ s: String) -> String {
+        s.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters).union(.symbols))
+    }
 
     /// Asks Claude about a typed answer that wasn't exact, as the Mac's
     /// drill does; its suggested rating is the learner's to take or not.

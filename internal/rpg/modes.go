@@ -3,6 +3,7 @@ package rpg
 import (
 	"fmt"
 	"math/rand"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -103,13 +104,12 @@ func (b *Battle) askAs(card model.Card, d deck, mode string) *CombatQuestion {
 // any reading a card gives the word is right.
 func (b *Battle) pinyinQuestion(card model.Card, d deck) *CombatQuestion {
 	var accepted []string
-	for _, c := range d.byChinese[card.Chinese] {
-		if c.Pinyin != "" && !slices.Contains(accepted, c.Pinyin) {
-			accepted = append(accepted, c.Pinyin)
+	for _, c := range append(d.byChinese[card.Chinese], card) {
+		for _, r := range Readings(c.Pinyin) {
+			if !slices.Contains(accepted, r) {
+				accepted = append(accepted, r)
+			}
 		}
-	}
-	if len(accepted) == 0 {
-		accepted = []string{card.Pinyin}
 	}
 	return &CombatQuestion{
 		Prompt:   fmt.Sprintf("Type the pinyin for %s, with tone numbers (ni3 hao3)", card.Chinese),
@@ -155,4 +155,21 @@ func PinyinKey(s string) string {
 		}
 	}
 	return letters.String() + "|" + tones.String()
+}
+
+// readingSep splits a pinyin field that gives several readings.
+var readingSep = regexp.MustCompile(`\s*(?:/|,|，|;|；|、|\bor\b)\s*`)
+
+// Readings is each reading a pinyin field gives, glosses in parentheses
+// dropped: "jiě (solve) / jiè (escort)" gives "jiě" and "jiè", and
+// "tán/dàn" gives "tán" and "dàn". A single reading comes back as is.
+func Readings(field string) []string {
+	field = parenthetical.ReplaceAllString(field, "")
+	var out []string
+	for _, r := range readingSep.Split(field, -1) {
+		if r = strings.TrimSpace(r); r != "" && !slices.Contains(out, r) {
+			out = append(out, r)
+		}
+	}
+	return out
 }
