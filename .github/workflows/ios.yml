@@ -42,6 +42,8 @@ jobs:
             -derivedDataPath DerivedData -quiet \
             CODE_SIGNING_ALLOWED=NO
 
+      # Signed to run locally (ad hoc, no team): unsigned, the simulator's
+      # Keychain refuses the app, and the account tests need it.
       - name: Unit tests (Debug only; the UI tests stay local)
         if: matrix.configuration == 'Debug'
         run: |
@@ -50,4 +52,4 @@ jobs:
           cd ios && xcodebuild test -project TuiLaoShi.xcodeproj -scheme TuiLaoShi \
             -destination "id=$udid" -only-testing:TuiLaoShiTests \
             -derivedDataPath DerivedData -quiet \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
