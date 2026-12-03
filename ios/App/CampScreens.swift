@@ -217,6 +217,7 @@ struct DiaryView: View {
     }
 
     private func send(via claude: ClaudeSession) async {
+        guard !sending else { return }
         sending = true
         note = nil
         defer { sending = false }

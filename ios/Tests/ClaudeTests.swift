@@ -85,6 +85,11 @@ final class StubServer: @unchecked Sendable {
 /// The Claude features, called from Swift the way the app calls them, with
 /// the game's server stubbed on localhost.
 final class ClaudeTests: XCTestCase {
+    func testAChatMessageThatFailedComesBackWithWhatWasTypedSince() {
+        XCTAssertEqual(ChatView.giveBack("你好", to: " \n"), "你好")
+        XCTAssertEqual(ChatView.giveBack("你好", to: "还有"), "你好\n还有")
+    }
+
     func testADiaryDateALittleAheadIsTodaysEntry() {
         let now = Date.now
         func day(_ n: Int) -> String { DiaryView.today(Calendar.current.date(byAdding: .day, value: n, to: now)!) }
