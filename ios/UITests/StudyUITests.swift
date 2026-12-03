@@ -133,6 +133,41 @@ final class StudyUITests: XCTestCase {
         }
     }
 
+    /// Standing by the first lair (-at-lair), one step west meets its
+    /// grammar gate: signed out, five rounds of tiles. Laying every tile
+    /// checks the sentence and says how it went; Undo takes one back.
+    func testTheLairsGrammarGateIsLaidInTiles() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-fresh-progress", "-quiet", "-signed-out", "-at-lair"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["camp.due"].waitForExistence(timeout: 30))
+        let door = app.buttons["door.road"]
+        for _ in 0..<6 where !door.isHittable { app.swipeUp() }
+        door.tap()
+        XCTAssertTrue(app.staticTexts["road.position"].waitForExistence(timeout: 20), "the road should open")
+        app.buttons["road.west"].tap()
+        let round = app.staticTexts["gate.round"]
+        XCTAssertTrue(round.waitForExistence(timeout: 10), "the gate should open")
+        XCTAssertEqual(round.label, "Round 1 of 5")
+        XCTAssertFalse(app.textFields["gate.sentence"].exists, "signed out, no typed round")
+
+        let first = app.buttons["gate.tile.0"]
+        first.tap()
+        XCTAssertFalse(first.isEnabled, "a laid tile can't be laid again")
+        app.buttons["gate.undo"].tap()
+        XCTAssertTrue(first.isEnabled, "undone")
+
+        var i = 0
+        while app.buttons["gate.tile.\(i)"].exists {
+            app.buttons["gate.tile.\(i)"].tap()
+            i += 1
+        }
+        XCTAssertTrue(app.staticTexts["gate.note"].waitForExistence(timeout: 5), "a laid sentence is checked")
+        shot(app, "gate")
+        app.buttons["gate.leave"].tap()
+    }
+
     /// The road opens on a fresh journey and is walked by the direction
     /// pad: west along the road and back east, which changes where the
     /// pilgrim stands, then east once more into the first region's edge,
