@@ -26,6 +26,8 @@ type SaveInfo struct {
 // Saves lists the saved journeys, most recently played first. A journey
 // kept the old way, as journey.yaml, is moved into the saves first.
 func (s *Store) Saves() ([]SaveInfo, error) {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	if err := s.adoptOldJourney(); err != nil {
 		return nil, err
 	}
@@ -63,6 +65,8 @@ func (s *Store) saveExists(id string) (bool, error) {
 
 // NewSave starts a journey named name and makes it the one being played.
 func (s *Store) NewSave(name string, now time.Time) (string, error) {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	id := now.Format("20060102-150405")
 	taken, err := s.saveExists(id)
 	if err != nil {
@@ -78,6 +82,8 @@ func (s *Store) NewSave(name string, now time.Time) (string, error) {
 
 // UseSave makes a saved journey the one being played, marking it played now.
 func (s *Store) UseSave(id string, now time.Time) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	if id == "" || strings.ContainsAny(id, `/\`) {
 		return errors.New("bad save id")
 	}

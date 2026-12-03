@@ -12,6 +12,8 @@ func (s *Store) MysterySettled(town string, now time.Time) (bool, error) {
 // SettleMystery records today's accusation in a town and pays the bounty
 // (nothing when the demon slipped away).
 func (s *Store) SettleMystery(town string, now time.Time, pay Wallet) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return err

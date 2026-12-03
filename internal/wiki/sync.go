@@ -18,6 +18,8 @@ import (
 // Sync merges in every other Mac's folder under root, then writes this
 // Mac's progress to root/name.
 func (s *Store) Sync(root, name string) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	if name == "" || strings.ContainsAny(name, `/\`) {
 		return fmt.Errorf("bad sync name %q", name)
 	}

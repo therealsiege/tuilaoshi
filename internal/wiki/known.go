@@ -23,6 +23,8 @@ const (
 // schedule and returns how many it changed; reviewed cards keep theirs.
 // It also records that the level check was taken.
 func (s *Store) MarkKnown(cards []model.Card, now time.Time) (int, error) {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	seen, err := s.reviewed()
 	if err != nil {
 		return 0, err
@@ -53,11 +55,18 @@ func (s *Store) MarkKnown(cards []model.Card, now time.Time) (int, error) {
 	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
-	return n, s.MarkAssessed(now)
+	return n, s.markAssessed(now)
 }
 
 // MarkAssessed records that the level check was taken.
 func (s *Store) MarkAssessed(now time.Time) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
+	return s.markAssessed(now)
+}
+
+// markAssessed is MarkAssessed for a caller already holding editMu.
+func (s *Store) markAssessed(now time.Time) error {
 	rec, err := s.readStudy()
 	if err != nil {
 		return err

@@ -19,6 +19,8 @@ func (s *Store) Materials() (map[string]int, error) {
 
 // AddMaterials puts loot in the pack.
 func (s *Store) AddMaterials(loot []string) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	if len(loot) == 0 {
 		return nil
 	}
@@ -38,6 +40,8 @@ func (s *Store) AddMaterials(loot []string) error {
 // Craft makes an item from materials and copper and adds it to the gear
 // owned. Crafting what is already owned does nothing.
 func (s *Store) Craft(id string, recipe map[string]int, price Wallet) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil || slices.Contains(rec.Owned, id) {
 		return err

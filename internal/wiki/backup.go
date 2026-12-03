@@ -176,7 +176,11 @@ func (s *Store) exportReviews(db *sql.DB, path string) (err error) {
 // Import reads an exported folder into the progress file, replacing the
 // docs and schedules it holds and adding reviews not already logged. The
 // day's backup is made first.
-func (s *Store) Import(dir string) error { return s.importFolder(dir, false) }
+func (s *Store) Import(dir string) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
+	return s.importFolder(dir, false)
+}
 
 // importFolder reads an exported folder in. Merging (sync.go) keeps
 // whichever copy of each doc and schedule is newer; otherwise the folder's

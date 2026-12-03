@@ -15,6 +15,8 @@ func (s *Store) RiddlesDone(town string, now time.Time) (int, error) {
 // FinishRiddle counts one of a town's riddles finished today and pays for
 // it; earlier days' counts are dropped.
 func (s *Store) FinishRiddle(town string, now time.Time, pay Wallet) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return err

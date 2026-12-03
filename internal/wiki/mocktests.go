@@ -29,6 +29,8 @@ func (s *Store) MockSittings() ([]MockSitting, error) {
 
 // SaveMockSitting adds a sitting to the record.
 func (s *Store) SaveMockSitting(m MockSitting) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	sittings, err := s.MockSittings()
 	if err != nil {
 		return err
