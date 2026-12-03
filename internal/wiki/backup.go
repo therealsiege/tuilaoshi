@@ -270,6 +270,7 @@ func importReviews(tx *sql.Tx, path string) error {
 		if i == 0 || len(r) != 5 {
 			continue // the header
 		}
+		r[1] = inUTC(r[1]) // another device's stamp, perhaps in another offset
 		var seen int
 		if err := tx.QueryRow(`SELECT count(*) FROM reviews WHERE card_id = ? AND at = ?`, r[0], r[1]).Scan(&seen); err != nil {
 			return err

@@ -142,7 +142,7 @@ func (s *Store) firstReviewedToday(now time.Time) (int, error) {
 	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	var n int
 	err = db.QueryRow(`SELECT count(*) FROM (SELECT min(at) AS first FROM reviews GROUP BY card_id) WHERE first >= ?`,
-		start.Format(time.RFC3339)).Scan(&n)
+		stamp(start)).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("new words today: %w", err)
 	}
