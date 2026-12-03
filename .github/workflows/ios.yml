@@ -30,8 +30,8 @@ jobs:
           go install golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind
           brew install xcodegen
 
-      - name: The engine as an xcframework
-        run: make ios-core
+      - name: The engine as an xcframework (the simulator on Apple Silicon only)
+        run: make ios-core IOS_TARGETS=iossimulator/arm64
 
       - name: Build the app (${{ matrix.configuration }})
         run: |
@@ -40,7 +40,7 @@ jobs:
             -configuration ${{ matrix.configuration }} \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath DerivedData -quiet \
-            CODE_SIGNING_ALLOWED=NO
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
 
       # Signed to run locally (ad hoc, no team): unsigned, the simulator's
       # Keychain refuses the app, and the account tests need it.
