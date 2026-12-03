@@ -1,4 +1,4 @@
-.PHONY: build run test fmt check lint zones golden recordings launcher demonart freqlist proofsheet sweep reminder reminder-off ios ios-core ios-test ios-archive clean
+.PHONY: build run test fmt check lint zones race golden recordings launcher demonart freqlist proofsheet sweep reminder reminder-off ios ios-core ios-test ios-archive clean
 
 GOLANGCI_LINT = go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0
 
@@ -34,6 +34,11 @@ lint:
 ZONES = Pacific/Kiritimati Pacific/Pago_Pago
 zones:
 	@for z in $(ZONES); do echo "TZ=$$z"; TZ=$$z go test -count=1 ./... || exit 1; done
+
+# race runs the tests under the race detector: the app calls the engine
+# from many tasks at once (see internal/wiki's editMu).
+race:
+	go test -race -count=1 ./...
 
 # Rewrite screen snapshots (testdata/*.golden) after an intended UI change; review the diff.
 golden:

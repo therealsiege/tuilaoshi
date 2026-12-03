@@ -22,5 +22,8 @@ jobs:
       - name: Test far from UTC (UTC+14, then UTC-11)
         run: make zones
 
+      - name: Test under the race detector
+        run: make race
+
       - name: Lint
         run: make lint
