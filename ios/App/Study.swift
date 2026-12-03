@@ -11,6 +11,11 @@ struct Card: Decodable, Identifiable, Hashable, Sendable {
     let sentence: String?
     /// A new word, first met today: its pinyin shows from the start.
     let new: Bool?
+    /// character, vocabulary or grammar: a grammar card's Chinese is a
+    /// pattern (Subject + 把 + Object + ...), not a word to type or hear.
+    var kind: String? = nil
+
+    var isGrammar: Bool { kind == "grammar" }
 }
 
 /// How a session asks about each card.
@@ -46,6 +51,7 @@ enum StudyMode: String, CaseIterable, Identifiable, Hashable {
     /// screen. Sentence only for a card with a sentence to fill.
     func asking(_ card: Card) -> StudyMode {
         guard self == .random else { return self }
+        if card.isGrammar { return .recognition }
         let modes: [StudyMode] = card.cloze == nil ? [.recognition, .production, .listening] : [.recognition, .production, .listening, .sentence]
         let n = card.id.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
         return modes[n % modes.count]
@@ -121,8 +127,10 @@ final class StudySession {
         }
         do {
             let all = try await engine.dueCards(limit: Self.size * 3)
-            // Sentence mode needs an example sentence holding the word.
-            let usable = mode == .sentence ? all.filter { $0.cloze != nil } : all
+            // Sentence mode needs an example sentence holding the word, and
+            // the typed modes a word: a grammar card's pattern stays out.
+            let typed = mode == .production || mode == .listening || mode == .sentence
+            let usable = all.filter { (mode != .sentence || $0.cloze != nil) && !(typed && $0.isGrammar) }
             cards = Array(usable.prefix(Self.size))
         } catch {
             self.error = "Couldn't load cards: \(error.localizedDescription)"

@@ -33,4 +33,12 @@ final class RandomMixTests: XCTestCase {
         }
         XCTAssertEqual(StudyMode.random.kind, "drill")
     }
+
+    func testAGrammarCardIsAskedInRecognition() {
+        for i in 0..<50 {
+            let pattern = Card(id: "grammar/g\(i).md", chinese: "Subject + 把 + Object + Verb", pinyin: "", english: "the ba construction",
+                               examples: nil, cloze: nil, sentence: nil, new: nil, kind: "grammar")
+            XCTAssertEqual(StudyMode.random.asking(pattern), .recognition)
+        }
+    }
 }
