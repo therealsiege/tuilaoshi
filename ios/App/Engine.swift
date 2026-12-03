@@ -199,8 +199,14 @@ final class Engine {
     /// The region the pilgrim walks, and where they stand.
     func road() async throws -> RoadMap { try await decode(RoadMap.self) { h, e in h.core.road(e) } }
 
-    /// Walks one cell, by the Mac's rules, and says what came of it.
-    func step(dx: Int, dy: Int) async throws -> StepOutcome { try await decode(StepOutcome.self) { h, e in h.core.step(dx, dy: dy, error: e) } }
+    /// Walks one cell, by the Mac's rules, and says what came of it. Signed
+    /// in, a grammar gate met ends with a sentence Claude grades.
+    func step(dx: Int, dy: Int) async throws -> StepOutcome {
+        try await decode(StepOutcome.self) { h, e in
+            h.core.setGrading(!Self.session.token.isEmpty)
+            return h.core.step(dx, dy: dy, error: e)
+        }
+    }
 
     /// The trail: the day, supplies, party and HP.
     func trail() async throws -> Trail { try await decode(Trail.self) { h, e in h.core.trail(e) } }
@@ -228,6 +234,17 @@ final class Engine {
             if let tile { h.core.layTile(tile, error: e) } else { h.core.undoTile(e) }
         }
     }
+
+    /// Offers the gate's typed sentence for Claude to grade.
+    func gateWrite(_ text: String) async throws -> RoadGate {
+        try await decode(RoadGate.self) { h, e in
+            let s = Self.session
+            return h.core.gateWrite(s.server, token: s.token, text: text, error: e)
+        }
+    }
+
+    /// Lays tiles for the typed round, when Claude can't grade it.
+    func gateTilesInstead() async throws -> RoadGate { try await decode(RoadGate.self) { h, e in h.core.gateTilesInstead(e) } }
 
     /// Closes what the road brought (crossing once chosen) and says where the pilgrim stands.
     func walkOn() async throws -> StepOutcome { try await decode(StepOutcome.self) { h, e in h.core.walk(on: e) } }
