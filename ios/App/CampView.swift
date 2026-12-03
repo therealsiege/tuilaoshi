@@ -18,6 +18,7 @@ struct CampView: View {
                     VStack(alignment: .leading, spacing: 20) {
                         header(camp)
                         numbers(camp)
+                        IncenseRow()
                         if let today { TodayPanel(today: today) }
                         if let stage = camp.stage { StageCard(stage: stage) }
                         party(camp)

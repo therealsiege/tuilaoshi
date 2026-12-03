@@ -198,9 +198,9 @@ func (s *Store) Streak(now time.Time) int {
 	for _, rec := range s.readSessions() {
 		dates[rec.Date] = true
 	}
-	// Days covered by a streak shield count as studied.
+	// Days covered by a streak shield, and rest days, count as studied.
 	if j, err := s.readStudy(); err == nil {
-		for _, d := range j.Shielded {
+		for _, d := range append(j.Shielded, j.Rested...) {
 			dates[d] = true
 		}
 	}

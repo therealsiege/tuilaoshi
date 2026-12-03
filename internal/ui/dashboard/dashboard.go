@@ -26,6 +26,7 @@ type Model struct {
 	wallet       wiki.Wallet
 	bounties     []wiki.BountyStatus
 	shields      int                // streak shields held
+	rest         wiki.RestDay       // this week's rest day (i burns incense)
 	missed       int                // words missed this week, which wake the Inner Demon
 	note         string             // what the last key did, when it did nothing
 	newWords     int                // frequency words that joined the reviews today
@@ -101,6 +102,13 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			return m, ui.SwitchTo(ui.ViewMap) // back on the road
 		case msg.String() == "T":
 			return m, ui.SwitchTo(ui.ViewTitle) // switch journeys
+		case msg.String() == "i": // burn incense: today is the week's rest day
+			if err := m.store.BurnIncense(m.now()); err != nil {
+				m = m.Refresh()
+				m.note = err.Error()
+				return m, nil
+			}
+			return m.Refresh(), nil
 		case msg.String() == "+": // study ahead: more new words today
 			if err := m.store.StudyAhead(wiki.StudyAheadStep, m.now()); err != nil {
 				m.loadErr = err
@@ -178,6 +186,9 @@ func (m Model) Refresh() Model {
 	m.xp = m.store.TotalXP()
 	m.wallet, walletErr = m.store.Wallet()
 	m.bounties, m.shields, bountyErr = m.store.Bounties(m.now())
+	var restErr error
+	m.rest, restErr = m.store.RestThisWeek(m.now())
+	bountyErr = errors.Join(bountyErr, restErr)
 	if n, err := m.store.IntroduceFrequency(ui.Prefs.NewWords, m.now()); err != nil {
 		bountyErr = err
 	} else if n > 0 {
