@@ -299,16 +299,72 @@ func TestTheUnmaskedDemonIsFoughtOnce(t *testing.T) {
 // until the returned function removes them.
 func spoilSettings(t *testing.T, c *Core) (restore func()) {
 	t.Helper()
+	run := onProgress(t, c)
+	run(`INSERT OR REPLACE INTO docs (name, body, updated) VALUES ('settings.yaml', '[', '2026-12-03T00:00:00Z')`)
+	return func() { run(`DELETE FROM docs WHERE name = 'settings.yaml'`) }
+}
+
+// failSaves makes every save of the progress fail until the returned
+// function lets them through again.
+func failSaves(t *testing.T, c *Core) (restore func()) {
+	t.Helper()
+	run := onProgress(t, c)
+	run(`CREATE TRIGGER full BEFORE INSERT ON docs BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+	return func() { run(`DROP TRIGGER full`) }
+}
+
+// onProgress runs SQL on the progress behind the engine's back.
+func onProgress(t *testing.T, c *Core) (run func(sql string)) {
+	t.Helper()
 	db, err := sql.Open("sqlite", "file:"+filepath.Join(c.store.Progress, "progress.db")+"?_pragma=busy_timeout(5000)")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() }) //nolint:errcheck // test
-	run := func(q string) {
+	return func(q string) {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(err)
 		}
 	}
-	run(`INSERT OR REPLACE INTO docs (name, body, updated) VALUES ('settings.yaml', '[', '2026-12-03T00:00:00Z')`)
-	return func() { run(`DELETE FROM docs WHERE name = 'settings.yaml'`) }
+}
+
+func TestWhatATownCouldntSaveCanBeTriedAgain(t *testing.T) {
+	c := townCore(t, 500)
+	if err := c.ReachStage(26); err != nil {
+		t.Fatal(err)
+	}
+	g := decode[gateView](t)(c.OpenGate("baoxiang"))
+	gate := c.visit.gate
+	for _, q := range gate.Questions[:g.Of-1] {
+		decode[gateView](t)(c.AnswerGate("baoxiang", q.Sample()))
+	}
+	last := gate.Questions[g.Of-1].Sample()
+	restore := failSaves(t, c)
+	if _, err := c.AnswerGate("baoxiang", last); err == nil {
+		t.Fatal("a seal that couldn't be saved")
+	}
+	restore()
+	if got := decode[gateView](t)(c.AnswerGate("baoxiang", last)); !got.Stamped || got.Pay != journey.StampPay {
+		t.Errorf("the last answer given again: %+v", got)
+	}
+
+	p := decode[purchaseView](t)(c.OpenPurchase("changan", false))
+	restore = failSaves(t, c)
+	if _, err := c.Purchase("changan", p.Choices[0]); err == nil {
+		t.Fatal("a purchase that couldn't be saved")
+	}
+	restore()
+	if _, err := c.Purchase("changan", p.Choices[0]); err != nil {
+		t.Errorf("buying again: %v", err)
+	}
+
+	decode[map[string]any](t)(c.OpenAlms("changan"))
+	restore = failSaves(t, c)
+	if _, err := c.AskAlms("changan", 0); err == nil {
+		t.Fatal("alms that couldn't be saved")
+	}
+	restore()
+	if _, err := c.AskAlms("changan", 0); err != nil {
+		t.Errorf("asking again: %v", err)
+	}
 }

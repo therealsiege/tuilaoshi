@@ -32,7 +32,7 @@ extension Engine {
         guard let handle else { return }
         let server = Account.server
         guard !server.isEmpty else { return }
-        guard let token = Keychain.read() else {
+        guard let token = Account.storedToken() else {
             content = .failed("Signed out: sign in (Settings) to download the course")
             return
         }

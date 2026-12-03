@@ -149,3 +149,27 @@ func TestPerfectDayIsTwentyReviewsNoneForgotten(t *testing.T) {
 		t.Errorf("twenty right in a day: not earned (%v)", err)
 	}
 }
+
+// Iron Rod to Needle: fifty reviews of one character.
+func TestIronRodIsFiftyReviewsOfOneCharacter(t *testing.T) {
+	store := charWiki(t, 1)
+	cards, err := store.DrillableCards()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := cards[0]
+	for i := 1; i <= IronRodReviews; i++ {
+		if err := store.RecordReview(&c, model.DiffGood, time.Date(2026, 11, 1+i%20, 10, 0, 0, 0, time.Local)); err != nil {
+			t.Fatal(err)
+		}
+		if i == IronRodReviews-1 || i == IronRodReviews {
+			s, err := Calculate(store)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := earned(t, s, "Iron Rod to Needle"); got != (i == IronRodReviews) {
+				t.Errorf("after %d reviews earned = %v", i, got)
+			}
+		}
+	}
+}

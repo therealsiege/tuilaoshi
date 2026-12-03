@@ -2,6 +2,7 @@ package wiki
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/therealsiege/tuilaoshi/internal/model"
@@ -179,31 +180,44 @@ func (s *Store) LapsedCards() (map[string]bool, error) {
 	return out, rows.Err()
 }
 
-// PerfectDay reports whether some day, counted in loc, had at least min
-// reviews and none answered "again".
-func (s *Store) PerfectDay(min int, loc *time.Location) (bool, error) {
+// Habits are what the review log says about when and how the learner
+// studies, read in the learner's zone.
+type Habits struct {
+	PerfectDay     bool // a day of PerfectMin or more reviews, none answered "again"
+	NightOwl       bool // a review from midnight to 04:00
+	EarlyBird      bool // a review from 04:00 to 06:00
+	WeekendWarrior bool // reviews on the Saturday and the Sunday of one weekend
+	MostOneChar    int  // the most reviews of any one character card
+}
+
+// ReviewHabits reads Habits from every review, placing each on the clock
+// in loc; perfectMin is the reviews a perfect day needs.
+func (s *Store) ReviewHabits(perfectMin int, loc *time.Location) (Habits, error) {
+	var h Habits
 	db, err := s.progress()
 	if err != nil {
-		return false, err
+		return h, err
 	}
-	rows, err := db.Query(`SELECT at, rating FROM reviews`)
+	rows, err := db.Query(`SELECT card_id, at, rating FROM reviews`)
 	if err != nil {
-		return false, fmt.Errorf("perfect day: %w", err)
+		return h, fmt.Errorf("review habits: %w", err)
 	}
 	defer rows.Close() //nolint:errcheck // read-only
 	type day struct{ reviews, missed int }
 	days := map[string]*day{}
+	perChar := map[string]int{}
 	for rows.Next() {
-		var at string
+		var id, at string
 		var rating int
-		if err := rows.Scan(&at, &rating); err != nil {
-			return false, err
+		if err := rows.Scan(&id, &at, &rating); err != nil {
+			return h, err
 		}
 		t, err := time.Parse(time.RFC3339, at)
 		if err != nil {
-			continue // a stamp that can't be placed on a day
+			continue // a stamp that can't be placed on the clock
 		}
-		key := t.In(loc).Format(dateFmt)
+		t = t.In(loc)
+		key := t.Format(dateFmt)
 		if days[key] == nil {
 			days[key] = &day{}
 		}
@@ -211,14 +225,21 @@ func (s *Store) PerfectDay(min int, loc *time.Location) (bool, error) {
 		if rating == int(model.DiffAgain) {
 			days[key].missed++
 		}
-	}
-	if err := rows.Err(); err != nil {
-		return false, err
-	}
-	for _, d := range days {
-		if d.reviews >= min && d.missed == 0 {
-			return true, nil
+		h.NightOwl = h.NightOwl || t.Hour() < 4
+		h.EarlyBird = h.EarlyBird || (t.Hour() >= 4 && t.Hour() < 6)
+		if strings.HasPrefix(id, "characters/") {
+			perChar[id]++
+			h.MostOneChar = max(h.MostOneChar, perChar[id])
 		}
 	}
-	return false, nil
+	if err := rows.Err(); err != nil {
+		return h, err
+	}
+	for key, d := range days {
+		h.PerfectDay = h.PerfectDay || (d.reviews >= perfectMin && d.missed == 0)
+		if t, err := time.ParseInLocation(dateFmt, key, loc); err == nil && t.Weekday() == time.Saturday {
+			h.WeekendWarrior = h.WeekendWarrior || days[t.AddDate(0, 0, 1).Format(dateFmt)] != nil
+		}
+	}
+	return h, nil
 }

@@ -85,12 +85,23 @@ final class StubServer: @unchecked Sendable {
 /// The Claude features, called from Swift the way the app calls them, with
 /// the game's server stubbed on localhost.
 final class ClaudeTests: XCTestCase {
+    func testADiaryDateALittleAheadIsTodaysEntry() {
+        let now = Date.now
+        func day(_ n: Int) -> String { DiaryView.today(Calendar.current.date(byAdding: .day, value: n, to: now)!) }
+        XCTAssertFalse(DiaryView.written(last: nil, now: now))
+        XCTAssertFalse(DiaryView.written(last: day(-1), now: now))
+        XCTAssertTrue(DiaryView.written(last: day(0), now: now))
+        XCTAssertTrue(DiaryView.written(last: day(1), now: now), "written when the engine kept UTC days")
+        XCTAssertFalse(DiaryView.written(last: day(30), now: now), "a wrong clock closes nothing")
+    }
+
     private func openCore() throws -> (MobileCore, CoreHandle) {
         let bundle = Bundle(for: ClaudeTests.self)
         let wiki = try XCTUnwrap(bundle.url(forResource: "Fixture", withExtension: nil))
         let progress = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: progress, withIntermediateDirectories: true)
         var error: NSError?
+        MobileSetTimeZone(TimeZone.current.identifier, nil) // as Engine does
         let core = try XCTUnwrap(MobileOpen(wiki.path, progress.path, &error), "\(String(describing: error))")
         return (core, CoreHandle(core))
     }
