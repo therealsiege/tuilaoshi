@@ -93,6 +93,7 @@ func (c *Core) AnswerGate(id, answer string) (string, error) {
 	out := v.gateView(false)
 	if out.Stamped {
 		if err := town.StampGate(c.store, *v.gate); err != nil {
+			v.gateQ-- // the last answer can be given again
 			return "", err
 		}
 		out.Pay = journey.StampPay
