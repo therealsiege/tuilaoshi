@@ -73,7 +73,7 @@ func ParseErrand(reply string, e journey.Errand) (zh, en string, done []string) 
 			said = append(said, line)
 		}
 	}
-	return strings.Join(said, " "), en, done
+	return spoken(said), en, done
 }
 
 // StartErrand starts the town's errand for today, spending the day's

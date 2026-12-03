@@ -3,6 +3,7 @@ package town
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math/rand"
 	"strings"
 	"testing"
@@ -60,6 +61,23 @@ func TestHagglingDownAndBuying(t *testing.T) {
 	}
 	if _, err := h.Buy(s, day); err != nil || !h.Bought || purse(t, s) != 75 {
 		t.Errorf("bought %v, purse %d %v", h.Bought, purse(t, s), err)
+	}
+}
+
+// A reply of labels alone still counts, and leaves no empty message in the
+// talk, which the API would refuse.
+func TestATownspersonWhoSaysNothing(t *testing.T) {
+	h := NewHaggle(changan(t))
+	price := h.Price - 1
+	if err := h.Talk(context.Background(), replies(fmt.Sprintf("EN: Fine.\nPRICE: %d", price)), "太贵了"); err != nil {
+		t.Fatal(err)
+	}
+	if last := h.History[len(h.History)-1]; h.Price != price || last.Role != "assistant" || last.Content != "……" {
+		t.Errorf("price %d, last %+v", h.Price, last)
+	}
+	e := innErrand(t)
+	if zh, _, done := ParseErrand("EN: Fine.\nDONE: room", e); zh != "……" || len(done) != 1 {
+		t.Errorf("errand %q %v", zh, done)
 	}
 }
 

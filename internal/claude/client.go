@@ -136,7 +136,7 @@ func (c *Client) ChatAs(ctx context.Context, system string, history []ChatMessag
 		return "", fmt.Errorf("claude chat: %w", err)
 	}
 
-	return extractText(msg), nil
+	return replyText(msg)
 }
 
 const writingSystemPrompt = `You grade a short piece of Chinese writing by a learner reactivating rusty university Mandarin (around HSK3-4). Be fair and encouraging, not picky about style.
@@ -243,7 +243,7 @@ func (c *Client) Explain(ctx context.Context, topic string) (string, error) {
 		return "", fmt.Errorf("claude explain: %w", err)
 	}
 
-	return extractText(msg), nil
+	return replyText(msg)
 }
 
 func extractText(msg *anthropic.Message) string {

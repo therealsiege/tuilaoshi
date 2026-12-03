@@ -145,5 +145,14 @@ func ParseHaggle(reply string, current, floor int) (zh, en string, price int) {
 			said = append(said, line)
 		}
 	}
-	return strings.Join(said, " "), en, max(price, floor)
+	return spoken(said), en, max(price, floor)
+}
+
+// spoken is the lines a townsperson said; one who said nothing is silent
+// in writing, since a talk can't be sent on with an empty message in it.
+func spoken(lines []string) string {
+	if len(lines) == 0 {
+		return "……"
+	}
+	return strings.Join(lines, " ")
 }
