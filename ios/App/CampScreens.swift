@@ -229,6 +229,7 @@ struct DiaryView: View {
 struct ProgressScreen: View {
     @Environment(Engine.self) private var engine
     @State private var report: ProgressReport?
+    @State private var failed: String?
 
     var body: some View {
         List {
@@ -268,12 +269,23 @@ struct ProgressScreen: View {
                     LabeledContent("Grammar pages", value: "\(r.grammar)")
                     LabeledContent("Readings", value: "\(r.readings)")
                 }
+            } else if let failed {
+                LoadFailed(what: "My progress", message: failed) { await load() }
             } else {
                 ProgressView()
             }
         }
         .navigationTitle("进度 My progress")
-        .task { report = try? await engine.progress() }
+        .task { await load() }
+    }
+
+    private func load() async {
+        do {
+            report = try await engine.progress()
+            failed = nil
+        } catch {
+            failed = error.localizedDescription
+        }
     }
 }
 
@@ -303,6 +315,8 @@ struct WebScreen: View {
     @State private var web: SpiderWeb?
     @State private var trail: [String] = []
     @State private var walking: [Card]?
+    @State private var opening = false
+    @State private var failed: String?
 
     var body: some View {
         List {
@@ -315,8 +329,11 @@ struct WebScreen: View {
                     }
                     if web.walk > 0 {
                         Button("Walk the web: review \(web.walk) slipping word\(web.walk == 1 ? "" : "s") here") {
-                            Task { walking = try? await engine.walkWeb(c.word) }
+                            Task {
+                                do { walking = try await engine.walkWeb(c.word) } catch { failed = error.localizedDescription }
+                            }
                         }
+                        if let failed { Text(failed).font(.footnote).foregroundStyle(Theme.cinnabar) }
                     }
                 } footer: {
                     Text("\(web.words) words, \(web.strands) strands, \(web.weakStrands) with a slipping word")
@@ -324,7 +341,7 @@ struct WebScreen: View {
                 Section("Tied by a shared character") {
                     if web.links.isEmpty { Text("No other studied word shares a character with this one yet.").foregroundStyle(.secondary) }
                     ForEach(web.links, id: \.word) { n in
-                        Button { trail.append(c.word); Task { await open(n.word) } } label: {
+                        Button { Task { if await open(n.word) { trail.append(c.word) } } } label: {
                             HStack {
                                 Text(n.word).font(.title3).foregroundStyle(n.weak ? Theme.cinnabar : .primary)
                                 Text(n.english).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
@@ -337,6 +354,8 @@ struct WebScreen: View {
             } else if web != nil {
                 ContentUnavailableView("No web yet", systemImage: "circle.hexagongrid",
                                        description: Text("Words join the web once they've been reviewed."))
+            } else if let failed {
+                LoadFailed(what: "The web", message: failed) { await open("") }
             } else {
                 ProgressView()
             }
@@ -345,7 +364,11 @@ struct WebScreen: View {
         .toolbar {
             if !trail.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Back to \(trail.last ?? "")") { Task { await open(trail.removeLast()) } }
+                    Button("Back to \(trail.last ?? "")") {
+                        Task {
+                            if let last = trail.last, await open(last) { trail.removeLast() }
+                        }
+                    }
                 }
             }
         }
@@ -355,7 +378,19 @@ struct WebScreen: View {
         .task { await open("") }
     }
 
-    private func open(_ word: String) async {
-        web = try? await engine.spiderWeb(word)
+    /// Centres the web on a word; false, with the web (and the way back)
+    /// left as they were, when it couldn't.
+    @discardableResult private func open(_ word: String) async -> Bool {
+        guard !opening else { return false } // one at a time, so the way back keeps its order
+        opening = true
+        defer { opening = false }
+        do {
+            web = try await engine.spiderWeb(word)
+            failed = nil
+            return true
+        } catch {
+            failed = error.localizedDescription
+            return false
+        }
     }
 }

@@ -100,7 +100,7 @@ struct Forge: Decodable, Equatable, Sendable {
 /// the phone; signed out, the engine says so plainly.
 extension Engine {
     /// The server and this device's session token ("" when signed out).
-    nonisolated private static var session: (server: String, token: String) { (Account.server, Keychain.read() ?? "") }
+    nonisolated static var session: (server: String, token: String) { (Account.server, Keychain.read() ?? "") }
 
     func party() async throws -> Party { try await decode(Party.self) { h, e in h.core.party(e) } }
 

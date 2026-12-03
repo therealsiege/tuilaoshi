@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/therealsiege/tuilaoshi/internal/model"
+	"github.com/therealsiege/tuilaoshi/internal/pinyin"
 )
 
 // Answer modes, as the phone asks: by how well the word is known. A word
@@ -103,13 +104,12 @@ func (b *Battle) askAs(card model.Card, d deck, mode string) *CombatQuestion {
 // any reading a card gives the word is right.
 func (b *Battle) pinyinQuestion(card model.Card, d deck) *CombatQuestion {
 	var accepted []string
-	for _, c := range d.byChinese[card.Chinese] {
-		if c.Pinyin != "" && !slices.Contains(accepted, c.Pinyin) {
-			accepted = append(accepted, c.Pinyin)
+	for _, c := range append(d.byChinese[card.Chinese], card) {
+		for _, r := range pinyin.Readings(c.Pinyin) {
+			if !slices.Contains(accepted, r) {
+				accepted = append(accepted, r)
+			}
 		}
-	}
-	if len(accepted) == 0 {
-		accepted = []string{card.Pinyin}
 	}
 	return &CombatQuestion{
 		Prompt:   fmt.Sprintf("Type the pinyin for %s, with tone numbers (ni3 hao3)", card.Chinese),
