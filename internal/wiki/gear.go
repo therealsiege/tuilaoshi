@@ -26,6 +26,8 @@ func (s *Store) Kit() (Kit, error) {
 // Buy pays for an item and adds it to the owned gear. Buying what is
 // already owned does nothing.
 func (s *Store) Buy(id string, price Wallet) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil || slices.Contains(rec.Owned, id) {
 		return err
@@ -41,6 +43,8 @@ func (s *Store) Buy(id string, price Wallet) error {
 
 // Wear puts an owned item in its slot, or takes it off when id is "".
 func (s *Store) Wear(slot, id string) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return err

@@ -46,6 +46,8 @@ func (s *Store) StoryChaptersTold() ([]StoryChapter, error) {
 
 // SaveStoryChapter keeps a told chapter, replacing one with its number.
 func (s *Store) SaveStoryChapter(c StoryChapter) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	told, err := s.StoryChaptersTold()
 	if err != nil {
 		return err

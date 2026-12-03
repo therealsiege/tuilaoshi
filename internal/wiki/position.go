@@ -22,6 +22,8 @@ func (s *Store) Place() (Place, error) {
 
 // SetPlace saves where the pilgrim stands; wounds are kept (see SetWounds).
 func (s *Store) SetPlace(p Place) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return err
@@ -33,6 +35,8 @@ func (s *Store) SetPlace(p Place) error {
 // SetPlaceWithTrail saves where the pilgrim stands and the journey's trail
 // state in one write, so neither is kept without the other.
 func (s *Store) SetPlaceWithTrail(p Place, trail any) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return err
@@ -46,6 +50,8 @@ func (s *Store) SetPlaceWithTrail(p Place, trail any) error {
 
 // SetWounds saves the HP lost, leaving the place as it is.
 func (s *Store) SetWounds(wounds int) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return err
@@ -57,6 +63,8 @@ func (s *Store) SetWounds(wounds int) error {
 // SetPlaceAndWounds saves where the pilgrim stands and the HP lost, p's
 // Wounds, in one write, so neither is kept without the other.
 func (s *Store) SetPlaceAndWounds(p Place) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return err
@@ -70,6 +78,8 @@ func (s *Store) SetPlaceAndWounds(p Place) error {
 // wound and storing trail, the party restored, in the same write: all of
 // it, or none. It reports false when the purse is short.
 func (s *Store) RestAtInn(price int, trail any) (bool, error) {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil || rec.Coins.Tongqian < price {
 		return false, err
@@ -94,6 +104,8 @@ func (s *Store) Trail(out any) (ok bool, err error) {
 
 // SaveTrail stores the journey's trail state.
 func (s *Store) SaveTrail(v any) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return err
@@ -107,12 +119,20 @@ func (s *Store) SaveTrail(v any) error {
 // SaveTrailPaying stores the journey's trail state and puts coins 铜钱 in
 // the purse (takes them, when negative) in one write, so neither is saved
 // without the other; or returns ErrCantAfford.
-func (s *Store) SaveTrailPaying(v any, coins int) error { return s.saveTrailPaying(v, coins, nil) }
+func (s *Store) SaveTrailPaying(v any, coins int) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
+	return s.saveTrailPaying(v, coins, nil)
+}
 
 // SaveCrossing is SaveTrailPaying that also puts the pilgrim at p, on the
 // far side of an obstacle, in the same write: a crossing paid for is
 // crossed.
-func (s *Store) SaveCrossing(v any, coins int, p Place) error { return s.saveTrailPaying(v, coins, &p) }
+func (s *Store) SaveCrossing(v any, coins int, p Place) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
+	return s.saveTrailPaying(v, coins, &p)
+}
 
 func (s *Store) saveTrailPaying(v any, coins int, at *Place) error {
 	rec, err := s.readJourney()
