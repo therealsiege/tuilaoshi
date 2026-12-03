@@ -135,7 +135,8 @@ final class StudyUITests: XCTestCase {
 
     /// Standing by the first lair (-at-lair), one step west meets its
     /// grammar gate: signed out, five rounds of tiles. Laying every tile
-    /// checks the sentence and says how it went; Undo takes one back.
+    /// checks the sentence and says how it went; Undo takes one back. Five
+    /// sentences laid right pass the gate.
     func testTheLairsGrammarGateIsLaidInTiles() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -158,14 +159,60 @@ final class StudyUITests: XCTestCase {
         app.buttons["gate.undo"].tap()
         XCTAssertTrue(first.isEnabled, "undone")
 
-        var i = 0
-        while app.buttons["gate.tile.\(i)"].exists {
-            app.buttons["gate.tile.\(i)"].tap()
-            i += 1
+        // Laid as shown, the order is always wrong; the third miss gives the
+        // sentence, which is then laid.
+        let note = app.staticTexts["gate.note"]
+        for n in 1...5 {
+            wait(for: round, toMeet: "label == 'Round \(n) of 5'")
+            for miss in 1...3 {
+                lay(app, Array(gateTiles(app).indices))
+                wait(for: note, toMeet: miss < 3 ? "label BEGINSWITH '不对'" : "label CONTAINS 'It reads: '")
+                wait(for: first, toMeet: "enabled == true") // shuffled again
+            }
+            guard let reads = note.label.range(of: "It reads: ") else { return XCTFail("three misses give the sentence: \(note.label)") }
+            let sentence = note.label[reads.upperBound...].filter { $0 != "。" && $0 != "？" }
+            guard let order = laid(gateTiles(app), as: String(sentence)) else {
+                return XCTFail("\(gateTiles(app)) don't make \(sentence)")
+            }
+            lay(app, order)
+            if n == 1 { shot(app, "gate") }
         }
-        XCTAssertTrue(app.staticTexts["gate.note"].waitForExistence(timeout: 5), "a laid sentence is checked")
-        shot(app, "gate")
-        app.buttons["gate.leave"].tap()
+        let on = app.buttons["gate.walkOn"]
+        XCTAssertTrue(on.waitForExistence(timeout: 5), "five sentences pass the gate")
+        XCTAssertFalse(round.exists)
+    }
+
+    private func wait(for element: XCUIElement, toMeet format: String) {
+        let met = XCTNSPredicateExpectation(predicate: NSPredicate(format: format), object: element)
+        XCTAssertEqual(XCTWaiter.wait(for: [met], timeout: 10), .completed, format)
+    }
+
+    /// The words on the gate's tiles, in the order shown.
+    private func gateTiles(_ app: XCUIApplication) -> [String] {
+        var words: [String] = []
+        while case let tile = app.buttons["gate.tile.\(words.count)"], tile.exists { words.append(tile.label) }
+        return words
+    }
+
+    /// Taps the gate's tiles at positions, in that order.
+    private func lay(_ app: XCUIApplication, _ positions: [Int]) {
+        for p in positions {
+            let tile = app.buttons["gate.tile.\(p)"]
+            for _ in 0..<3 where !tile.isHittable { app.swipeUp() }
+            tile.tap()
+        }
+    }
+
+    /// The order in which words, each used once, join to make sentence.
+    private func laid(_ words: [String], as sentence: String) -> [Int]? {
+        func next(_ left: Substring, _ used: [Int]) -> [Int]? {
+            if used.count == words.count { return left.isEmpty ? used : nil }
+            for (i, w) in words.enumerated() where !used.contains(i) && left.hasPrefix(w) {
+                if let order = next(left.dropFirst(w.count), used + [i]) { return order }
+            }
+            return nil
+        }
+        return next(sentence[...], [])
     }
 
     /// The road opens on a fresh journey and is walked by the direction
