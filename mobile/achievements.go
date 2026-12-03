@@ -72,25 +72,12 @@ func (c *Core) Achievements() (string, error) {
 // (name, chinese, desc), each given once: camp shows them as they come.
 // The first look gives none, as the Mac's celebrations do.
 func (c *Core) NewAchievements() (string, error) {
-	all, err := journey.Achievements(c.store)
-	if err != nil {
-		return "", err
-	}
-	var earned []string
-	byName := map[string]journey.Achievement{}
-	for _, a := range all {
-		if a.Earned {
-			earned = append(earned, a.Name)
-			byName[a.Name] = a
-		}
-	}
-	fresh, err := c.store.NewlyEarned(earned)
+	fresh, err := journey.NewlyEarned(c.store)
 	if err != nil {
 		return "", err
 	}
 	out := []achievementView{}
-	for _, name := range fresh {
-		a := byName[name]
+	for _, a := range fresh {
 		out = append(out, achievementView{Name: a.Name, Chinese: a.Chinese, Desc: a.Desc, Earned: true})
 	}
 	data, err := json.Marshal(out)
