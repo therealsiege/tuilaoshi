@@ -221,6 +221,35 @@ func (r *Run) Answer(text string) error {
 	return nil
 }
 
+// AnswerWritten answers a written question with what a handwriting
+// recogniser read, likeliest first: the first reading the question
+// accepts, else the likeliest, so a fair hand isn't marked wrong for one
+// misreading.
+func (r *Run) AnswerWritten(readings []string) error {
+	q, err := r.question(rpg.ModeWrite)
+	if err != nil {
+		return err
+	}
+	var pick string
+	for _, s := range readings {
+		s = strings.TrimSpace(s)
+		if s == "" {
+			continue
+		}
+		if pick == "" {
+			pick = s
+		}
+		if q.Accepts(s) {
+			pick = s
+			break
+		}
+	}
+	if pick == "" {
+		return errors.New("nothing was read: write the character again, or type it")
+	}
+	return r.Answer(pick)
+}
+
 // TimeOut answers the question wrong: a burning enemy's time ran out.
 func (r *Run) TimeOut() error {
 	q, err := r.question()
