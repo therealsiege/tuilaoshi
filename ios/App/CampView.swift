@@ -5,6 +5,7 @@ import SwiftUI
 struct CampView: View {
     @Environment(Engine.self) private var engine
     @State private var today: Today?
+    @State private var earned: [Achievements.Item] = []
 
     var body: some View {
         Group {
@@ -17,6 +18,7 @@ struct CampView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
                         header(camp)
+                        if !earned.isEmpty { NewAchievementsPanel(items: earned) { earned = [] } }
                         numbers(camp)
                         if let today { TodayPanel(today: today) }
                         if let stage = camp.stage { StageCard(stage: stage) }
@@ -33,7 +35,14 @@ struct CampView: View {
                 .refreshable { await engine.refresh() }
             }
         }
-        .task(id: engine.status) { today = try? await engine.today() }
+        .task(id: engine.status) {
+            today = try? await engine.today()
+            // Each is given once; they stay here until dismissed.
+            if let more = try? await engine.newAchievements(), !more.isEmpty {
+                earned += more
+                Cue.right.play()
+            }
+        }
         .navigationTitle("营地 Camp")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
