@@ -85,7 +85,9 @@ func (m Model) onHaggle(msg haggleMsg) Model {
 		m.note = "Couldn't reach Claude: " + msg.err.Error()
 		return m
 	}
-	h.Hear(msg.reply)
+	if err := h.Hear(msg.reply); err != nil {
+		m.note = "Couldn't hear the merchant: " + err.Error()
+	}
 	return m
 }
 

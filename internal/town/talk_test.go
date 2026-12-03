@@ -7,6 +7,7 @@ import (
 	"math/rand"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/therealsiege/tuilaoshi/internal/claude"
 	"github.com/therealsiege/tuilaoshi/internal/journey"
@@ -64,20 +65,33 @@ func TestHagglingDownAndBuying(t *testing.T) {
 	}
 }
 
-// A reply of labels alone still counts, and leaves no empty message in the
-// talk, which the API would refuse.
+// A reply of labels alone has no Chinese: it costs nothing, pays nothing
+// and leaves no empty message in the talk, which the API would refuse.
 func TestATownspersonWhoSaysNothing(t *testing.T) {
+	ctx := context.Background()
 	h := NewHaggle(changan(t))
-	price := h.Price - 1
-	if err := h.Talk(context.Background(), replies(fmt.Sprintf("EN: Fine.\nPRICE: %d", price)), "太贵了"); err != nil {
-		t.Fatal(err)
+	price, lines, history := h.Price, len(h.Lines), len(h.History)
+	if err := h.Talk(ctx, replies(fmt.Sprintf("EN: Fine.\nPRICE: %d", price-1)), "太贵了"); !errors.Is(err, claude.ErrNoReply) {
+		t.Errorf("haggle: %v", err)
 	}
-	if last := h.History[len(h.History)-1]; h.Price != price || last.Role != "assistant" || last.Content != "……" {
-		t.Errorf("price %d, last %+v", h.Price, last)
+	if h.Rounds != 0 || h.Price != price || len(h.Lines) != lines || len(h.History) != history {
+		t.Errorf("haggle: %d rounds, price %d, %d lines, %d in history", h.Rounds, h.Price, len(h.Lines), len(h.History))
 	}
-	e := innErrand(t)
-	if zh, _, done := ParseErrand("EN: Fine.\nDONE: room", e); zh != "……" || len(done) != 1 {
-		t.Errorf("errand %q %v", zh, done)
+
+	e := &Errand{Errand: innErrand(t), Done: map[string]bool{}}
+	if err := e.Talk(ctx, nil, replies("EN: Fine.\nDONE: room"), "我要一间房", time.Now()); !errors.Is(err, claude.ErrNoReply) {
+		t.Errorf("errand: %v", err)
+	}
+	if e.Turns != 0 || len(e.Done) != 0 || len(e.Lines) != 0 || len(e.History) != 0 {
+		t.Errorf("errand: %+v", e)
+	}
+
+	r := &Rumour{Talks: make([][]Exchange, 3), Mystery: journey.Mystery{Villagers: make([]journey.Villager, 3)}}
+	if err := r.Talk(ctx, replies("EN: At home."), 0, "你昨天在哪儿？"); !errors.Is(err, claude.ErrNoReply) {
+		t.Errorf("rumour: %v", err)
+	}
+	if r.Asked != 0 || len(r.Talks[0]) != 0 {
+		t.Errorf("rumour: asked %d, %+v", r.Asked, r.Talks[0])
 	}
 }
 
