@@ -43,6 +43,9 @@ func (m Model) View() string {
 	default:
 		b.WriteString(m.townView())
 	}
+	if m.loadErr != nil {
+		b.WriteString("\n" + strings.TrimRight(m.lines(ui.ErrorStyle, "The town's records couldn't be read or saved: "+m.loadErr.Error(), "  ", 76), "\n"))
+	}
 	if m.note != "" {
 		b.WriteString("\n" + strings.TrimRight(m.lines(ui.WarningStyle, m.note, "  ", 76), "\n"))
 	}

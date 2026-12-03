@@ -78,7 +78,7 @@ func TestTalkingRaisesTheBond(t *testing.T) {
 		t.Fatal("sent an empty message")
 	}
 	m.talk.History = append(m.talk.History, claude.ChatMessage{Role: "user", Content: "我们走了很远"})
-	m = m.onReply(talkReplyMsg{text: "不错！\nBOND: 2"})
+	m = m.onReply(talkReplyMsg{of: m.talk, text: "不错！\nBOND: 2"})
 	if points, err := m.store.BondPoints(); err != nil || points["孙悟空"] != 2 || !strings.Contains(m.note, "Bond +2") {
 		t.Errorf("bond after a good reply: %v %v, note %q", points, err, m.note)
 	}
@@ -180,5 +180,18 @@ func TestIdiomDuel(t *testing.T) {
 	}
 	if idioms != 2 {
 		t.Errorf("%d of the idioms met joined the reviews, want 2", idioms)
+	}
+}
+
+func TestALateReplyIsNotTakenByTheNextTalk(t *testing.T) {
+	m := partyWith(t, "cleared: {8: \"2026-11-01\"}\n")
+	m.talker = func(context.Context, string, []claude.ChatMessage, string) (string, error) {
+		return "你好！\nBOND: 2", nil
+	}
+	m, old := m.Update(press("t"))
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m, _ = m.Update(press("t"))
+	if m = runTalk(t, m, old); !m.talk.waiting {
+		t.Error("the new talk took the old one's reply")
 	}
 }

@@ -51,14 +51,17 @@ func (m Model) updateGate(k tea.KeyMsg) (Model, tea.Cmd) {
 			return m, nil
 		}
 		m.gateQ, m.misses, m.note = m.gateQ+1, 0, ""
-		m.input.Reset()
 		if m.gateQ < len(m.gate.Questions) {
+			m.input.Reset()
 			return m, nil
 		}
 		if err := town.StampGate(m.store, m.gate); err != nil {
 			m.loadErr = err
+			m.gateQ-- // the last answer can be given again
+			return m, nil
 		}
-		m.answered = 1
+		m.answered, m.loadErr = 1, nil
+		m.input.Reset()
 		m.input.Blur()
 		return m, nil
 	}

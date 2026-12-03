@@ -8,7 +8,7 @@ struct GateScreen: View {
     @Environment(Engine.self) private var engine
     @State private var gate: GateState?
     @State private var answer = ""
-    @State private var error: String?
+    @State private var action = TownAction()
 
     var body: some View {
         List {
@@ -32,56 +32,66 @@ struct GateScreen: View {
                         if let sample = g.sample { Text("e.g. \(sample)").font(.callout).foregroundStyle(Theme.slate) }
                         if g.missed { ChineseText(text: g.officer + "皱了皱眉：“我没听明白，再说一遍。”", size: 16) }
                         TextField("Answer in Chinese", text: $answer).onSubmit { Task { await give() } }
-                        Button("Give the answer") { Task { await give() } }.disabled(answer.trimmingCharacters(in: .whitespaces).isEmpty)
+                        Button("Give the answer") { Task { await give() } }.disabled(answer.trimmingCharacters(in: .whitespaces).isEmpty || action.busy)
+                        TownTrouble(action: action)
                     }
                 }
-            } else if let error {
-                Text(error).foregroundStyle(Theme.cinnabar)
             } else {
-                ProgressView()
+                TownLoading(action: action, load: load)
             }
         }
         .navigationTitle("通关文牒 At the gate")
         .navigationBarTitleDisplayMode(.inline)
-        .task {
-            do { gate = try await engine.openGate(town) } catch { self.error = error.localizedDescription }
-        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        await action.run { gate = try await engine.openGate(town) }
     }
 
     private func give() async {
         let a = answer.trimmingCharacters(in: .whitespaces)
         guard !a.isEmpty else { return }
-        do {
+        await action.run {
             let g = try await engine.answerGate(town, a)
             if !g.missed { answer = "" }
             gate = g
-        } catch { self.error = error.localizedDescription }
+        }
     }
 }
 
 /// The travel rescript: every kingdom's seal in order along the road.
 struct PassportScreen: View {
     @Environment(Engine.self) private var engine
-    @State private var seals: [Seal] = []
+    @State private var seals: [Seal]?
+    @State private var action = TownAction()
 
     var body: some View {
         List {
-            Section {
-                ForEach(seals) { s in
-                    HStack {
-                        Text(s.stamped ? "【\(s.name)印】" : s.passed ? "【 \(s.name) 】" : "【 ？？ 】")
-                            .font(Theme.heading(18)).foregroundStyle(s.stamped ? Theme.cinnabar : s.passed ? Theme.ochre : .secondary)
-                        Text(s.stamped ? s.english : s.passed ? "\(s.english): passed without its seal; its gate still asks" : "A kingdom ahead (tribulation \(s.stage))")
-                            .font(.caption).foregroundStyle(.secondary)
+            if let seals {
+                Section {
+                    ForEach(seals) { s in
+                        HStack {
+                            Text(s.stamped ? "【\(s.name)印】" : s.passed ? "【 \(s.name) 】" : "【 ？？ 】")
+                                .font(Theme.heading(18)).foregroundStyle(s.stamped ? Theme.cinnabar : s.passed ? Theme.ochre : .secondary)
+                            Text(s.stamped ? s.english : s.passed ? "\(s.english): passed without its seal; its gate still asks" : "A kingdom ahead (tribulation \(s.stage))")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                     }
+                } header: {
+                    Text("\(seals.filter(\.stamped).count) of \(seals.count) seals")
                 }
-            } header: {
-                Text("\(seals.filter(\.stamped).count) of \(seals.count) seals")
+            } else {
+                TownLoading(action: action, load: load)
             }
         }
         .navigationTitle("通关文牒 The rescript")
         .navigationBarTitleDisplayMode(.inline)
-        .task { seals = (try? await engine.passport()) ?? [] }
+        .task { await load() }
+    }
+
+    private func load() async {
+        await action.run { seals = try await engine.passport() }
     }
 }
 
@@ -94,7 +104,7 @@ struct StoneScreen: View {
     @State private var stone: StoneState?
     @State private var typed = ""
     @State private var shut = false
-    @State private var error: String?
+    @State private var action = TownAction()
 
     var body: some View {
         List {
@@ -118,31 +128,35 @@ struct StoneScreen: View {
                 } else {
                     Section {
                         TextField("Type the whole idiom", text: $typed).font(.title2).onSubmit { Task { await tryIt() } }
-                        Button("Try it") { Task { await tryIt() } }
+                        Button("Try it") { Task { await tryIt() } }.disabled(action.busy)
                         if !s.hinted {
-                            Button("Show the pinyin (it then pays copper, not an ingot)") { Task { stone = try? await engine.stone(town, hint: true) } }
+                            Button("Show the pinyin (it then pays copper, not an ingot)") {
+                                Task { await action.run { stone = try await engine.stone(town, hint: true) } }
+                            }
+                            .disabled(action.busy)
                         }
+                        TownTrouble(action: action)
                         if shut { Text("The stone stays shut.").foregroundStyle(Theme.ochre) }
                     }
                 }
-            } else if let error {
-                Text(error).foregroundStyle(Theme.cinnabar)
             } else {
-                ProgressView()
+                TownLoading(action: action, load: load)
             }
         }
         .navigationTitle("石碑 A stone by the road")
         .navigationBarTitleDisplayMode(.inline)
-        .task {
-            do { stone = try await engine.stone(town, hint: false) } catch { self.error = error.localizedDescription }
-        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        await action.run { stone = try await engine.stone(town, hint: false) }
     }
 
     private func tryIt() async {
-        do {
+        await action.run {
             let s = try await engine.openStone(town, typed)
             shut = !s.open
             stone = s
-        } catch { self.error = error.localizedDescription }
+        }
     }
 }

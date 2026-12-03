@@ -83,8 +83,7 @@ func (m Model) Refresh() (Model, tea.Cmd) {
 	cleared, clearErr := m.store.ClearedStages()
 	t, _, trailErr := journey.LoadTrail(m.store, cleared)
 	m.entries, m.day, m.loadErr = entries, t.Day, firstErr(err, clearErr, trailErr)
-	today := m.now().Format("2006-01-02")
-	m.written = len(entries) > 0 && entries[len(entries)-1].Date == today
+	m.written = wiki.DiaryWritten(entries, m.now())
 	if m.written {
 		m.input.Blur()
 		return m, nil

@@ -1,5 +1,7 @@
 package journey
 
+import "github.com/therealsiege/tuilaoshi/internal/wiki"
+
 // Achievement is a milestone the learner has reached.
 type Achievement struct {
 	Name     string // English name
@@ -11,8 +13,24 @@ type Achievement struct {
 	Category string // "literacy", "dedication", "mastery", "journey"
 }
 
+// Thresholds for the mastery achievements read from the review log.
+const (
+	NoLeechMastered   = 50 // characters mastered, none ever answered "again"
+	PerfectDayReviews = 20 // reviews in a day, none answered "again"
+	IronRodReviews    = 50 // reviews of one character
+)
+
+// studyStats is what the achievements are earned from.
+type studyStats struct {
+	mastered, totalReviewed, streak int
+	noLeech                         int         // characters mastered never answered "again"
+	habits                          wiki.Habits // when and how the reviews were given
+	chars                           charSets    // what the character pages say
+}
+
 // buildAchievements computes all achievements from study metrics.
-func buildAchievements(mastered, totalReviewed, streak, daysStudied int) []Achievement {
+func buildAchievements(st studyStats) []Achievement {
+	mastered, totalReviewed, streak := st.mastered, st.totalReviewed, st.streak
 	// Tribulation is derived from mastered chars for journey achievements.
 	// We approximate: 81 tribulations over ~5000 chars total mastery.
 	tribulation := 0
@@ -155,9 +173,9 @@ func buildAchievements(mastered, totalReviewed, streak, daysStudied int) []Achie
 		{
 			Name:     "Perfect Day",
 			Chinese:  "完美日",
-			Desc:     "100%% accuracy in a review session",
+			Desc:     "A day of 20 or more reviews, none forgotten",
 			Icon:     "*",
-			Earned:   false, // requires session-level accuracy tracking
+			Earned:   st.habits.PerfectDay,
 			Category: "mastery",
 		},
 		{
@@ -165,7 +183,7 @@ func buildAchievements(mastered, totalReviewed, streak, daysStudied int) []Achie
 			Chinese:  "无漏洞",
 			Desc:     "Mastered 50 characters without failing any",
 			Icon:     "O",
-			Earned:   false, // requires per-character failure tracking
+			Earned:   st.noLeech >= NoLeechMastered,
 			Category: "mastery",
 		},
 		{
@@ -173,7 +191,7 @@ func buildAchievements(mastered, totalReviewed, streak, daysStudied int) []Achie
 			Chinese:  "部首通",
 			Desc:     "Learned characters spanning 20+ different radicals",
 			Icon:     "B",
-			Earned:   false, // requires radical diversity tracking
+			Earned:   st.chars.radicals >= RadicalMasterRadicals,
 			Category: "mastery",
 		},
 		{
@@ -181,7 +199,7 @@ func buildAchievements(mastered, totalReviewed, streak, daysStudied int) []Achie
 			Chinese:  "四声圣",
 			Desc:     "Mastered characters in all four tones plus neutral",
 			Icon:     "~",
-			Earned:   false, // requires tone diversity tracking
+			Earned:   st.chars.allTones(),
 			Category: "mastery",
 		},
 
@@ -255,13 +273,13 @@ func buildAchievements(mastered, totalReviewed, streak, daysStudied int) []Achie
 		// ── Hidden achievements ─────────────────────────────────────
 		// Surprises that reveal themselves only when earned.
 
-		// Study habits (need future time-of-day tracking)
+		// Study habits, from the review log's times
 		{
 			Name:     "Night Owl",
 			Chinese:  "夜猫子",
 			Desc:     "Study after midnight -- the quiet hours belong to scholars",
 			Icon:     "N",
-			Earned:   false,
+			Earned:   st.habits.NightOwl,
 			Hidden:   true,
 			Category: "dedication",
 		},
@@ -270,7 +288,7 @@ func buildAchievements(mastered, totalReviewed, streak, daysStudied int) []Achie
 			Chinese:  "早起鸟",
 			Desc:     "Study before 6am -- catch the worm of knowledge",
 			Icon:     "E",
-			Earned:   false,
+			Earned:   st.habits.EarlyBird,
 			Hidden:   true,
 			Category: "dedication",
 		},
@@ -279,7 +297,7 @@ func buildAchievements(mastered, totalReviewed, streak, daysStudied int) []Achie
 			Chinese:  "周末勇士",
 			Desc:     "Study every day of a weekend -- no rest for the devoted",
 			Icon:     "W",
-			Earned:   false,
+			Earned:   st.habits.WeekendWarrior,
 			Hidden:   true,
 			Category: "dedication",
 		},
@@ -313,13 +331,13 @@ func buildAchievements(mastered, totalReviewed, streak, daysStudied int) []Achie
 			Category: "journey",
 		},
 
-		// Character discoveries (need character-specific tracking)
+		// Character discoveries, from the character pages mastered
 		{
 			Name:     "Four Great Novels",
 			Chinese:  "四大名著",
-			Desc:     "Master the characters for all four classic novels",
+			Desc:     "Master every character of 西游记, 水浒传, 三国演义 and 红楼梦",
 			Icon:     "4",
-			Earned:   false,
+			Earned:   st.chars.masteredAll(fourNovels),
 			Hidden:   true,
 			Category: "mastery",
 		},
@@ -328,7 +346,7 @@ func buildAchievements(mastered, totalReviewed, streak, daysStudied int) []Achie
 			Chinese:  "五行齐全",
 			Desc:     "Master the five elements: metal, wood, water, fire, earth",
 			Icon:     "5",
-			Earned:   false,
+			Earned:   st.chars.masteredAll(fiveElements),
 			Hidden:   true,
 			Category: "mastery",
 		},
@@ -337,7 +355,7 @@ func buildAchievements(mastered, totalReviewed, streak, daysStudied int) []Achie
 			Chinese:  "十二生肖",
 			Desc:     "Master all twelve zodiac animal characters",
 			Icon:     "Z",
-			Earned:   false,
+			Earned:   st.chars.masteredAll(zodiacAnimals),
 			Hidden:   true,
 			Category: "mastery",
 		},
@@ -377,7 +395,7 @@ func buildAchievements(mastered, totalReviewed, streak, daysStudied int) []Achie
 			Chinese:  "铁杵磨针",
 			Desc:     "Review the same character 50 times -- persistence grinds iron to a needle",
 			Icon:     "I",
-			Earned:   false,
+			Earned:   st.habits.MostOneChar >= IronRodReviews,
 			Hidden:   true,
 			Category: "dedication",
 		},
