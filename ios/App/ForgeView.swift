@@ -19,6 +19,7 @@ struct ForgeView: View {
                 Text("Forge a character you're learning from its written parts.").font(.subheadline).foregroundStyle(.secondary)
                 if let forge {
                     if forge.state == "empty" { empty } else { puzzle(forge) }
+                    if let error { Text(error).font(.footnote).foregroundStyle(Theme.cinnabar).accessibilityIdentifier("forge.failed") }
                 } else if let error {
                     Text(error).foregroundStyle(Theme.cinnabar)
                 } else {
@@ -131,6 +132,7 @@ struct ForgeView: View {
             do {
                 let f = try await engine.forge(m)
                 forge = f
+                error = nil
                 if case .next = m { note = f.note }
             } catch { self.error = error.localizedDescription }
             busy = false
