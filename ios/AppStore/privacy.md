@@ -7,16 +7,19 @@ them before submitting.
 
 ## What reaches the server, and when
 
-Nothing leaves the iPhone until the learner signs in with Apple in Settings.
-Without signing in the whole game works offline and nothing is collected.
+Nothing reaches the server until the learner signs in with Apple in Settings.
+Without signing in, study works offline and nothing is collected.
 
-After signing in, the iPhone calls three routes on https://tuilaoshi.vercel.app:
+After signing in, the iPhone calls these routes on https://tuilaoshi.vercel.app:
 
 | Route | Sends | Kept |
 |---|---|---|
-| `POST /api/auth/apple` | Apple's identity token and the device label `iphone` | Nothing. The server checks the token, reads its `sub` (the Apple user id) and, if present, its verified email, and admits the account only if one of them is on the allow-list. The email is not stored or logged. A refused sign-in logs the Apple user id (not the email) in the Vercel function log. |
+| `POST /api/auth/apple` | Apple's identity token and the device label `iphone` | `accounts`: the Apple user id and the verified email, only when the invite list (`ALLOW_LIST`) names that email; any other email is dropped. Any Apple account is admitted. |
 | `PUT /api/sync/iphone`, `GET /api/sync` | The study progress export | `device_exports`: the Apple user id, the device label, the export files, the time of the upload. Kept until deleted. |
 | `POST /api/pair` | Only the session token | `pair_codes`: a 6-digit code, the Apple user id and the device label, for 10 minutes; the row is deleted a day after it expires. |
+| `POST /api/claude` | A prompt: what the learner wrote or the talk so far, with the study words and game details the feature needs | Nothing of the prompt or the reply. A count of calls per Apple user id per day. Invited accounts only. |
+| `GET /api/content/...` | Only the session token | Nothing. Invited accounts only. |
+| `DELETE /api/account` | Only the session token | Nothing; deletes what the routes above kept. |
 
 The study progress export holds: review schedules (`schedules.yaml`), every
 answer with its time and rating (`reviews.csv`), and the game's other docs
@@ -24,12 +27,9 @@ answer with its time and rating (`reviews.csv`), and the game's other docs
 wiki's `private/` folder; the server refuses those paths.
 
 `POST /api/claude` relays prompts to Anthropic's API and streams the reply
-back. It keeps neither and never logs them; it keeps only a count of calls per
-Apple user id per day, for the daily cap. **The iPhone app does not call it in
-1.0** (the diary and gazette say they wait for the server), so Claude prompts
-and replies are not an iPhone data type yet. When the iPhone starts sending
-them, add "Other User Content" sharing with Anthropic, below, and update the
-manifest.
+back. It keeps neither and never logs them. Anthropic may keep API data for a
+time under its commercial terms, so the prompts count as collected, under
+"Other User Content" below.
 
 The Mac game's pairing claim (`POST /api/pair/claim`) counts attempts per IP
 address per hour against guessing. The iPhone never calls it.
@@ -39,7 +39,7 @@ address per hour against guessing. The iPhone never calls it.
 | Apple's data type | Collected? | Linked to the user | Tracking | Purpose |
 |---|---|---|---|---|
 | Contact Info: Name | No | | | Sign in with Apple asks only for email, not name. |
-| Contact Info: Email Address | No | | | Read from the identity token during sign-in to check the allow-list, then dropped. Apple counts data handled only to serve a request in real time, and not kept, as not collected. |
+| Contact Info: Email Address | **Yes** | **Yes** | No | **App Functionality**: kept for an account the invite list names by email, so its other devices are recognised. Anyone else's is read at sign-in and dropped. |
 | Contact Info: everything else | No | | | |
 | Health and Fitness | No | | | |
 | Financial Info | No | | | |
@@ -47,7 +47,7 @@ address per hour against guessing. The iPhone never calls it.
 | Sensitive Info | No | | | |
 | Contacts | No | | | |
 | User Content: Audio Data | No | | | Shadowing uses the microphone and Apple's speech recognition (on the device where it can). The app sends no audio to its server. Audio Apple's framework sends to Apple is not the developer's collection. |
-| User Content: Other User Content | **Yes** | **Yes** | No | **App Functionality**: the study progress export, synced between the learner's devices. |
+| User Content: Other User Content | **Yes** | **Yes** | No | **App Functionality**: the study progress export, synced between the learner's devices, and what an invited account sends to Claude. |
 | User Content: emails, messages, photos, video, gameplay content, customer support | No | | | |
 | Browsing History, Search History | No | | | |
 | Identifiers: User ID | **Yes** | **Yes** | No | **App Functionality**: the Apple user id is the account key for sync and pairing. |
@@ -59,8 +59,8 @@ address per hour against guessing. The iPhone never calls it.
 | Surroundings, Body | No | | | |
 | Other Data | No | | | |
 
-So in App Store Connect: "Yes, we collect data", then **User ID** and **Other
-User Content**, each: used for App Functionality, linked to the user's
+So in App Store Connect: "Yes, we collect data", then **Email Address**,
+**User ID** and **Other User Content**, each: used for App Functionality, linked to the user's
 identity, not used for tracking.
 
 ## Tracking
@@ -72,6 +72,7 @@ manifest says `NSPrivacyTracking` false with no tracking domains.
 
 - Vercel runs the server (and keeps its own request logs).
 - Neon hosts the Postgres database.
-- Anthropic receives Claude prompts relayed from the Mac game, under its
-  commercial API terms. None from the iPhone in 1.0.
+- Anthropic receives the Claude prompts relayed from the iPhone, under its
+  commercial API terms. (The Mac game uses the learner's own API key and
+  doesn't go through the server for Claude.)
 - Apple, for Sign in with Apple and speech recognition.
