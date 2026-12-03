@@ -92,6 +92,26 @@ func innErrand(t *testing.T) journey.Errand {
 	return journey.Errand{}
 }
 
+func TestParseHaggleReadsADressedPrice(t *testing.T) {
+	for _, line := range []string{"PRICE: 25 铜钱", "**PRICE:** 25", "PRICE：25", "Price: 25", "**PRICE: 25**"} {
+		if zh, _, price := ParseHaggle("好。\n"+line, 39, 18); zh != "好。" || price != 25 {
+			t.Errorf("%q: %q %d", line, zh, price)
+		}
+	}
+	if _, _, price := ParseHaggle("好。\nPRICE: none", 39, 18); price != 39 {
+		t.Errorf("no price: %d", price)
+	}
+}
+
+func TestParseErrandReadsADressedList(t *testing.T) {
+	e := journey.Errand{Points: []journey.ErrandPoint{{ID: "room"}, {ID: "five"}}}
+	for _, line := range []string{"DONE: room, five.", "DONE: room、five", "DONE: [room, five]", "**DONE:** room, five"} {
+		if zh, _, done := ParseErrand("好。\n"+line, e); zh != "好。" || strings.Join(done, " ") != "room five" {
+			t.Errorf("%q: %q %v", line, zh, done)
+		}
+	}
+}
+
 func TestParseErrand(t *testing.T) {
 	e := innErrand(t)
 	zh, en, done := ParseErrand("好的，一间房。\n几位？\nEN: Fine, one room. How many of you?\nDONE: room, Five ,hat", e)

@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"net/http/httputil"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -174,6 +176,30 @@ func TestWithoutClaudeTheTypedRoundIsLaidInTiles(t *testing.T) {
 	}
 	if !g.Passed {
 		t.Errorf("the fifth sentence laid: %+v", g)
+	}
+}
+
+// The UI tests' hook: a new pilgrim stands by the lair, and one step west
+// meets its gate, tiles only when not signed in.
+func TestStandAtLairMeetsTheGateInOneStep(t *testing.T) {
+	fixRolls(t, never, never)
+	wikiDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(wikiDir, "characters"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 100 { // enough to know for the lair's tribulation
+		page := fmt.Sprintf("---\ntype: character\nlevel: HSK1\n---\n\n# %c\n\n- **Character**: %c\n- **Pinyin**: zì\n- **Meaning**: word %d\n", rune(0x4e00+i), rune(0x4e00+i), i)
+		if err := os.WriteFile(filepath.Join(wikiDir, "characters", fmt.Sprintf("c%03d.md", i)), []byte(page), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c, _ := openRoadIn(t, wikiDir, t.TempDir())
+	if err := c.StandAtLair(); err != nil {
+		t.Fatal(err)
+	}
+	o := step(t, c, -1, 0)
+	if o.Kind != "tribulation" || o.Gate == nil || o.Gate.Passed || o.Gate.Typed || o.Gate.Round != 0 || len(o.Gate.Tiles) < 2 {
+		t.Fatalf("one step west of the lair: %+v %+v", o, o.Gate)
 	}
 }
 

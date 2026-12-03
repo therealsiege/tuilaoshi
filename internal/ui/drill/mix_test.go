@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/therealsiege/tuilaoshi/internal/model"
 	"github.com/therealsiege/tuilaoshi/internal/ui/input"
 	"github.com/therealsiege/tuilaoshi/internal/ui/uitest"
+	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
 
 // Random Mix gives each card one mode, the same at every redraw and when
@@ -124,5 +126,65 @@ func TestEachDrillHasItsOwnSalt(t *testing.T) {
 	second, _ := m.Update(loadCardsMsg{})
 	if first.salt == "" || first.salt == second.salt {
 		t.Errorf("salts %q and %q", first.salt, second.salt)
+	}
+}
+
+// A grammar card's Chinese is a pattern: the typed modes leave it out, and
+// Random Mix asks it in recognition.
+func TestGrammarCardsStayOutOfTheTypedModes(t *testing.T) {
+	word := model.Card{ID: "characters/shu1.md", Chinese: "书", Type: model.CardCharacter}
+	pattern := model.Card{ID: "grammar/ba3-construction.md", Chinese: "Subject + 把 + Object + Verb + Complement", Type: model.CardGrammar}
+	deck := []model.Card{word, pattern}
+	for _, mode := range []model.DrillMode{model.ModeProduction, model.ModeListening, model.ModeSentence} {
+		if got := askable(deck, mode); len(got) != 1 || got[0].ID != word.ID {
+			t.Errorf("%s asks %v", mode, got)
+		}
+	}
+	for _, mode := range []model.DrillMode{model.ModeRecognition, model.DrillMode("random")} {
+		if got := askable(deck, mode); len(got) != 2 {
+			t.Errorf("%s asks %d cards, want both", mode, len(got))
+		}
+	}
+	if len(deck) != 2 || deck[1].ID != pattern.ID {
+		t.Error("askable changed the deck it was given")
+	}
+	for i := range 50 {
+		p := pattern
+		p.ID = fmt.Sprintf("grammar/g%d.md", i)
+		if got := mixMode(p); got != model.ModeRecognition {
+			t.Fatalf("%s mixed as %s", p.ID, got)
+		}
+	}
+}
+
+// With only grammar cards due, the typed modes practise the words being
+// studied, as they do with nothing due.
+func TestTypedModesPractiseWhenOnlyGrammarIsDue(t *testing.T) {
+	store := uitest.Wiki(t, map[string]string{
+		"characters/shu1.md":          uitest.OverdueCharacter,
+		"grammar/ba3-construction.md": "---\ntype: grammar\nlevel: HSK3\n---\n\n# 把 Construction\n\n## Structure\n\nSubject + 把 + Object + Verb\n",
+	})
+	cards, err := store.StudyCards(time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range cards {
+		if cards[i].Type != model.CardGrammar {
+			if err := store.RecordReview(&cards[i], model.DiffGood, time.Now()); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	due, err := wiki.DueItems(store, time.Now())
+	if err != nil || len(due) != 1 || due[0].Type != model.CardGrammar {
+		t.Fatalf("due %+v %v, want the grammar card alone", due, err)
+	}
+	for _, mode := range []model.DrillMode{model.ModeProduction, model.ModeListening, model.ModeSentence} {
+		m := New(store, claude.New(), nil, input.NewDict())
+		m.mode = mode
+		m, _ = m.Update(loadCardsMsg{})
+		if m.state != statePrompt || len(m.cards) != 1 || m.cards[0].Chinese != "书" {
+			t.Errorf("%s: state %v, cards %+v", mode, m.state, m.cards)
+		}
 	}
 }
