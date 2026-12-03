@@ -36,6 +36,7 @@ type Model struct {
 	claude   *claude.Client
 	tts      *audio.Client
 	ttsErr   error // why the last speech failed
+	callErr  error // why the last call to Claude failed
 	messages []Message
 	input    input.Model
 	viewport viewport.Model
@@ -84,11 +85,12 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		m.state = stateReady
 		var spokenText string
 		if msg.err != nil {
-			m.messages = append(m.messages, Message{
-				Role:    "assistant",
-				Content: fmt.Sprintf("Error: %v", msg.err),
-				Time:    time.Now(),
-			})
+			// The message goes back in the box to send again; the error is
+			// no part of the talk, which Claude is sent on each call.
+			last := len(m.messages) - 1
+			m.input.SetValue(m.messages[last].Content)
+			m.messages = m.messages[:last]
+			m.callErr = msg.err
 		} else {
 			m.messages = append(m.messages, Message{
 				Role:    "assistant",
@@ -134,6 +136,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 				Time:    time.Now(),
 			})
 			m.input.Reset()
+			m.callErr = nil
 			m.state = stateWaiting
 			m.refreshViewport()
 
@@ -178,6 +181,9 @@ func (m Model) View() string {
 		head.WriteString(ui.WarningStyle.Render(ui.WrapIndent("Chat with the tutor "+claude.NeedsKey+". Reviews and flashcards still work, checked without Claude.", m.width)) + "\n\n")
 	}
 	head.WriteString(ui.AudioError(m.ttsErr))
+	if m.callErr != nil {
+		head.WriteString(ui.WarningStyle.Render(ui.WrapIndent(fmt.Sprintf("Claude couldn't answer: %v. Press enter to send it again.", m.callErr), m.width)) + "\n\n")
+	}
 
 	contentWidth := m.width - 4
 	if contentWidth < 40 {
