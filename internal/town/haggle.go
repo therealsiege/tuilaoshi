@@ -114,17 +114,22 @@ func (h *Haggle) Talk(ctx context.Context, talk Talker, said string) error {
 // Buy buys the sack at the price on offer, keeping the deed for the
 // gazette.
 func (h *Haggle) Buy(s *wiki.Store, now time.Time) (string, error) {
-	if err := s.Spend(wiki.Wallet{Tongqian: h.Price}); err != nil {
+	food := 0
+	ok, err := pay(s, h.Price, func() error {
+		return WithTrail(s, func(tr *journey.Trail, _ []string) {
+			tr.Food += HaggleBundle
+			food = tr.Food
+		})
+	})
+	switch {
+	case err != nil:
+		return "", err
+	case !ok:
 		return fmt.Sprintf("The sack is %d 铜钱: not enough in the purse.", h.Price), nil
 	}
-	deed := s.AddDeed(wiki.Deed{Date: Day(now), Kind: wiki.DeedHaggle, Town: h.Town.ID, What: fmt.Sprintf("%d份斋饭", HaggleBundle), Coins: h.Price})
-	food := 0
-	trail := WithTrail(s, func(tr *journey.Trail, _ []string) {
-		tr.Food += HaggleBundle
-		food = tr.Food
-	})
 	h.Bought = true
-	return fmt.Sprintf("Bought %d 斋饭 for %d 铜钱: %d now.", HaggleBundle, h.Price, food), errors.Join(deed, trail)
+	deed := s.AddDeed(wiki.Deed{Date: Day(now), Kind: wiki.DeedHaggle, Town: h.Town.ID, What: fmt.Sprintf("%d份斋饭", HaggleBundle), Coins: h.Price})
+	return fmt.Sprintf("Bought %d 斋饭 for %d 铜钱: %d now.", HaggleBundle, h.Price, food), deed
 }
 
 // ParseHaggle reads the merchant's reply: the Chinese, its English and the

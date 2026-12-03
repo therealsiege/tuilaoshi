@@ -47,7 +47,11 @@ func (m Model) updateBuy(k tea.KeyMsg) Model {
 		return m
 	}
 	p.picked = int(s[0] - '1')
-	return m.noted(p.Buy(m.store, m.towns[m.town], p.Choices[p.picked]))
+	m = m.noted(p.Buy(m.store, m.towns[m.town], p.Choices[p.picked]))
+	if m.loadErr != nil {
+		m.buying.picked = -1 // nothing was bought: ask again
+	}
+	return m
 }
 
 func (m Model) buyView() string {

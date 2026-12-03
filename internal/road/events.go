@@ -40,6 +40,9 @@ func (w *Walk) Choose(e journey.Event, i int) (string, error) {
 	switch {
 	case o.Coins < 0:
 		if err := w.Store.Spend(wiki.Wallet{Tongqian: -o.Coins}); err != nil {
+			if !errors.Is(err, wiki.ErrCantAfford) {
+				return "", err
+			}
 			return "Not enough 铜钱 to pay: nothing comes of it.", nil
 		}
 	case o.Coins > 0:
