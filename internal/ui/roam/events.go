@@ -51,6 +51,9 @@ func (m Model) updateEvent(k tea.KeyMsg) (Model, tea.Cmd) {
 	m.trail, e.effect = w.Trail, effect
 	if err != nil {
 		m.loadErr = err
+		if effect == "" {
+			e.chose = -1 // the price couldn't be taken: choose again
+		}
 	}
 	return m.refreshPurse(), nil
 }

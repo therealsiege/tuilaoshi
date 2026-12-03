@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/therealsiege/tuilaoshi/internal/model"
+	"github.com/therealsiege/tuilaoshi/internal/pinyin"
 )
 
 // CombatQuestion is a multiple-choice question generated from wiki cards.
@@ -42,9 +43,9 @@ func (q *CombatQuestion) CorrectAnswer() string {
 
 // Accepts reports whether a typed answer is right.
 func (q *CombatQuestion) Accepts(text string) bool {
-	text = strings.TrimSpace(text)
+	text = model.TrimAnswer(text)
 	for _, a := range q.Accepted {
-		if text == a || q.Category == typedPinyin && text != "" && PinyinKey(text) == PinyinKey(a) {
+		if text != "" && text == model.TrimAnswer(a) || q.Category == typedPinyin && text != "" && PinyinKey(text) == PinyinKey(a) {
 			return true
 		}
 	}
@@ -336,7 +337,7 @@ func couldBeRight(card model.Card, val, category string, d deck) bool {
 		}
 	case "pinyin":
 		for _, s := range d.byChinese[card.Chinese] {
-			if normalizePinyin(s.Pinyin) == normalizePinyin(val) {
+			if sameSound(s.Pinyin, val) {
 				return true
 			}
 		}
@@ -348,7 +349,7 @@ func couldBeRight(card model.Card, val, category string, d deck) bool {
 		}
 	case "character", "listening": // homophones sound alike, so they can't be told apart
 		for _, k := range d.byChinese[val] {
-			if k.Pinyin == "" || normalizePinyin(k.Pinyin) == normalizePinyin(card.Pinyin) {
+			if k.Pinyin == "" || sameSound(k.Pinyin, card.Pinyin) {
 				return true
 			}
 		}
@@ -396,6 +397,19 @@ func normalizePinyin(pinyin string) string {
 	return strings.ToLower(strings.Join(strings.Fields(pinyin), ""))
 }
 
+// sameSound reports whether two pinyin fields share a reading: 弹 (tán/dàn)
+// sounds as 但 (dàn) does. A field may give several (pinyin.Readings).
+func sameSound(a, b string) bool {
+	for _, x := range pinyin.Readings(a) {
+		for _, y := range pinyin.Readings(b) {
+			if normalizePinyin(x) == normalizePinyin(y) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // writeBonus rewards producing a word over recognizing it.
 const writeBonus = 5
 
@@ -410,7 +424,7 @@ func acceptedWritings(card model.Card, d deck) []string {
 	accepted := []string{card.Chinese}
 	seen := map[string]bool{card.Chinese: true}
 	for _, c := range d.cards {
-		if seen[c.Chinese] || normalizePinyin(c.Pinyin) != normalizePinyin(card.Pinyin) || !sharesGloss(c.English, card.English) {
+		if seen[c.Chinese] || !sameSound(c.Pinyin, card.Pinyin) || !sharesGloss(c.English, card.English) {
 			continue
 		}
 		seen[c.Chinese] = true
