@@ -22,6 +22,9 @@ struct SessionView: View {
                     .rotationEffect(.degrees(drag.width / 25))
                     .gesture(swipe, including: session.revealed ? .all : .subviews)
                 Spacer(minLength: 0)
+                if let note = session.saveNote {
+                    Text(note).font(.footnote).foregroundStyle(Theme.cinnabar).multilineTextAlignment(.center)
+                }
                 controls(card)
             } else {
                 summary
@@ -188,11 +191,20 @@ struct SessionView: View {
         } description: {
             Text(session.answers.isEmpty
                  ? "No cards are due for this mode right now."
-                 : "\(right) of \(session.answers.count) remembered. They're saved, and camp is updated.")
+                 : "\(right) of \(session.answers.count) remembered. "
+                    + (!session.unsaved ? "They're saved, and camp is updated." : "Each answer is saved."))
+            if let note = session.saveNote { Text(note).foregroundStyle(Theme.cinnabar) }
         } actions: {
+            if session.saveNote != nil, session.unsaved {
+                Button("Try again") { Task { await session.finish() } }
+                    .buttonStyle(.bordered)
+                    .disabled(session.saving)
+                    .accessibilityIdentifier("study.saveAgain")
+            }
             if session.mode != .sentence {
                 Button("Study 10 more new words") { Task { await session.studyAhead() } }
                     .buttonStyle(.bordered)
+                    .disabled(session.saving)
                     .accessibilityIdentifier("study.ahead")
             }
         }
