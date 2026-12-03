@@ -1,6 +1,8 @@
 package journey
 
 import (
+	"time"
+
 	"fmt"
 
 	"github.com/therealsiege/tuilaoshi/internal/model"
@@ -151,12 +153,26 @@ func Calculate(store *wiki.Store) (State, error) {
 	if err != nil {
 		return State{}, err
 	}
+	lapsed, err := store.LapsedCards()
+	if err != nil {
+		return State{}, err
+	}
+	noLeech := 0
+	for _, p := range pages {
+		if IsMastered(p) && !lapsed[p.Path] {
+			noLeech++
+		}
+	}
+	perfectDay, err := store.PerfectDay(PerfectDayReviews, time.Local)
+	if err != nil {
+		return State{}, err
+	}
 
 	progress := Pilgrimage(pages, cleared)
 
 	var stageWords WordProgress
 	if s := CurrentStage(stages); s != nil {
-		cards, err := store.DrillableCards()
+		cards, err := store.DrillableCardsOf(pages)
 		if err != nil {
 			return State{}, err
 		}
@@ -175,7 +191,7 @@ func Calculate(store *wiki.Store) (State, error) {
 		NextBoss:     nextBoss,
 		Artifacts:    buildArtifacts(mastered, streak),
 		Quests:       buildQuests(mastered, streak, nextBoss),
-		Achievements: buildAchievements(mastered, totalReviewed, streak),
+		Achievements: buildAchievements(studyStats{mastered, totalReviewed, streak, noLeech, perfectDay}),
 		Lore:         buildLore(progress.Tribulation),
 	}, nil
 }

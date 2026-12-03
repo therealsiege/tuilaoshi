@@ -3,6 +3,7 @@ package mobile
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math/rand"
 	"path/filepath"
 	"slices"
@@ -187,6 +188,17 @@ func (c *Core) BattleLay(p int) (string, error) {
 // BattleUndo takes back the last tile laid.
 func (c *Core) BattleUndo() (string, error) {
 	return c.onBattle(func(r *fight.Run) error { return r.Undo() })
+}
+
+// BattleWrite answers a written question with what the phone's
+// handwriting recogniser read (JSON, likeliest first); the engine takes
+// the first reading the question accepts, else the likeliest.
+func (c *Core) BattleWrite(readingsJSON string) (string, error) {
+	var readings []string
+	if err := json.Unmarshal([]byte(readingsJSON), &readings); err != nil {
+		return "", fmt.Errorf("reading what was written: %w", err)
+	}
+	return c.onBattle(func(r *fight.Run) error { return r.AnswerWritten(readings) })
 }
 
 // BattleTimeOut answers the question wrong: a burning foe's time ran out.

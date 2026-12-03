@@ -3,6 +3,8 @@ package wiki
 import (
 	"fmt"
 	"time"
+
+	"github.com/therealsiege/tuilaoshi/internal/model"
 )
 
 // What the review history tells: the words that keep slipping, what is
@@ -153,4 +155,70 @@ func (s *Store) ReviewCount() (int, error) {
 	var n int
 	err = db.QueryRow(`SELECT count(*) FROM reviews`).Scan(&n)
 	return n, err
+}
+
+// LapsedCards is every card answered "again" at least once.
+func (s *Store) LapsedCards() (map[string]bool, error) {
+	db, err := s.progress()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.Query(`SELECT card_id FROM schedules WHERE lapses > 0`)
+	if err != nil {
+		return nil, fmt.Errorf("lapsed cards: %w", err)
+	}
+	defer rows.Close() //nolint:errcheck // read-only
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
+}
+
+// PerfectDay reports whether some day, counted in loc, had at least min
+// reviews and none answered "again".
+func (s *Store) PerfectDay(min int, loc *time.Location) (bool, error) {
+	db, err := s.progress()
+	if err != nil {
+		return false, err
+	}
+	rows, err := db.Query(`SELECT at, rating FROM reviews`)
+	if err != nil {
+		return false, fmt.Errorf("perfect day: %w", err)
+	}
+	defer rows.Close() //nolint:errcheck // read-only
+	type day struct{ reviews, missed int }
+	days := map[string]*day{}
+	for rows.Next() {
+		var at string
+		var rating int
+		if err := rows.Scan(&at, &rating); err != nil {
+			return false, err
+		}
+		t, err := time.Parse(time.RFC3339, at)
+		if err != nil {
+			continue // a stamp that can't be placed on a day
+		}
+		key := t.In(loc).Format(dateFmt)
+		if days[key] == nil {
+			days[key] = &day{}
+		}
+		days[key].reviews++
+		if rating == int(model.DiffAgain) {
+			days[key].missed++
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return false, err
+	}
+	for _, d := range days {
+		if d.reviews >= min && d.missed == 0 {
+			return true, nil
+		}
+	}
+	return false, nil
 }
