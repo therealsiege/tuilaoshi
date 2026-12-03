@@ -173,8 +173,8 @@ func (m Model) Refresh() Model {
 	var newErr error
 	m.newToday, newErr = m.store.NewToday(m.now())
 	dueErr = errors.Join(dueErr, newErr)
-	m.daily = m.store.TodayStats()
-	m.streak = m.store.Streak()
+	m.daily = m.store.TodayStats(m.now())
+	m.streak = m.store.Streak(m.now())
 	m.xp = m.store.TotalXP()
 	m.wallet, walletErr = m.store.Wallet()
 	m.bounties, m.shields, bountyErr = m.store.Bounties(m.now())

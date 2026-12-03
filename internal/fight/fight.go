@@ -151,7 +151,7 @@ func Pay(store *wiki.Store, b *rpg.Battle, f For, before wiki.Wallet) (Paid, err
 	paid.Loot, lootErr = Loot(store, b, f.Road)
 	errs = last(errs, lootErr)
 	if pay.Tongqian > 0 {
-		if err := store.Tally("battle_won", 1); err != nil {
+		if err := store.Tally("battle_won", 1, time.Now()); err != nil {
 			return paid, err
 		}
 		var bondErr error

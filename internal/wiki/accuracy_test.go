@@ -58,7 +58,7 @@ func TestSessionsInTheSameSecondKeepTheirOwnFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got := store.TodayStats().CardsReviewed; got != 6 {
+	if got := store.TodayStats(time.Now()).CardsReviewed; got != 6 {
 		t.Errorf("three sessions in one second count %d answers, want 6", got)
 	}
 }

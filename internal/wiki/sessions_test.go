@@ -17,13 +17,14 @@ func writeTestSession(t *testing.T, store *Store, start time.Time, items ...mode
 
 func TestTodayStatsCountsOnlyCorrectAnswers(t *testing.T) {
 	store := newTestStore(t)
-	writeTestSession(t, store, time.Now(),
+	now := time.Date(2026, 11, 25, 9, 0, 0, 0, time.Local)
+	writeTestSession(t, store, now,
 		model.SessionItem{CardID: "a", UserAnswer: "book", Correct: true, Difficulty: model.DiffGood},
 		model.SessionItem{CardID: "b", UserAnswer: "water", Correct: false, Difficulty: model.DiffAgain},
 		model.SessionItem{CardID: "c", UserAnswer: "fire", Correct: false, Difficulty: model.DiffEasy},
 	)
 
-	got := store.TodayStats()
+	got := store.TodayStats(now)
 
 	if got.CardsReviewed != 3 || got.Correct != 1 {
 		t.Errorf("TodayStats() = %d reviewed, %d correct; want 3 and 1", got.CardsReviewed, got.Correct)
@@ -54,17 +55,17 @@ func TestParseResultRow(t *testing.T) {
 
 func TestStreakAndWeekStats(t *testing.T) {
 	store := newTestStore(t)
-	now := time.Now()
+	now := time.Date(2026, 11, 25, 9, 0, 0, 0, time.Local)
 	for _, daysAgo := range []int{0, 1, 2, 4} {
 		writeTestSession(t, store, now.AddDate(0, 0, -daysAgo),
 			model.SessionItem{CardID: "a", Correct: true})
 	}
 
-	if got := store.Streak(); got != 3 {
+	if got := store.Streak(now); got != 3 {
 		t.Errorf("Streak() = %d, want 3", got)
 	}
 
-	week := store.WeekStats()
+	week := store.WeekStats(now)
 	wantReviewed := [7]int{0, 0, 1, 0, 1, 1, 1}
 	for i, day := range week {
 		if day.CardsReviewed != wantReviewed[i] || day.Correct != wantReviewed[i] {
@@ -75,9 +76,10 @@ func TestStreakAndWeekStats(t *testing.T) {
 
 func TestStreakStartsYesterdayWhenNothingToday(t *testing.T) {
 	store := newTestStore(t)
-	writeTestSession(t, store, time.Now().AddDate(0, 0, -1), model.SessionItem{CardID: "a"})
+	now := time.Date(2026, 11, 25, 9, 0, 0, 0, time.Local)
+	writeTestSession(t, store, now.AddDate(0, 0, -1), model.SessionItem{CardID: "a"})
 
-	if got := store.Streak(); got != 1 {
+	if got := store.Streak(now); got != 1 {
 		t.Errorf("Streak() = %d, want 1", got)
 	}
 }

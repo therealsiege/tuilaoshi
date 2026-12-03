@@ -178,14 +178,14 @@ func TestFinishSessionCountsTowardTheStreak(t *testing.T) {
 	if err := c.FinishSession("review", time.Now().Add(-time.Minute).Unix(), "[]"); err != nil {
 		t.Fatal(err)
 	}
-	if c.store.Streak() != 0 {
+	if c.store.Streak(time.Now()) != 0 {
 		t.Fatal("an empty session shouldn't count")
 	}
 	if err := c.FinishSession("review", time.Now().Add(-time.Minute).Unix(), `[{"id":"characters/shu1.md","correct":true,"rating":2}]`); err != nil {
 		t.Fatal(err)
 	}
-	if c.store.Streak() != 1 {
-		t.Errorf("streak = %d after a session today, want 1", c.store.Streak())
+	if c.store.Streak(time.Now()) != 1 {
+		t.Errorf("streak = %d after a session today, want 1", c.store.Streak(time.Now()))
 	}
 	if err := c.FinishSession("battle", 0, `[{"id":"x","correct":true}]`); err == nil {
 		t.Error("an unknown session kind should be refused")

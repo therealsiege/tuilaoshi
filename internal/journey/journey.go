@@ -1,6 +1,8 @@
 package journey
 
 import (
+	"time"
+
 	"fmt"
 
 	"github.com/therealsiege/tuilaoshi/internal/model"
@@ -137,7 +139,7 @@ func Calculate(store *wiki.Store) (State, error) {
 	counts := CountProgress(pages)
 	mastered := counts.Mastered
 
-	streak := store.Streak()
+	streak := store.Streak(time.Now())
 
 	cleared, err := store.ClearedStages()
 	if err != nil {

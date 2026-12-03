@@ -224,11 +224,12 @@ type campStage struct {
 // the purse, rank and level, the stage being worked on, who has joined the
 // party, and today's solar term.
 func (c *Core) Camp() (string, error) {
-	due, err := wiki.DueItems(c.store, time.Now())
+	now := time.Now()
+	due, err := wiki.DueItems(c.store, now)
 	if err != nil {
 		return "", err
 	}
-	today, err := c.store.NewToday(time.Now())
+	today, err := c.store.NewToday(now)
 	if err != nil {
 		return "", err
 	}
@@ -246,7 +247,7 @@ func (c *Core) Camp() (string, error) {
 	}
 	term, _ := journey.TermOn(time.Now())
 	out := camp{
-		Due: len(due), NewLeft: today.Left, Waiting: today.Waiting, Streak: c.store.Streak(), Tongqian: purse.Tongqian, Yuanbao: purse.Yuanbao,
+		Due: len(due), NewLeft: today.Left, Waiting: today.Waiting, Streak: c.store.Streak(now), Tongqian: purse.Tongqian, Yuanbao: purse.Yuanbao,
 		Rank: state.Rank.Name, RankEN: state.Rank.English, Level: state.Level.N,
 		Learned: state.Counts.Learned, Mastered: state.Counts.Mastered,
 		Party: []string{}, Term: term.Name, TermEN: term.English,
