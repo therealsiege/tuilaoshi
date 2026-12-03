@@ -71,7 +71,7 @@ Every screen, how to reach it from the dashboard, and what tests it. A test
 | `a` | Assess 测 | Adaptive diagnostic per skill (characters, vocabulary, grammar sentences, reading vocabulary): starts at HSK3, 3 questions per level, writes the levels and priority areas to `wiki/overview.md` | `internal/ui/assessment`, `internal/assess` | staircase, overview rewrite, full run on a test wiki, intro snapshot |
 | `x` | Radicals 部 | Radical families explorer | `internal/ui/radicals` | — |
 | `v` | Voice 声 | Choose Chinese and English text-to-speech voices | `internal/app` | — |
-| `q` | Quit 退 | Leave the app (from the dashboard) | `internal/app` | — |
+| `q` | Quit 退 | Leave the app (from the dashboard; `ctrl+c` from any screen). Answers given so far are kept, also when the window is closed | `internal/app` | — |
 
 Shared pieces:
 

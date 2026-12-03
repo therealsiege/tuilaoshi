@@ -217,7 +217,9 @@ func (m Model) Refresh() Model {
 
 // Leave saves the battle's results when the player flees mid-fight.
 func (m Model) Leave() Model {
-	m.keepWounds()
+	if m.state != stateVictory { // a win kept them, and its answers healed since
+		m.keepWounds()
+	}
 	m.saveSession()
 	return m
 }
