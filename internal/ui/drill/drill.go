@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"math/rand"
-	"strings"
 	"time"
 
 	"github.com/charmbracelet/bubbles/key"
@@ -346,7 +345,7 @@ func exactChinese(card model.Card, answer string, mode model.DrillMode) (model.D
 	default:
 		return model.DrillResult{}, false
 	}
-	if card.Chinese == "" || strings.TrimSpace(answer) != card.Chinese {
+	if card.Chinese == "" || model.TrimAnswer(answer) != model.TrimAnswer(card.Chinese) {
 		return model.DrillResult{}, false
 	}
 	return model.DrillResult{Correct: true, Score: 5, Feedback: "完全正确！Exactly right: " + card.Chinese}, true

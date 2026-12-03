@@ -36,6 +36,9 @@ func TestExactChineseIsGradedLocally(t *testing.T) {
 		{"书", model.ModeSentence, true},
 		{"书", model.ModeRecognition, false}, // recognition expects English
 		{"書", model.ModeProduction, false},  // a variant goes to Claude
+		{"书。", model.ModeProduction, true},  // the input method's full stop
+		{"“书”", model.ModeListening, true},
+		{"书本", model.ModeProduction, false},
 	}
 	for _, tt := range tests {
 		if r, ok := exactChinese(c, tt.answer, tt.mode); ok != tt.want || (ok && !r.Correct) {
