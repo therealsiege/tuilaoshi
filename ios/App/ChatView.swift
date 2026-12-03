@@ -194,9 +194,16 @@ struct ChatView: View {
         .background(.bar)
     }
 
+    /// The box after a message couldn't be sent: the message, then anything
+    /// typed since.
+    nonisolated static func giveBack(_ sent: String, to typed: String) -> String {
+        typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? sent : sent + "\n" + typed
+    }
+
     private func send() async {
-        guard let claude = account.claude else { return }
+        guard !waiting, let claude = account.claude else { return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
         let history = messages.map(\.turn)
         waiting = true
         note = nil
@@ -210,7 +217,7 @@ struct ChatView: View {
         } catch {
             // Let the learner try again: the message goes back in the box.
             messages.removeLast()
-            draft = text
+            draft = Self.giveBack(text, to: draft)
             note = ClaudeTrouble.explain(error)
         }
     }
