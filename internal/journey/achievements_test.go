@@ -1,6 +1,7 @@
 package journey
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -52,5 +53,99 @@ func TestCenturyClubComesWithTheHundredthReview(t *testing.T) {
 				t.Errorf("after %d reviews Century Club earned = %v", i, got)
 			}
 		}
+	}
+}
+
+// charWiki is a wiki of n character pages.
+func charWiki(t *testing.T, n int) *wiki.Store {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "characters"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for i := range n {
+		page := fmt.Sprintf("---\ntype: character\nlevel: HSK1\n---\n# %c\n\n**Pinyin**: zì\n**Meaning**: word %d\n", rune(0x4e00+i), i)
+		if err := os.WriteFile(filepath.Join(dir, "characters", fmt.Sprintf("c%02d.md", i)), []byte(page), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return wiki.NewStore(dir)
+}
+
+// masterAll masters every character in a wiki of n, the first answered
+// "again" once on the way.
+func masterAll(t *testing.T, n int) State {
+	t.Helper()
+	store := charWiki(t, n)
+	cards, err := store.DrillableCards()
+	if err != nil || len(cards) != n {
+		t.Fatalf("%d cards %v", len(cards), err)
+	}
+	at := time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
+	for i := range cards {
+		c := cards[i]
+		if i == 0 {
+			if err := store.RecordReview(&c, model.DiffAgain, at); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for c.ReviewInterval < 7 {
+			if err := store.RecordReview(&c, model.DiffEasy, at); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	s, err := Calculate(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Counts.Mastered != n {
+		t.Fatalf("mastered %d, want %d", s.Counts.Mastered, n)
+	}
+	return s
+}
+
+// No Leech: fifty characters mastered, none ever forgotten; one forgotten
+// on the way doesn't count.
+func TestNoLeechNeedsFiftyCharactersNeverForgotten(t *testing.T) {
+	if earned(t, masterAll(t, NoLeechMastered), "No Leech") {
+		t.Error("earned with one of the fifty forgotten on the way")
+	}
+	if !earned(t, masterAll(t, NoLeechMastered+1), "No Leech") {
+		t.Error("fifty never forgotten, one forgotten: not earned")
+	}
+}
+
+// Perfect Day: twenty reviews in a day, none forgotten.
+func TestPerfectDayIsTwentyReviewsNoneForgotten(t *testing.T) {
+	store := charWiki(t, 1)
+	cards, err := store.DrillableCards()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := cards[0]
+	day := func(d, n int, missLast bool) {
+		for i := range n {
+			r := model.DiffGood
+			if missLast && i == n-1 {
+				r = model.DiffAgain
+			}
+			if err := store.RecordReview(&c, r, time.Date(2026, 11, d, 9, i, 0, 0, time.Local)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	day(1, PerfectDayReviews-1, false) // too few
+	day(2, PerfectDayReviews, true)    // one forgotten
+	s, err := Calculate(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if earned(t, s, "Perfect Day") {
+		t.Error("earned without a perfect day")
+	}
+	day(3, PerfectDayReviews, false)
+	if s, err = Calculate(store); err != nil || !earned(t, s, "Perfect Day") {
+		t.Errorf("twenty right in a day: not earned (%v)", err)
 	}
 }
