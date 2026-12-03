@@ -127,7 +127,7 @@ struct BattleView: View {
     /// Shows the battle, readying the answer box and the timer, and a
     /// boss's cut scenes before and after.
     private func show(_ b: Battle) {
-        let fresh = battle?.question?.prompt != b.question?.prompt || battle?.fight != b.fight
+        let fresh = b.asksAnew(after: battle)
         battle = b
         if fresh {
             typed = ""
