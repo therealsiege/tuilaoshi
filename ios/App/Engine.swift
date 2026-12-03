@@ -126,6 +126,10 @@ final class Engine {
             if args.contains("-fresh-progress"), let i = args.firstIndex(of: "-reach-stage"), i + 1 < args.count, let n = Int(args[i + 1]) {
                 try await call { try $0.core.reachStage(n) }
             }
+            // UI tests that need a grammar gate stand by the first lair.
+            if args.contains("-fresh-progress"), args.contains("-at-lair") {
+                try await call { try $0.core.standAtLair() }
+            }
             // UI tests meet a soldier on every step onto wild ground.
             if args.contains("-force-encounter") { handle?.core.forceEncounters(true) }
             _ = try? await settings()
