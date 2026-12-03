@@ -1,6 +1,9 @@
 package wiki
 
 import (
+	"os"
+	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -84,5 +87,51 @@ func TestSyncKeepsTheLaterAnswerAcrossOffsets(t *testing.T) {
 	}
 	if !newerSchedule(tx, "a", "2026-11-30", "2026-12-01T03:00:00Z") {
 		t.Error("their answer at 21:00 Chicago time lost to ours at 20:00")
+	}
+}
+
+// Importing another device's reviews rewrites their times in UTC, and one
+// answer stamped in two offsets, in the file or already here, is kept once.
+func TestImportedReviewsAreInUTCAndKeptOnce(t *testing.T) {
+	s := gentleWiki(t)
+	db, err := s.progress()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO reviews (card_id, at, rating, interval_was, interval_now) VALUES ('a', '2026-11-30T02:00:00Z', 2, 0, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	body := "card_id,at,rating,interval_was,interval_now\n" +
+		"a,2026-11-29T20:00:00-06:00,2,0,1\n" + // the one already here, in Chicago's offset
+		"b,2026-11-29T20:00:00-06:00,3,0,2\n" +
+		"b,2026-11-30T10:00:00+08:00,3,0,2\n" + // the same answer, in Shanghai's
+		"b,2026-11-30T03:00:00Z,1,2,1\n" // an hour later
+	if err := os.WriteFile(filepath.Join(dir, exportReviews), []byte(body), 0644); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // importing it again adds nothing
+		if err := s.Import(dir); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := db.Query(`SELECT card_id || ' ' || at FROM reviews ORDER BY card_id, at`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for rows.Next() {
+			var r string
+			if err := rows.Scan(&r); err != nil {
+				t.Fatal(err)
+			}
+			got = append(got, r)
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		want := []string{"a 2026-11-30T02:00:00Z", "b 2026-11-30T02:00:00Z", "b 2026-11-30T03:00:00Z"}
+		if !slices.Equal(got, want) {
+			t.Fatalf("reviews %v, want %v", got, want)
+		}
 	}
 }
