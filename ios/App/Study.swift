@@ -54,6 +54,10 @@ final class StudySession {
     private(set) var answers: [(id: String, correct: Bool, rating: Int)] = []
     private(set) var loading = true
     private(set) var error: String?
+    /// Why the last rating or session wasn't saved; both can be tried again.
+    private(set) var saveNote: String?
+    /// A rating, the session or the next new words are being saved.
+    private(set) var saving = false
     var revealed = false
     var typed = ""
     /// Claude's view of a typed answer that wasn't exact, once asked.
@@ -62,8 +66,15 @@ final class StudySession {
     private(set) var claudeNote: String?
 
     private let engine: Engine
-    private let started = Date.now
+    /// The engine's calls, which a test can stand in for.
+    @ObservationIgnored var saveReview: @MainActor (String, Int) async throws -> Void
+    @ObservationIgnored var saveSession: @MainActor (Date, [(id: String, correct: Bool, rating: Int)]) async throws -> Void
+    @ObservationIgnored var moreWords: @MainActor () async throws -> Void
+    @ObservationIgnored var grade: @MainActor (Card, String, ClaudeSession) async throws -> ClaudeGrade
+
+    private var started = Date.now
     private var finished = false
+    private var left = false // the screen was left during a save
 
     /// Cards per session, so a big backlog comes in sittings (the
     /// learner's "words a sitting" setting).
@@ -77,9 +88,15 @@ final class StudySession {
         self.mode = mode
         self.engine = engine
         self.preset = cards
+        saveReview = { try await engine.review($0, rating: $1) }
+        saveSession = { try await engine.finishSession(kind: mode.kind, started: $0, answers: $1) }
+        moreWords = { try await engine.studyAhead() }
+        grade = { try await engine.gradeAnswer(card: $0.id, answer: $1, mode: mode, via: $2) }
     }
 
     var card: Card? { index < cards.count ? cards[index] : nil }
+    /// Answers whose session hasn't been written.
+    var unsaved: Bool { !finished && !answers.isEmpty }
     var done: Bool { !loading && card == nil }
 
     /// For production: the typed answer is exactly the word.
@@ -104,10 +121,10 @@ final class StudySession {
         defer { askingClaude = false }
         do {
             let answer = typed.trimmingCharacters(in: .whitespaces)
-            let grade = try await engine.gradeAnswer(card: card.id, answer: answer, mode: mode, via: claude)
+            let grade = try await self.grade(card, answer, claude)
             if self.card?.id == card.id { claudeGrade = grade }
         } catch {
-            claudeNote = ClaudeTrouble.explain(error)
+            if self.card?.id == card.id { claudeNote = ClaudeTrouble.explain(error) }
         }
     }
 
@@ -128,29 +145,40 @@ final class StudySession {
         loading = false
     }
 
-    /// Brings ten more new words into today and starts on them.
+    /// Brings ten more new words into today and starts on them. The answers
+    /// so far count as their own session, saved first.
     func studyAhead() async {
+        guard !saving else { return }
+        await finish()
+        guard !unsaved else { return } // not saved: keep them
+        saving = true
+        defer { saving = false }
         do {
-            try await engine.studyAhead()
+            try await moreWords()
         } catch {
-            self.error = "Couldn't add new words: \(error.localizedDescription)"
+            saveNote = "Couldn't add new words: \(error.localizedDescription)"
             return
         }
-        await finish() // the answers so far count as their own session
+        saveNote = nil
         cards = []
         index = 0
         answers = []
+        started = .now
         finished = false
+        left = false
         revealed = false
         loading = true
         await load()
     }
 
-    /// Records a rating (0 again, 1 hard, 2 good, 3 easy) and moves on.
+    /// Records a rating (0 again, 1 hard, 2 good, 3 easy) and moves on. A
+    /// second tap while it's being saved is dropped; a rating that can't be
+    /// saved leaves its card up to be rated again.
     func rate(_ rating: Int) async {
-        guard let card else { return }
+        guard let card, revealed, !saving else { return }
+        saving = true
         do {
-            try await engine.review(card.id, rating: rating)
+            try await saveReview(card.id, rating)
             (rating > 0 ? Cue.right : Cue.wrong).play()
             answers.append((card.id, rating > 0, rating))
             index += 1
@@ -158,17 +186,34 @@ final class StudySession {
             typed = ""
             claudeGrade = nil
             claudeNote = nil
-            if self.card == nil { await finish() } // self.card: the local card is the one just rated
+            saveNote = nil
         } catch {
-            self.error = "Couldn't save that answer: \(error.localizedDescription)"
+            saveNote = "Couldn't save that answer: \(error.localizedDescription)"
         }
+        saving = false
+        if self.card == nil || left { await finish() } // self.card: the local card is the one just rated
     }
 
-    /// Writes the session, once, for the streak and the day's stats.
+    /// Writes the session, once, for the streak and the day's stats. Left
+    /// during a rating's save, it waits for that answer; a session that
+    /// can't be saved is kept, to save again.
     func finish() async {
-        guard !finished, !answers.isEmpty else { return }
-        finished = true
-        try? await engine.finishSession(kind: mode.kind, started: started, answers: answers)
+        if saving {
+            left = true
+            return
+        }
+        left = false
+        guard unsaved else { return }
+        saving = true
+        defer { saving = false }
+        do {
+            try await saveSession(started, answers)
+            finished = true
+            saveNote = nil
+        } catch {
+            saveNote = "Couldn't save this session: \(error.localizedDescription)"
+            return
+        }
         await engine.refresh()
     }
 }
