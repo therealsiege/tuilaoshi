@@ -25,6 +25,7 @@ struct Battle: Decodable, Equatable, Sendable {
         let ill: Bool?
     }
     struct Question: Decodable, Equatable, Sendable {
+        let number: Int // grows with each question, even a word asked twice running
         let prompt: String
         let mode: String // choose, pinyin, write or tiles
         let category: String
@@ -81,6 +82,11 @@ struct Battle: Decodable, Equatable, Sendable {
 
     /// Whether this fight is against a boss.
     var boss: Bool { foe.rank == "boss" }
+
+    /// Whether this asks another question than the one before it did.
+    func asksAnew(after before: Battle?) -> Bool {
+        before?.question?.number != question?.number
+    }
 }
 
 /// What a battle is started by: a soldier met, the open tribulation, a
