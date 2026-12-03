@@ -395,6 +395,7 @@ func (m Model) Refresh() Model {
 	m.totalAnswered = 0
 	m.encounter = nil
 	m.encounterHits = 0
+	m.combo, m.maxCombo, m.comboMsg = 0, 0, ""
 	m.state = stateModePick
 	m.modeCursor = 0
 	m.feedback = ""
