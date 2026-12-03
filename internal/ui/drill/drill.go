@@ -2,7 +2,6 @@ package drill
 
 import (
 	"context"
-	"fmt"
 	"math/rand"
 	"strings"
 	"time"
@@ -67,6 +66,7 @@ type Model struct {
 	input    input.Model
 	feedback string
 	result   model.DrillResult
+	gradeErr error // why the last grading call failed, while its card waits
 
 	correct int
 	total   int
@@ -175,14 +175,17 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 
 	case evalResultMsg:
 		if msg.err != nil {
-			m.feedback = fmt.Sprintf("Error: %v", msg.err)
-			m.result = model.DrillResult{Feedback: m.feedback}
-		} else {
-			m.result = msg.result
-			m.feedback = msg.result.Feedback
-			if msg.result.Correct {
-				m.correct++
-			}
+			// Not graded, so not wrong: the answer waits in the box.
+			m.gradeErr = msg.err
+			m.state = statePrompt
+			m.input.Focus()
+			return m, textinput.Blink
+		}
+		m.gradeErr = nil
+		m.result = msg.result
+		m.feedback = msg.result.Feedback
+		if msg.result.Correct {
+			m.correct++
 		}
 		m.total++
 		m.totalAnswered++
@@ -236,6 +239,11 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			}
 			if msg.Type == tea.KeyCtrlR {
 				return m, ui.SpeakCmd(m.tts, m.cards[m.current].Chinese, "zh")
+			}
+
+			if msg.Type == tea.KeyTab && m.gradeErr != nil && m.input.Value() != "" {
+				result := claude.LocalGrade(m.cards[m.current], m.input.Value(), m.effectiveMode())
+				return m.Update(evalResultMsg{result: result})
 			}
 
 			if key.Matches(msg, m.gkeys.Enter) {
@@ -382,6 +390,7 @@ func (m Model) Refresh() Model {
 	m.state = stateModePick
 	m.modeCursor = 0
 	m.feedback = ""
+	m.gradeErr = nil
 	m.input.Reset()
 	return m
 }
