@@ -45,6 +45,7 @@ type Model struct {
 	input    input.Model
 	feedback string
 	result   model.DrillResult
+	gradeErr error // why the last grading call failed, while its card waits
 	correct  int
 	total    int
 
@@ -103,14 +104,17 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 
 	case reviewEvalMsg:
 		if msg.err != nil {
-			m.feedback = fmt.Sprintf("Error: %v", msg.err)
-			m.result = model.DrillResult{Feedback: m.feedback}
-		} else {
-			m.result = msg.result
-			m.feedback = msg.result.Feedback
-			if msg.result.Correct {
-				m.correct++
-			}
+			// Not graded, so not wrong: the answer waits in the box.
+			m.gradeErr = msg.err
+			m.state = stateDrill
+			m.input.Focus()
+			return m, textinput.Blink
+		}
+		m.gradeErr = nil
+		m.result = msg.result
+		m.feedback = msg.result.Feedback
+		if msg.result.Correct {
+			m.correct++
 		}
 		m.total++
 		m.dialogueCount++
@@ -154,6 +158,11 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			}
 			if msg.Type == tea.KeyCtrlR {
 				return m, ui.SpeakCmd(m.tts, m.items[m.cursor].Chinese, "zh")
+			}
+
+			if msg.Type == tea.KeyTab && m.gradeErr != nil && m.input.Value() != "" {
+				result := claude.LocalGrade(m.items[m.cursor], m.input.Value(), model.ModeRecognition)
+				return m.Update(reviewEvalMsg{result: result})
 			}
 
 			if key.Matches(msg, m.gkeys.Enter) {
@@ -315,6 +324,7 @@ func (m Model) View() string {
 			b.WriteString("\n\n")
 			b.WriteString("  " + m.input.View())
 			b.WriteString("\n\n")
+			b.WriteString(ui.GradeError(m.gradeErr, m.width))
 			b.WriteString(ui.HelpStyle.Render("  enter submit · ctrl+space toggle input · ctrl+r replay · esc back"))
 		}
 
@@ -411,6 +421,7 @@ func (m Model) Refresh() Model {
 	m.cursor = 0
 	m.correct = 0
 	m.total = 0
+	m.gradeErr = nil
 	m.state = stateList
 	return m
 }
