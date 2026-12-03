@@ -4,7 +4,10 @@ import (
 	"hash/fnv"
 	"strings"
 
+	tea "github.com/charmbracelet/bubbletea"
+
 	"github.com/therealsiege/tuilaoshi/internal/model"
+	"github.com/therealsiege/tuilaoshi/internal/ui"
 )
 
 // pick is a choice among n made by the card, the same each time it is
@@ -59,4 +62,19 @@ func askable(cards []model.Card, mode model.DrillMode) []model.Card {
 		}
 	}
 	return out
+}
+
+// hushed reports whether the card's word is its answer, to be typed from its
+// meaning or its sentence, so that saying it would give it away.
+func (m *Model) hushed() bool {
+	mode := m.effectiveMode()
+	return mode == model.ModeProduction || mode == model.ModeSentence
+}
+
+// sayPrompt says the card's word as it is asked, unless it is the answer.
+func (m *Model) sayPrompt() tea.Cmd {
+	if m.hushed() {
+		return nil
+	}
+	return ui.SpeakCmd(m.tts, m.cards[m.current].Chinese, "zh")
 }

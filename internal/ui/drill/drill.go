@@ -175,8 +175,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			Type:      "drill",
 		}
 
-		card := m.cards[m.current]
-		return m, tea.Batch(textinput.Blink, ui.SpeakCmd(m.tts, card.Chinese, "zh"))
+		return m, tea.Batch(textinput.Blink, m.sayPrompt())
 
 	case evalResultMsg:
 		if msg.err != nil {
@@ -207,6 +206,9 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		}
 
 		m.state = stateDifficulty
+		if m.hushed() && m.current < len(m.cards) {
+			return m, ui.SpeakCmd(m.tts, m.cards[m.current].Chinese, "zh") // answered: now hear it
+		}
 		return m, nil
 
 	case ui.SpeechDoneMsg:
@@ -240,7 +242,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 				return m, cmd
 			}
 			if msg.Type == tea.KeyCtrlR {
-				return m, ui.SpeakCmd(m.tts, m.cards[m.current].Chinese, "zh")
+				return m, m.sayPrompt()
 			}
 
 			if key.Matches(msg, m.gkeys.Enter) {
@@ -338,8 +340,7 @@ func (m *Model) advanceCard(diff model.DrillDifficulty) tea.Cmd {
 	m.input.Reset()
 	m.input.Focus()
 
-	card := m.cards[m.current]
-	return tea.Batch(textinput.Blink, ui.SpeakCmd(m.tts, card.Chinese, "zh"))
+	return tea.Batch(textinput.Blink, m.sayPrompt())
 }
 
 // exactChinese grades a typed answer locally when it is exactly the word a
