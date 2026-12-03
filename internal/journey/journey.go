@@ -163,7 +163,7 @@ func Calculate(store *wiki.Store) (State, error) {
 			noLeech++
 		}
 	}
-	perfectDay, err := store.PerfectDay(PerfectDayReviews, time.Local)
+	habits, err := store.ReviewHabits(PerfectDayReviews, time.Local)
 	if err != nil {
 		return State{}, err
 	}
@@ -191,7 +191,7 @@ func Calculate(store *wiki.Store) (State, error) {
 		NextBoss:     nextBoss,
 		Artifacts:    buildArtifacts(mastered, streak),
 		Quests:       buildQuests(mastered, streak, nextBoss),
-		Achievements: buildAchievements(studyStats{mastered, totalReviewed, streak, noLeech, perfectDay}),
+		Achievements: buildAchievements(studyStats{mastered, totalReviewed, streak, noLeech, habits}),
 		Lore:         buildLore(progress.Tribulation),
 	}, nil
 }
