@@ -15,13 +15,7 @@ final class Account {
 
     /// The value after a UI test's launch argument, in Debug builds only:
     /// a release build never takes its server or token from the command line.
-    nonisolated static func testArgument(_ name: String) -> String? {
-        #if DEBUG
-        let args = ProcessInfo.processInfo.arguments
-        if let i = args.firstIndex(of: name), i + 1 < args.count { return args[i + 1] }
-        #endif
-        return nil
-    }
+    nonisolated static func testArgument(_ name: String) -> String? { TestHooks.value(name) }
 
     /// Deletes the account on a server, given the server and the token.
     typealias Remover = @Sendable (_ server: String, _ token: String) async throws -> Void
@@ -48,7 +42,7 @@ final class Account {
     /// Tests pass a remover that doesn't call the server.
     init(remove: @escaping Remover = Account.removeOnServer) {
         // -signed-out (UI tests) starts signed out, whatever the Keychain holds.
-        token = ProcessInfo.processInfo.arguments.contains("-signed-out") ? nil : Keychain.read()
+        token = TestHooks.has("-signed-out") ? nil : Keychain.read()
         claudeInvited = UserDefaults.standard.object(forKey: Self.invitedKey) as? Bool
         self.remove = remove
     }

@@ -239,7 +239,7 @@ struct CampFightsPanel: View {
         .task(id: engine.status) {
             fights = try? await engine.campFights()
             // UI tests open the tribulation straight from camp.
-            if case .ready = engine.status, !opened, ProcessInfo.processInfo.arguments.contains("-open-tribulation") {
+            if case .ready = engine.status, !opened, TestHooks.has("-open-tribulation") {
                 opened = true
                 fighting = .stage
             }

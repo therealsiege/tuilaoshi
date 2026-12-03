@@ -43,7 +43,7 @@ struct AppSettings: Codable, Equatable, Sendable {
     /// Makes sound, display and study follow these settings.
     @MainActor func apply() {
         // Test runs launch with -quiet, so they never sound on the Mac.
-        let quiet = ProcessInfo.processInfo.arguments.contains("-quiet")
+        let quiet = TestHooks.has("-quiet")
         SoundSettings.voices = speech && !quiet
         SoundSettings.cues = effects && !quiet
         SoundSettings.toneColours = toneColours
@@ -109,23 +109,22 @@ final class Engine {
         }
         let progress = URL.applicationSupportDirectory
         // UI tests start from a new pilgrim's progress.
-        if ProcessInfo.processInfo.arguments.contains("-fresh-progress") {
+        if TestHooks.has("-fresh-progress") {
             try? FileManager.default.removeItem(at: progress)
         }
         do {
             handle = try await Self.open(wiki: wiki, progress: progress)
             // UI tests that need a town or a later tribulation start the fresh
             // journey further on (-reach-stage 12, 20).
-            let args = ProcessInfo.processInfo.arguments
-            if args.contains("-fresh-progress"), let i = args.firstIndex(of: "-reach-stage"), i + 1 < args.count, let n = Int(args[i + 1]) {
+            if TestHooks.has("-fresh-progress"), let n = TestHooks.value("-reach-stage").flatMap(Int.init) {
                 try await call { try $0.core.reachStage(n) }
             }
             // UI tests that need a grammar gate stand by the first lair.
-            if args.contains("-fresh-progress"), args.contains("-at-lair") {
+            if TestHooks.has("-fresh-progress"), TestHooks.has("-at-lair") {
                 try await call { try $0.core.standAtLair() }
             }
             // UI tests meet a soldier on every step onto wild ground.
-            if args.contains("-force-encounter") { handle?.core.forceEncounters(true) }
+            if TestHooks.has("-force-encounter") { handle?.core.forceEncounters(true) }
             _ = try? await settings()
             await syncNow()
             await refresh()
