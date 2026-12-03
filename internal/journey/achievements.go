@@ -25,6 +25,7 @@ type studyStats struct {
 	mastered, totalReviewed, streak int
 	noLeech                         int         // characters mastered never answered "again"
 	habits                          wiki.Habits // when and how the reviews were given
+	chars                           charSets    // what the character pages say
 }
 
 // buildAchievements computes all achievements from study metrics.
@@ -190,7 +191,7 @@ func buildAchievements(st studyStats) []Achievement {
 			Chinese:  "部首通",
 			Desc:     "Learned characters spanning 20+ different radicals",
 			Icon:     "B",
-			Earned:   false, // requires radical diversity tracking
+			Earned:   st.chars.radicals >= RadicalMasterRadicals,
 			Category: "mastery",
 		},
 		{
@@ -198,7 +199,7 @@ func buildAchievements(st studyStats) []Achievement {
 			Chinese:  "四声圣",
 			Desc:     "Mastered characters in all four tones plus neutral",
 			Icon:     "~",
-			Earned:   false, // requires tone diversity tracking
+			Earned:   st.chars.allTones(),
 			Category: "mastery",
 		},
 
@@ -330,13 +331,13 @@ func buildAchievements(st studyStats) []Achievement {
 			Category: "journey",
 		},
 
-		// Character discoveries (need character-specific tracking)
+		// Character discoveries, from the character pages mastered
 		{
 			Name:     "Four Great Novels",
 			Chinese:  "四大名著",
-			Desc:     "Master the characters for all four classic novels",
+			Desc:     "Master every character of 西游记, 水浒传, 三国演义 and 红楼梦",
 			Icon:     "4",
-			Earned:   false,
+			Earned:   st.chars.masteredAll(fourNovels),
 			Hidden:   true,
 			Category: "mastery",
 		},
@@ -345,7 +346,7 @@ func buildAchievements(st studyStats) []Achievement {
 			Chinese:  "五行齐全",
 			Desc:     "Master the five elements: metal, wood, water, fire, earth",
 			Icon:     "5",
-			Earned:   false,
+			Earned:   st.chars.masteredAll(fiveElements),
 			Hidden:   true,
 			Category: "mastery",
 		},
@@ -354,7 +355,7 @@ func buildAchievements(st studyStats) []Achievement {
 			Chinese:  "十二生肖",
 			Desc:     "Master all twelve zodiac animal characters",
 			Icon:     "Z",
-			Earned:   false,
+			Earned:   st.chars.masteredAll(zodiacAnimals),
 			Hidden:   true,
 			Category: "mastery",
 		},

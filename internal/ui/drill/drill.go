@@ -67,6 +67,7 @@ type Model struct {
 	input    input.Model
 	feedback string
 	result   model.DrillResult
+	asked    int   // answers sent to be checked; a grade for an earlier one is late
 	gradeErr error // why the last grading call failed, while its card waits
 
 	correct int
@@ -118,6 +119,7 @@ func (m Model) Init() tea.Cmd {
 type loadCardsMsg struct{}
 
 type evalResultMsg struct {
+	asked  int // the answer it grades (Model.asked)
 	result model.DrillResult
 	err    error
 }
@@ -178,10 +180,12 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			Type:      "drill",
 		}
 
-		card := m.cards[m.current]
-		return m, tea.Batch(textinput.Blink, ui.SpeakCmd(m.tts, card.Chinese, "zh"))
+		return m, tea.Batch(textinput.Blink, m.sayPrompt())
 
 	case evalResultMsg:
+		if msg.asked != m.asked || m.state != stateEval {
+			return m, nil // its card was left before the grade came
+		}
 		if msg.err != nil {
 			// Not graded, so not wrong: the answer waits in the box.
 			m.gradeErr = msg.err
@@ -213,6 +217,9 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		}
 
 		m.state = stateDifficulty
+		if m.hushed() && m.current < len(m.cards) {
+			return m, ui.SpeakCmd(m.tts, m.cards[m.current].Chinese, "zh") // answered: now hear it
+		}
 		return m, nil
 
 	case ui.SpeechDoneMsg:
@@ -246,12 +253,13 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 				return m, cmd
 			}
 			if msg.Type == tea.KeyCtrlR {
-				return m, ui.SpeakCmd(m.tts, m.cards[m.current].Chinese, "zh")
+				return m, m.sayPrompt()
 			}
 
 			if msg.Type == tea.KeyTab && m.gradeErr != nil && m.input.Value() != "" {
 				result := claude.LocalGrade(m.cards[m.current], m.input.Value(), m.effectiveMode())
-				return m.Update(evalResultMsg{result: result})
+				m.state = stateEval
+				return m.Update(evalResultMsg{asked: m.asked, result: result})
 			}
 
 			if key.Matches(msg, m.gkeys.Enter) {
@@ -260,14 +268,16 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 					return m, nil
 				}
 				m.state = stateEval
+				m.asked++
+				asked := m.asked
 				card := m.cards[m.current]
 				mode := m.effectiveMode()
 				if result, ok := exactChinese(card, answer, mode); ok {
-					return m, func() tea.Msg { return evalResultMsg{result: result} }
+					return m, func() tea.Msg { return evalResultMsg{asked: asked, result: result} }
 				}
 				return m, func() tea.Msg {
 					result, err := m.claude.EvaluateDrill(context.Background(), card, answer, mode)
-					return evalResultMsg{result: result, err: err}
+					return evalResultMsg{asked: asked, result: result, err: err}
 				}
 			}
 
@@ -345,8 +355,7 @@ func (m *Model) advanceCard(diff model.DrillDifficulty) tea.Cmd {
 	m.input.Reset()
 	m.input.Focus()
 
-	card := m.cards[m.current]
-	return tea.Batch(textinput.Blink, ui.SpeakCmd(m.tts, card.Chinese, "zh"))
+	return tea.Batch(textinput.Blink, m.sayPrompt())
 }
 
 // exactChinese grades a typed answer locally when it is exactly the word a
