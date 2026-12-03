@@ -22,7 +22,7 @@ in syncs study progress with the TuiLaoShi game on a Mac and lets you pair one
 (Pair a Mac shows a code for the Mac's terminal). There are no purchases and
 no other accounts.
 
-Any Apple Account can sign in. An account can be deleted in Settings, Account and sync, Delete account. Features that use Claude, Anthropic's AI model (the tutor chat, talks in town and with the party, diary feedback, the storyteller, the Claude gazette, grading a typed answer), are for invited accounts. A review account sees them explained as invite-only, and every other feature works without them. Requests go through our server to Anthropic.
+Any Apple Account can sign in. An account can be deleted in Settings, Account and sync, Delete account. Features that use Claude, Anthropic's AI model (the tutor chat, talks in town and with the party, diary feedback, the storyteller, the Claude gazette, grading a typed answer), are for invited accounts. A review account sees them explained as invite-only, and every other feature works without them. Nothing is sent until the learner turns on Let Claude read what you write in Settings, which says what goes where; requests then go through our server to Anthropic. Settings also links the privacy policy.
 
 ## The sign-in problem
 

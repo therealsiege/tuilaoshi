@@ -30,4 +30,16 @@ final class TalkUITests: XCTestCase {
         app.buttons["talk.spar"].tap()
         XCTAssertTrue(app.staticTexts["spar.trouble"].waitForExistence(timeout: 10))
     }
+
+    func testSettingsLinksThePrivacyPolicy() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-fresh-progress", "-quiet", "-signed-out"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["camp.due"].waitForExistence(timeout: 30))
+        app.buttons["Settings"].tap()
+        let link = app.descendants(matching: .any)["settings.privacy"]
+        for _ in 0..<6 where !link.exists || !link.isHittable { app.swipeUp() }
+        XCTAssertTrue(link.isHittable)
+    }
 }

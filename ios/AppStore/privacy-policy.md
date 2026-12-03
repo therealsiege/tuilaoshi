@@ -28,7 +28,7 @@ Your study progress (review schedules, answers, saves and settings) is kept in t
 
 Some features of the game ask Claude, Anthropic's AI model, to write, to grade an answer or to hold a talk. A request holds what you wrote or the talk so far, and the study words and game details the feature needs. The game adds no name, email address or Apple user id to it. Anthropic processes requests under its commercial API terms.
 
-On the iPhone these features are for invited accounts, and the game sends the requests through its server so that the server's API key stays private. The server passes your prompt to Anthropic and streams the reply back to you. It does not store or log the prompt or the reply. The Mac game uses an Anthropic API key of your own and sends its requests straight to Anthropic.
+On the iPhone these features are for invited accounts and stay off until you turn on "Let Claude read what you write" in Settings. You can turn it off again there. The game sends the requests through its server so that the server's API key stays private. The server passes your prompt to Anthropic and streams the reply back to you. It does not store or log the prompt or the reply. The Mac game uses an Anthropic API key of your own and sends its requests straight to Anthropic.
 
 ## Who else handles your data
 
