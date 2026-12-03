@@ -241,7 +241,7 @@ func (m Model) renderCard(card model.Card) string {
 		content = "  What did you hear? Type it in Chinese.\n\n"
 		content += "      " + ui.ChineseStyle.Render("🔊 [Listen]")
 	case model.ModeSentence:
-		ex, _ := sentenceFor(card) // effectiveMode asks recognition of a card without one
+		ex, _ := sentenceFor(m.salted(card)) // effectiveMode asks recognition of a card without one
 		content = fmt.Sprintf("  Fill in the blank:\n\n      %s\n\n  Hint: %s",
 			blankOut(ex, card.Chinese),
 			ui.Pinyin(card.English))

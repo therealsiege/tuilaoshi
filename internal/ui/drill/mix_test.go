@@ -5,7 +5,13 @@ import (
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/therealsiege/tuilaoshi/internal/claude"
+	"github.com/therealsiege/tuilaoshi/internal/claude/claudetest"
 	"github.com/therealsiege/tuilaoshi/internal/model"
+	"github.com/therealsiege/tuilaoshi/internal/ui/input"
+	"github.com/therealsiege/tuilaoshi/internal/ui/uitest"
 )
 
 // Random Mix gives each card one mode, the same at every redraw and when
@@ -68,6 +74,56 @@ func TestASentenceCardWithoutASentenceIsAskedAndGradedAsRecognition(t *testing.T
 	m.cards = []model.Card{with}
 	if got := m.effectiveMode(); got != model.ModeSentence {
 		t.Errorf("a card with a sentence graded as %s", got)
+	}
+}
+
+// Through the screen's own Update: whatever mode Random Mix shows for a
+// card, through typing and redraws, is the one the answer is graded in.
+func TestRandomMixGradesInTheModeShown(t *testing.T) {
+	asked := map[model.DrillMode]string{
+		model.ModeRecognition: "recognize the meaning",
+		model.ModeProduction:  "produce the Chinese",
+		model.ModeListening:   "after hearing them spoken",
+		model.ModeSentence:    "fill in the missing word",
+	}
+	seen := map[model.DrillMode]bool{}
+	for i := range 40 {
+		srv := claudetest.New(t, "CORRECT: true\nSCORE: 4\nFEEDBACK: 对")
+		m := New(nil, claude.NewServer(srv.URL, "token", nil), nil, input.NewDict()).SetSize(80, 30)
+		card := model.Card{ID: "characters/shu1.md", Chinese: "书", English: "book", Examples: []string{"- 我有一本书。"}}
+		m.mode, m.salt, m.cards, m.state = model.DrillMode("random"), fmt.Sprint(i), []model.Card{card}, statePrompt
+		m.input.Focus()
+		shown := m.effectiveMode()
+		for _, r := range "abc" {
+			m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+			if !strings.Contains(m.View(), "· "+string(shown)) {
+				t.Fatalf("salt %d: shown as %s, then redrawn as:\n%s", i, shown, m.View())
+			}
+		}
+		m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		if m.state != stateEval || cmd == nil {
+			t.Fatalf("salt %d: state %v after answering", i, m.state)
+		}
+		cmd()
+		reqs := srv.Requests()
+		if len(reqs) != 1 || !strings.Contains(fmt.Sprint(reqs[0].Body["messages"]), asked[shown]) {
+			t.Fatalf("salt %d: shown as %s, graded by %v", i, shown, reqs)
+		}
+		seen[shown] = true
+	}
+	if len(seen) != 4 {
+		t.Errorf("one card over 40 drills was only asked as %v", seen)
+	}
+}
+
+// Each drill mixes afresh: its cards load with a salt of their own.
+func TestEachDrillHasItsOwnSalt(t *testing.T) {
+	store := uitest.Wiki(t, map[string]string{"characters/shu1.md": uitest.OverdueCharacter})
+	m := New(store, claude.New(), nil, input.NewDict())
+	first, _ := m.Update(loadCardsMsg{})
+	second, _ := m.Update(loadCardsMsg{})
+	if first.salt == "" || first.salt == second.salt {
+		t.Errorf("salts %q and %q", first.salt, second.salt)
 	}
 }
 
