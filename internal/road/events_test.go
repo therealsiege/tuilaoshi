@@ -89,3 +89,13 @@ func TestCrossingPutsThePartyOnTheFarSide(t *testing.T) {
 		t.Error("a crossed river barred the road again")
 	}
 }
+
+func TestATollTheStoreCantTakeIsAnError(t *testing.T) {
+	w := open(t, 0)
+	if err := w.Store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if effect, err := w.Choose(event(journey.Outcome{Coins: -5}), 0); err == nil || effect != "" {
+		t.Errorf("a toll with the progress closed: %q %v", effect, err)
+	}
+}

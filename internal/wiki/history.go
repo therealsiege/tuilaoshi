@@ -2,7 +2,10 @@ package wiki
 
 import (
 	"fmt"
+	"strings"
 	"time"
+
+	"github.com/therealsiege/tuilaoshi/internal/model"
 )
 
 // What the review history tells: the words that keep slipping, what is
@@ -141,4 +144,102 @@ func (s *Store) ReviewsBetween(from, to time.Time) (right, total int, err error)
 	err = db.QueryRow(`SELECT count(*), coalesce(sum(rating > 0), 0) FROM reviews WHERE at >= ? AND at < ?`,
 		from.Format(time.RFC3339), to.Format(time.RFC3339)).Scan(&total, &right)
 	return right, total, err
+}
+
+// ReviewCount is how many answers have been given in the game, every one
+// recorded in the progress file.
+func (s *Store) ReviewCount() (int, error) {
+	db, err := s.progress()
+	if err != nil {
+		return 0, err
+	}
+	var n int
+	err = db.QueryRow(`SELECT count(*) FROM reviews`).Scan(&n)
+	return n, err
+}
+
+// LapsedCards is every card answered "again" at least once.
+func (s *Store) LapsedCards() (map[string]bool, error) {
+	db, err := s.progress()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.Query(`SELECT card_id FROM schedules WHERE lapses > 0`)
+	if err != nil {
+		return nil, fmt.Errorf("lapsed cards: %w", err)
+	}
+	defer rows.Close() //nolint:errcheck // read-only
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
+}
+
+// Habits are what the review log says about when and how the learner
+// studies, read in the learner's zone.
+type Habits struct {
+	PerfectDay     bool // a day of PerfectMin or more reviews, none answered "again"
+	NightOwl       bool // a review from midnight to 04:00
+	EarlyBird      bool // a review from 04:00 to 06:00
+	WeekendWarrior bool // reviews on the Saturday and the Sunday of one weekend
+	MostOneChar    int  // the most reviews of any one character card
+}
+
+// ReviewHabits reads Habits from every review, placing each on the clock
+// in loc; perfectMin is the reviews a perfect day needs.
+func (s *Store) ReviewHabits(perfectMin int, loc *time.Location) (Habits, error) {
+	var h Habits
+	db, err := s.progress()
+	if err != nil {
+		return h, err
+	}
+	rows, err := db.Query(`SELECT card_id, at, rating FROM reviews`)
+	if err != nil {
+		return h, fmt.Errorf("review habits: %w", err)
+	}
+	defer rows.Close() //nolint:errcheck // read-only
+	type day struct{ reviews, missed int }
+	days := map[string]*day{}
+	perChar := map[string]int{}
+	for rows.Next() {
+		var id, at string
+		var rating int
+		if err := rows.Scan(&id, &at, &rating); err != nil {
+			return h, err
+		}
+		t, err := time.Parse(time.RFC3339, at)
+		if err != nil {
+			continue // a stamp that can't be placed on the clock
+		}
+		t = t.In(loc)
+		key := t.Format(dateFmt)
+		if days[key] == nil {
+			days[key] = &day{}
+		}
+		days[key].reviews++
+		if rating == int(model.DiffAgain) {
+			days[key].missed++
+		}
+		h.NightOwl = h.NightOwl || t.Hour() < 4
+		h.EarlyBird = h.EarlyBird || (t.Hour() >= 4 && t.Hour() < 6)
+		if strings.HasPrefix(id, "characters/") {
+			perChar[id]++
+			h.MostOneChar = max(h.MostOneChar, perChar[id])
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return h, err
+	}
+	for key, d := range days {
+		h.PerfectDay = h.PerfectDay || (d.reviews >= perfectMin && d.missed == 0)
+		if t, err := time.ParseInLocation(dateFmt, key, loc); err == nil && t.Weekday() == time.Saturday {
+			h.WeekendWarrior = h.WeekendWarrior || days[t.AddDate(0, 0, 1).Format(dateFmt)] != nil
+		}
+	}
+	return h, nil
 }
