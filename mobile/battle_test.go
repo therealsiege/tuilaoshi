@@ -106,6 +106,8 @@ func TestASoldierMetOnWildGroundIsFought(t *testing.T) {
 	if b.Last == nil || b.Last.Correct || b.Last.Damage <= 0 || b.Last.Right == "" || b.Player.HP >= b.Player.MaxHP || b.Combo != 0 {
 		t.Errorf("a miss: %+v, HP %d", b.Last, b.Player.HP)
 	}
+	// Deep wounds: the miss alone can be as little as the answers heal back.
+	c.battle.Battle.Player.HP = c.battle.Battle.Player.MaxHP / 2
 	b = answerRight(t, c)
 	if !b.Last.Correct || b.Foe.HP >= b.Foe.MaxHP || b.Combo != 1 {
 		t.Errorf("a hit: %+v, foe %d", b.Last, b.Foe.HP)
