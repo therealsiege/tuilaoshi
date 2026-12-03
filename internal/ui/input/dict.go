@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/therealsiege/tuilaoshi/internal/model"
+	"github.com/therealsiege/tuilaoshi/internal/pinyin"
 	"github.com/therealsiege/tuilaoshi/internal/segment"
 )
 
@@ -55,17 +56,20 @@ func NewFromCards(cards []model.Card) *Dict {
 		syllables := strings.Fields(card.Pinyin)
 
 		if len(chars) == 1 && len(syllables) >= 1 {
-			// Single character — map to first syllable
-			py := syllables[0]
-			stripped, _ := stripDiacritics(py)
-			if stripped == "" {
-				stripped = stripToneNumber(strings.ToLower(py))
+			// Single character: keyed by each of its readings (弹 tán/dàn
+			// under tan and dan), each reading's first syllable.
+			for _, reading := range pinyin.Readings(card.Pinyin) {
+				py := strings.Fields(reading)[0]
+				stripped, _ := stripDiacritics(py)
+				if stripped == "" {
+					stripped = stripToneNumber(strings.ToLower(py))
+				}
+				d.add(stripped, Candidate{
+					Char:   card.Chinese,
+					Pinyin: py,
+					Freq:   i,
+				})
 			}
-			d.add(stripped, Candidate{
-				Char:   card.Chinese,
-				Pinyin: py,
-				Freq:   i,
-			})
 		}
 
 		// Also add the full word keyed by the full pinyin (no spaces)
