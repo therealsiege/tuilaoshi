@@ -77,6 +77,22 @@ func TestThePhoneDownloadsTheCourseAndReadsIt(t *testing.T) {
 	if c.HasDownloadedContent() {
 		t.Fatal("nothing downloaded yet")
 	}
+	listed := func() bool {
+		t.Helper()
+		pages, err := c.store.ListPages()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range pages {
+			if strings.HasSuffix(p.Path, "test-course/vocabulary/lesson-01.md") {
+				return true
+			}
+		}
+		return false
+	}
+	if listed() { // and the phone's store now keeps its page list
+		t.Fatal("a course page listed before the download")
+	}
 
 	var h heard
 	out, err := c.DownloadContent(srv.URL, "good", &h)
@@ -89,6 +105,9 @@ func TestThePhoneDownloadsTheCourseAndReadsIt(t *testing.T) {
 	}
 	if !c.HasDownloadedContent() {
 		t.Fatal("a whole download should be in place")
+	}
+	if !listed() {
+		t.Error("the downloaded course's page isn't listed: the download should tell the store")
 	}
 	if _, err := os.Stat(filepath.Join(progress, "content.partial")); !os.IsNotExist(err) {
 		t.Error("the partial folder should have become the content folder")
