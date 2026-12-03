@@ -1,4 +1,4 @@
-.PHONY: build run test fmt check lint golden recordings launcher demonart freqlist proofsheet sweep reminder reminder-off ios ios-core ios-test ios-archive clean
+.PHONY: build run test fmt check lint zones golden recordings launcher demonart freqlist proofsheet sweep reminder reminder-off ios ios-core ios-test ios-archive clean
 
 GOLANGCI_LINT = go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0
 
@@ -28,6 +28,12 @@ check:
 
 lint:
 	$(GOLANGCI_LINT) run ./...
+
+# zones runs the tests in time zones far from UTC, as CI does: a date
+# taken in the wrong zone shows here, not only after a push.
+ZONES = Pacific/Kiritimati Pacific/Pago_Pago
+zones:
+	@for z in $(ZONES); do echo "TZ=$$z"; TZ=$$z go test -count=1 ./... || exit 1; done
 
 # Rewrite screen snapshots (testdata/*.golden) after an intended UI change; review the diff.
 golden:
