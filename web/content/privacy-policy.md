@@ -41,7 +41,7 @@ Nothing is shared with anyone else, and nothing is sold.
 
 ## How long it is kept
 
-Your study progress and account id are kept until you delete your account. You can do that in the app (Settings, Account and sync, Delete account), which removes your progress, any recorded email and the counts, or ask through the support page below. Pairing codes are deleted a day after they expire. Signing out removes the session from your device; it does not delete what the server holds.
+Your study progress, any recorded email and the counts are kept until you delete your account. You can do that in the app (Settings, Account and sync, Delete account), which removes all of them, or ask through the support page below. After a deletion the server still keeps your Apple user id, with a count of the deletions and nothing else, so that devices signed in before it stay signed out. Pairing codes are deleted a day after they expire. Signing out removes the session from your device; it does not delete what the server holds.
 
 ## Your choices
 
