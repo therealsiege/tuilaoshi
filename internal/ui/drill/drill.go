@@ -2,7 +2,6 @@ package drill
 
 import (
 	"context"
-	"fmt"
 	"math/rand"
 	"strconv"
 	"time"
@@ -68,6 +67,7 @@ type Model struct {
 	input    input.Model
 	feedback string
 	result   model.DrillResult
+	gradeErr error // why the last grading call failed, while its card waits
 
 	correct int
 	total   int
@@ -182,14 +182,17 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 
 	case evalResultMsg:
 		if msg.err != nil {
-			m.feedback = fmt.Sprintf("Error: %v", msg.err)
-			m.result = model.DrillResult{Feedback: m.feedback}
-		} else {
-			m.result = msg.result
-			m.feedback = msg.result.Feedback
-			if msg.result.Correct {
-				m.correct++
-			}
+			// Not graded, so not wrong: the answer waits in the box.
+			m.gradeErr = msg.err
+			m.state = statePrompt
+			m.input.Focus()
+			return m, textinput.Blink
+		}
+		m.gradeErr = nil
+		m.result = msg.result
+		m.feedback = msg.result.Feedback
+		if msg.result.Correct {
+			m.correct++
 		}
 		m.total++
 		m.totalAnswered++
@@ -246,6 +249,11 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			}
 			if msg.Type == tea.KeyCtrlR {
 				return m, m.sayPrompt()
+			}
+
+			if msg.Type == tea.KeyTab && m.gradeErr != nil && m.input.Value() != "" {
+				result := claude.LocalGrade(m.cards[m.current], m.input.Value(), m.effectiveMode())
+				return m.Update(evalResultMsg{result: result})
 			}
 
 			if key.Matches(msg, m.gkeys.Enter) {
@@ -332,11 +340,7 @@ func (m *Model) advanceCard(diff model.DrillDifficulty) tea.Cmd {
 	m.current++
 	if m.current >= len(m.cards) {
 		m.state = stateDone
-		// Save session
-		m.session.EndedAt = time.Now()
-		m.session.CardsTotal = m.total
-		m.session.CardsCorrect = m.correct
-		m.noteSaveErr(m.store.WriteSession(m.session))
+		*m = m.Leave() // save the session
 		return nil
 	}
 	m.state = statePrompt
@@ -388,17 +392,20 @@ func (m Model) Refresh() Model {
 	m.totalAnswered = 0
 	m.encounter = nil
 	m.encounterHits = 0
+	m.combo, m.maxCombo, m.comboMsg = 0, 0, ""
 	m.state = stateModePick
 	m.modeCursor = 0
 	m.feedback = ""
+	m.gradeErr = nil
 	m.input.Reset()
 	return m
 }
 
 // Leave saves the answers given so far, when the learner leaves before
-// the deck is done: their coins, streak, bounties and misses count.
+// the deck is done: their coins, streak, bounties and misses count. They
+// are saved once; the next answers start a new session.
 func (m Model) Leave() Model {
-	if m.state == stateDone || len(m.session.Items) == 0 {
+	if len(m.session.Items) == 0 {
 		return m
 	}
 	m.session.EndedAt = time.Now()

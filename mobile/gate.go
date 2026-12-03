@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math/rand"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/therealsiege/tuilaoshi/internal/journey"
 	"github.com/therealsiege/tuilaoshi/internal/road"
 )
 
@@ -216,4 +218,27 @@ func (c *Core) GateTilesInstead() (string, error) {
 		g.Note, g.Feedback = "", ""
 		return road.LaidNot, nil
 	})
+}
+
+// StandAtLair stands a new pilgrim one step east of the first region's
+// lair, its tribulations before it won and enough words known to fight
+// it, with the gate unpassed: for the app's UI tests (-at-lair).
+func (c *Core) StandAtLair() error {
+	w, err := road.Load(c.store)
+	if err != nil {
+		return err
+	}
+	if err := c.ReachStage(w.Region.Region.To); err != nil {
+		return err
+	}
+	if w, err = road.Load(c.store); err != nil {
+		return err
+	}
+	lair := w.Region.Lair()
+	w.Pos = journey.Point{X: lair.X + 1, Y: lair.Y}
+	if w.Region.At(w.Pos) == journey.TileBlock {
+		return fmt.Errorf("no road east of the lair at %v", lair)
+	}
+	defer c.forgetRoad()
+	return w.Save()
 }

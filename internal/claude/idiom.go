@@ -54,7 +54,11 @@ func (c *Client) IdiomMove(ctx context.Context, companion string, chain []string
 	if err != nil {
 		return IdiomTurn{}, fmt.Errorf("claude idiom: %w", err)
 	}
-	return ParseIdiomTurn(extractText(msg)), nil
+	text, err := replyText(msg)
+	if err != nil {
+		return IdiomTurn{}, fmt.Errorf("claude idiom: %w", err)
+	}
+	return ParseIdiomTurn(text), nil
 }
 
 // ParseIdiomTurn reads the judge's lines.

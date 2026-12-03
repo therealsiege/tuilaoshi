@@ -174,3 +174,12 @@ func TestErrandScreensFitEightyColumns(t *testing.T) {
 		}
 	}
 }
+
+func TestAReplyOfLabelsAloneCostsNoTurn(t *testing.T) {
+	m := errandWorld(t, "EN: Fine.\nDONE: room")
+	m, _ = m.Update(press("e"))
+	m = say(t, m, "我们要住店。")
+	if m.errand.Turns != 0 || len(m.errand.Done) != 0 || m.loadErr != nil || !strings.Contains(m.note, claude.ErrNoReply.Error()) {
+		t.Errorf("%d turns, done %v, err %v, note %q", m.errand.Turns, m.errand.Done, m.loadErr, m.note)
+	}
+}

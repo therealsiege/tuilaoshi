@@ -296,6 +296,9 @@ func (m Model) answer(k tea.KeyMsg) Model {
 	m.answered = int(s[0] - '1')
 	if err := town.Answer(m.store, m.towns[m.town].Quests[m.quest], m.answered == m.right, m.now()); err != nil {
 		m.loadErr = err
+		m.answered = -1 // not saved: answer again
+		return m
 	}
+	m.loadErr = nil
 	return m
 }

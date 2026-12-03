@@ -54,6 +54,7 @@ func (m Model) View() string {
 			b.WriteString("\n\n")
 			b.WriteString("  " + m.input.View())
 			b.WriteString("\n\n")
+			b.WriteString(ui.GradeError(m.gradeErr, m.width))
 			replay := " · ctrl+r replay"
 			if m.hushed() {
 				replay = ""

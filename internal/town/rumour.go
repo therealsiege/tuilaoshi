@@ -81,12 +81,19 @@ func (r *Rumour) Ask(who int, q string) (string, []claude.ChatMessage, error) {
 	return r.Mystery.VillagerPrompt(who, r.Demon), history[max(len(history)-EyesTurns, 0):], nil
 }
 
-// Hear records villager who's answer.
-func (r *Rumour) Hear(who int, reply string) {
+// Hear records villager who's answer; one with no Chinese in it gives the
+// question back (claude.ErrNoReply).
+func (r *Rumour) Hear(who int, reply string) error {
+	zh, en := journey.SplitReply(reply)
+	if zh == "" {
+		r.Unask(who)
+		return claude.ErrNoReply
+	}
 	if talks := r.Talks[who]; len(talks) > 0 {
 		last := &talks[len(talks)-1]
-		last.Answer, last.English = journey.SplitReply(reply)
+		last.Answer, last.English = zh, en
 	}
+	return nil
 }
 
 // Unask gives back a question whose call failed.
@@ -108,8 +115,7 @@ func (r *Rumour) Talk(ctx context.Context, talk Talker, who int, q string) error
 		r.Unask(who)
 		return err
 	}
-	r.Hear(who, reply)
-	return nil
+	return r.Hear(who, reply)
 }
 
 // Accuse names villager n the demon and settles the town's rumour today.

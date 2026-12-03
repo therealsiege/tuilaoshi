@@ -234,6 +234,15 @@ func LoadError(err error) string {
 	return ErrorStyle.Render(fmt.Sprintf("  Could not read the wiki: %v", err)) + "\n\n"
 }
 
+// GradeError renders why an answer could not be graded and what to press, or
+// "" when it was.
+func GradeError(err error, width int) string {
+	if err == nil {
+		return ""
+	}
+	return WarningStyle.Render(WrapIndent(fmt.Sprintf("Claude couldn't check it: %v. Press enter to try again, or tab to check it without Claude.", err), width)) + "\n\n"
+}
+
 // closingPunct may run past the width rather than start a line, as in
 // Chinese typesetting.
 const closingPunct = "。，、！？；：”’）》」』…"

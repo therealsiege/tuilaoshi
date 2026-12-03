@@ -55,6 +55,7 @@ struct TownView: View {
     @AppStorage(PinyinSetting.key) private var showPinyin = true
     @State private var town: TownState?
     @State private var note: String?
+    @State private var action = TownAction()
     @State private var error: String?
 
     var body: some View {
@@ -69,6 +70,7 @@ struct TownView: View {
                         Text(note).font(.callout).foregroundStyle(Theme.ochre)
                             .accessibilityIdentifier("town.note")
                     }
+                    TownTrouble(action: action)
                     board(town)
                     services(town)
                     pastimes(town)
@@ -117,8 +119,11 @@ struct TownView: View {
     /// Does a plain service and shows what came of it.
     private func perform(_ what: String) {
         Task {
-            do { note = try await engine.townDo(id, what) } catch { note = error.localizedDescription }
-            await load()
+            await action.run {
+                note = nil
+                note = try await engine.townDo(id, what)
+                town = try await engine.town(id)
+            }
         }
     }
 
@@ -250,6 +255,7 @@ struct TownView: View {
             Label { line(title, detail) } icon: { Image(systemName: symbol) }
         }
         .foregroundStyle(.primary)
+        .disabled(self.action.busy)
         .accessibilityIdentifier(id)
     }
 
