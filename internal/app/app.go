@@ -143,6 +143,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		return m.resize(msg.Width, msg.Height), nil
 
+	case ui.Reply:
+		return m.deliver(msg)
 	case title.StartedMsg:
 		return m.startJourney()
 	case roam.EnterTownMsg:

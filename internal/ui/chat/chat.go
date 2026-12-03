@@ -75,6 +75,9 @@ type chatResponseMsg struct {
 	err     error
 }
 
+// ReplyTo makes the answer a ui.Reply: it reaches a chat that was left.
+func (chatResponseMsg) ReplyTo() ui.View { return ui.ViewChat }
+
 func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case initChatMsg:
