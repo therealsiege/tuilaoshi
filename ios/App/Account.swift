@@ -35,8 +35,8 @@ final class Account {
     nonisolated static let notInvited = "Claude features are for invited accounts."
 
     /// This device's session token, or nil when signed out. Under -signed-out
-    /// (UI tests) it is nil whatever the Keychain holds, here and wherever
-    /// the engine is handed a session (Engine.session).
+    /// (UI tests) it is nil whatever the Keychain holds, here and everywhere a
+    /// session is used: Engine.session, sync, the course and the mock test.
     nonisolated static func storedToken(
         arguments: [String] = ProcessInfo.processInfo.arguments, read: () -> String? = Keychain.read
     ) -> String? {
