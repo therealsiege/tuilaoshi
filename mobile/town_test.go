@@ -1,7 +1,9 @@
 package mobile
 
 import (
+	"database/sql"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -276,6 +278,14 @@ func TestTheUnmaskedDemonIsFoughtOnce(t *testing.T) {
 	if r.Verdict == nil || !r.Verdict.Right || r.Verdict.Foe == "" {
 		t.Fatalf("verdict %+v", r.Verdict)
 	}
+	restore := spoilSettings(t, c)
+	if _, err := c.FightUnmasked("changan"); err == nil {
+		t.Fatal("a battle started without settings to read")
+	}
+	restore()
+	if again := c.visit.rumour.Foe; again == nil || again.Name != r.Verdict.Foe {
+		t.Fatalf("after a battle that didn't start, the demon is %+v", again)
+	}
 	b := must[battleState](t)(c.FightUnmasked("changan"))
 	if b.Foe.Name != r.Verdict.Foe {
 		t.Errorf("fought %q, unmasked %q", b.Foe.Name, r.Verdict.Foe)
@@ -283,4 +293,22 @@ func TestTheUnmaskedDemonIsFoughtOnce(t *testing.T) {
 	if _, err := c.FightUnmasked("changan"); err == nil {
 		t.Error("the demon fought twice")
 	}
+}
+
+// spoilSettings makes the settings unreadable, so no battle can start,
+// until the returned function removes them.
+func spoilSettings(t *testing.T, c *Core) (restore func()) {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(c.store.Progress, "progress.db")+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() }) //nolint:errcheck // test
+	run := func(q string) {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run(`INSERT OR REPLACE INTO docs (name, body, updated) VALUES ('settings.yaml', '[', '2026-12-03T00:00:00Z')`)
+	return func() { run(`DELETE FROM docs WHERE name = 'settings.yaml'`) }
 }

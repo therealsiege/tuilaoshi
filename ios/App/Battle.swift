@@ -112,12 +112,13 @@ enum BattleStart: Identifiable, Equatable, Sendable {
 /// A move in a battle.
 enum BattleMove: Sendable {
     case choose(Int), answer(String), lay(Int), undo, timeOut, ability(String), nextFoe, state
+    case write([String]) // a character written by hand: what the recogniser read, likeliest first
     case unmask(Int), onward // the White Bone Demon's disguises
 
     /// Whether the move answers the question outright.
     var answers: Bool {
         switch self {
-        case .choose, .answer, .timeOut: true
+        case .choose, .answer, .timeOut, .write: true
         default: false
         }
     }
@@ -146,6 +147,8 @@ extension Engine {
             switch move {
             case .choose(let i): h.core.battleChoose(i, error: e)
             case .answer(let text): h.core.battleAnswer(text, error: e)
+            case .write(let readings):
+                h.core.battleWrite(String(decoding: (try? JSONEncoder().encode(readings)) ?? Data("[]".utf8), as: UTF8.self), error: e)
             case .lay(let p): h.core.battleLay(p, error: e)
             case .undo: h.core.battleUndo(e)
             case .timeOut: h.core.battleTimeOut(e)

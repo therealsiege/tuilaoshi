@@ -235,9 +235,8 @@ struct RumourScreen: View {
         .navigationTitle("火眼金睛 Fiery Eyes")
         .navigationBarTitleDisplayMode(.inline)
         .fullScreenCover(item: $fighting) { start in
-            BattleView(start: start) {
+            BattleView(start: start, began: { fought = true }) {
                 fighting = nil
-                fought = true
                 await engine.refresh()
             }
             .environment(engine)

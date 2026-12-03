@@ -334,13 +334,15 @@ func (c *Core) Accuse(id string, who int) (string, error) {
 // FightUnmasked starts the fight with the demon the town's rumour unmasked
 // as one of the region's soldiers, as the Mac does on leaving the mystery,
 // and returns the battle. The demon is fought once: after this the verdict
-// has no foe.
+// has no foe, unless the battle couldn't start, which gives it back.
 func (c *Core) FightUnmasked(id string) (string, error) {
 	c.mu.Lock()
 	_, v, err := c.openTown(id)
+	var r *town.Rumour
 	var foe *journey.Soldier
 	if err == nil && v.rumour != nil {
-		foe, v.rumour.Foe = v.rumour.Foe, nil
+		r = v.rumour
+		foe, r.Foe = r.Foe, nil // taken now, so an overlapping call can't fight it too
 	}
 	c.mu.Unlock()
 	if err != nil {
@@ -350,5 +352,11 @@ func (c *Core) FightUnmasked(id string) (string, error) {
 		return "", errors.New("no unmasked demon to fight")
 	}
 	s := *foe
-	return c.start(func(setting string) (*fight.Run, error) { return fight.Encounter(c.store, s, setting, fightRand()) })
+	state, err := c.start(func(setting string) (*fight.Run, error) { return fight.Encounter(c.store, s, setting, fightRand()) })
+	if err != nil {
+		c.mu.Lock()
+		r.Foe = foe
+		c.mu.Unlock()
+	}
+	return state, err
 }
