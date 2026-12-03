@@ -76,15 +76,18 @@ func (m Model) updateHaggle(k tea.KeyMsg) (Model, tea.Cmd) {
 // onHaggle takes the merchant's answer.
 func (m Model) onHaggle(msg haggleMsg) Model {
 	h := m.haggle
-	if h == nil {
+	if h == nil || !h.waiting {
 		return m
 	}
 	h.waiting = false
 	if msg.err != nil {
+		h.Unsay() // a failed call costs nothing
 		m.note = "Couldn't reach Claude: " + msg.err.Error()
 		return m
 	}
-	h.Hear(msg.reply)
+	if err := h.Hear(msg.reply); err != nil {
+		m.note = "Couldn't hear the merchant: " + err.Error()
+	}
 	return m
 }
 

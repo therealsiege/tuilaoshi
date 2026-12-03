@@ -157,7 +157,7 @@ final class Engine {
     func syncNow() async {
         guard let handle else { return }
         let server = Account.server
-        guard !server.isEmpty, let token = Keychain.read() else {
+        guard !server.isEmpty, let token = Account.storedToken() else {
             sync = .off(server.isEmpty
                 ? "Sync comes with the game's server, which isn't set up yet. Progress is kept on this iPhone."
                 : "Sign in (Settings) to sync with your other devices. Progress is kept on this iPhone.")
@@ -395,6 +395,7 @@ final class Engine {
     nonisolated private static func open(wiki: URL, progress: URL) async throws -> CoreHandle {
         try FileManager.default.createDirectory(at: progress, withIntermediateDirectories: true)
         var error: NSError?
+        MobileSetTimeZone(TimeZone.current.identifier, nil) // Go on iOS can't see the device's zone; UTC if this fails
         guard let core = MobileOpen(wiki.path, progress.path, &error) else {
             throw error ?? CocoaError(.fileReadUnknown)
         }

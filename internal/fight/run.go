@@ -46,6 +46,8 @@ type Run struct {
 	reviewed   map[string]bool
 	saved      bool
 	err        error // the last error saving an answer
+
+	Asked int // questions asked so far: one word may be asked twice running
 }
 
 // Turn is what came of an answer.
@@ -169,6 +171,7 @@ func (r *Run) Boss() bool {
 // ask readies the next question.
 func (r *Run) ask() {
 	b := r.Battle
+	r.Asked++
 	b.Selected = 0
 	if r.Phase == PhaseGrammar {
 		b.Question = r.grammarQuestion()
