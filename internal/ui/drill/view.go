@@ -2,7 +2,6 @@ package drill
 
 import (
 	"fmt"
-	"math/rand"
 	"strings"
 
 	"github.com/therealsiege/tuilaoshi/internal/journey"
@@ -242,9 +241,7 @@ func (m Model) renderCard(card model.Card) string {
 		content = "  What did you hear? Type it in Chinese.\n\n"
 		content += "      " + ui.ChineseStyle.Render("🔊 [Listen]")
 	case model.ModeSentence:
-		if len(card.Examples) > 0 {
-			ex := card.Examples[rand.Intn(len(card.Examples))]
-			ex = strings.TrimPrefix(ex, "- ")
+		if ex, ok := sentenceFor(card); ok {
 			content = fmt.Sprintf("  Fill in the blank:\n\n      %s\n\n  Hint: %s",
 				blankOut(ex, card.Chinese),
 				ui.Pinyin(card.English))

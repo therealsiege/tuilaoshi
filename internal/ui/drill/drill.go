@@ -121,17 +121,11 @@ type evalResultMsg struct {
 	err    error
 }
 
-// effectiveMode returns the mode for the current card.
-// For "random" mode, picks a random mode per card.
+// effectiveMode returns the mode for the current card: Random Mix's is
+// the card's own (mixMode), the same at every redraw and when graded.
 func (m *Model) effectiveMode() model.DrillMode {
-	if m.mode == model.DrillMode("random") {
-		modes := []model.DrillMode{
-			model.ModeRecognition,
-			model.ModeProduction,
-			model.ModeListening,
-			model.ModeSentence,
-		}
-		return modes[rand.Intn(len(modes))]
+	if m.mode == model.DrillMode("random") && m.current < len(m.cards) {
+		return mixMode(m.cards[m.current])
 	}
 	return m.mode
 }
