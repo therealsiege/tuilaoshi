@@ -34,6 +34,35 @@ func TestLocalGrade(t *testing.T) {
 	}
 }
 
+// A leading to, a, an or the, on the card or in the answer, makes no
+// difference to a meaning.
+func TestLocalGradeIgnoresALeadingArticle(t *testing.T) {
+	for _, tt := range []struct {
+		english, answer string
+		want            bool
+	}{
+		{"(to) look", "look", true},
+		{"(to) look", "to look", true},
+		{"an apple", "apple", true},
+		{"the sun", "the sun", true},
+		{"the sun", "sun", true},
+		{"apple", "an apple", true},
+		{"look", "to look", true},
+		{"to look at (sth)", "look at", true},
+		{"to look at (sth)", "to look at", true},
+		{"theory", "ory", false},
+		{"the", "the", true},
+		{"to look", "the", false},
+		{"to look", "to", false},
+		{"to look", "a", false},
+	} {
+		got := LocalGrade(model.Card{English: tt.english}, tt.answer, model.ModeRecognition).Correct
+		if got != tt.want {
+			t.Errorf("%q answered %q: correct %v, want %v", tt.english, tt.answer, got, tt.want)
+		}
+	}
+}
+
 func TestWithoutAKeyDrillsAreGradedLocally(t *testing.T) {
 	t.Setenv("ANTHROPIC_API_KEY", "")
 	c := New()

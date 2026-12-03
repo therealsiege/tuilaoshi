@@ -52,6 +52,19 @@ func plain(s string) string {
 	return b.String()
 }
 
+// bare is an English meaning without a leading "to", "a", "an" or "the",
+// in brackets or not: "(to) look" and "to look" are both "look".
+func bare(s string) string {
+	first, rest, ok := strings.Cut(strings.TrimSpace(s), " ")
+	if ok {
+		switch strings.ToLower(strings.Trim(first, "()")) {
+		case "to", "a", "an", "the":
+			return strings.TrimSpace(rest)
+		}
+	}
+	return s
+}
+
 // glosses splits a card's English into the meanings it lists: "book;
 // letter (to write)" gives "book", "letter", "to write", "letter (to write)".
 func glosses(english string) []string {
@@ -63,7 +76,6 @@ func glosses(english string) []string {
 		if i := strings.Index(p, "("); i > 0 {
 			out = append(out, strings.TrimSpace(p[:i]))
 		}
-		out = append(out, strings.TrimPrefix(strings.TrimPrefix(p, "to "), "a "))
 	}
 	return out
 }
@@ -76,7 +88,7 @@ func LocalGrade(card model.Card, answer string, mode model.DrillMode) model.Dril
 	ok := false
 	if mode == model.ModeRecognition {
 		for _, g := range glosses(card.English) {
-			if g := plain(g); g != "" && got == g {
+			if g := plain(bare(g)); g != "" && (got == g || plain(bare(answer)) == g) {
 				ok = true
 			}
 		}
