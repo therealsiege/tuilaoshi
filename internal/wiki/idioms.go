@@ -59,5 +59,6 @@ func (s *Store) addWords(rel, title, tags string, words []Word, now time.Time) (
 	if err != nil {
 		return 0, err
 	}
+	defer s.PagesChanged()
 	return added, os.WriteFile(path, []byte(page), 0644)
 }

@@ -127,6 +127,21 @@ func CountMastered(pages []model.Page) int {
 	return count
 }
 
+// CurrentStageOf is the stage being worked on, nil once all are cleared:
+// what Calculate's Stage is, read without the rest of the state, for
+// callers that want only the stage (a town's every action on the phone).
+func CurrentStageOf(store *wiki.Store) (*Stage, error) {
+	pages, err := store.ListPages()
+	if err != nil {
+		return nil, err
+	}
+	cleared, err := store.ClearedStages()
+	if err != nil {
+		return nil, err
+	}
+	return CurrentStage(Stages(CountProgress(pages), cleared)), nil
+}
+
 // Calculate computes the complete gamification state from the wiki store.
 func Calculate(store *wiki.Store) (State, error) {
 	pages, err := store.ListPages()

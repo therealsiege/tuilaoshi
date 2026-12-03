@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -24,6 +25,14 @@ type Store struct {
 	// and size are unchanged, so screens can list the whole wiki cheaply.
 	mu    sync.Mutex
 	pages map[string]cachedPage
+
+	// Fixed says the page files change only through this store (or a call
+	// to PagesChanged), as on the phone, where the wiki is the app's
+	// read-only copy: ListPages then lists them from memory instead of
+	// checking every file each time. The Mac leaves it off, since pages
+	// are edited outside the game.
+	Fixed  bool
+	listed []model.Page // the pages as last listed, before schedules (Fixed)
 
 	// Progress is the folder for the progress file and its backups; empty
 	// means Dir. Tests reading the real wiki point it elsewhere.
@@ -130,17 +139,24 @@ func (s *Store) ListPages() ([]model.Page, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var pages []model.Page
-	fresh := map[string]cachedPage{}
-	var err error
-	for _, root := range s.roots() {
-		if err = s.walkPages(root, fresh, &pages); err != nil {
-			break
+	if s.Fixed && s.listed != nil {
+		pages = slices.Clone(s.listed)
+	} else {
+		fresh := map[string]cachedPage{}
+		var err error
+		for _, root := range s.roots() {
+			if err = s.walkPages(root, fresh, &pages); err != nil {
+				break
+			}
+		}
+		if err != nil {
+			return pages, err
+		}
+		s.pages = fresh // drops deleted files
+		if s.Fixed {
+			s.listed = slices.Clone(pages)
 		}
 	}
-	if err != nil {
-		return pages, err
-	}
-	s.pages = fresh // drops deleted files
 	schedules, err := s.readSchedules()
 	if err != nil {
 		return pages, err
@@ -151,6 +167,14 @@ func (s *Store) ListPages() ([]model.Page, error) {
 		}
 	}
 	return pages, nil
+}
+
+// PagesChanged says page files were written or downloaded, so a Fixed
+// store lists them afresh. The store's own writers call it.
+func (s *Store) PagesChanged() {
+	s.mu.Lock()
+	s.listed = nil
+	s.mu.Unlock()
 }
 
 // walkPages adds the pages under root not already in fresh, reusing
@@ -294,5 +318,6 @@ func (s *Store) UpdateSection(relPath, heading string, update func(old string) s
 	if err != nil {
 		return err
 	}
+	defer s.PagesChanged()
 	return os.WriteFile(path, []byte(strings.Join(out, "\n")), 0644)
 }

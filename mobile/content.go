@@ -57,6 +57,7 @@ func (c *Core) DownloadContent(server, token string, progress ContentProgress) (
 		hear = progress.Progress
 	}
 	client := remote.Client{Base: server, Token: token}
+	defer c.store.PagesChanged() // whatever arrived is listed afresh
 	r, err := client.Download(ctx, filepath.Join(root, filepath.FromSlash(wiki.PrivateCoursesDir)), hear)
 	if err != nil {
 		return "", contentError(err)
