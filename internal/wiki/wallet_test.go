@@ -121,11 +121,11 @@ func TestABountyThatFailsToSaveIsStillToPay(t *testing.T) {
 	store := NewStore(t.TempDir())
 	b := BountiesFor(time.Now().Format(dateFmt))[0]
 	restore := failJourneyWrites(t, store)
-	if err := store.Tally(b.ID, b.Target); err == nil {
+	if err := store.Tally(b.ID, b.Target, time.Now()); err == nil {
 		t.Fatal("tallied into a purse that couldn't be saved")
 	}
 	restore()
-	if err := store.Tally(b.ID, b.Target); err != nil {
+	if err := store.Tally(b.ID, b.Target, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if w, err := store.Wallet(); err != nil || w == (Wallet{}) {

@@ -53,7 +53,7 @@ func TestASessionsPayIsSavedWithTheCardsItPays(t *testing.T) {
 	if err != nil || len(files) != 1 {
 		t.Errorf("%d session files (%v), want 1", len(files), err)
 	}
-	if got := store.TodayStats().CardsReviewed; got != 1 {
+	if got := store.TodayStats(time.Now()).CardsReviewed; got != 1 {
 		t.Errorf("today counts %d answers, want 1", got)
 	}
 }

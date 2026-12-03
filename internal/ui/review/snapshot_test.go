@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -55,14 +56,14 @@ func TestLeavingEarlyKeepsTheAnswersGiven(t *testing.T) {
 	if m.cursor != 1 {
 		t.Fatalf("still on card %d", m.cursor)
 	}
-	if store.TodayStats().CardsReviewed != 0 {
+	if store.TodayStats(time.Now()).CardsReviewed != 0 {
 		t.Fatal("saved before leaving")
 	}
 	m = m.Leave()
-	if got := store.TodayStats(); got.CardsReviewed != 1 || got.Correct != 1 {
+	if got := store.TodayStats(time.Now()); got.CardsReviewed != 1 || got.Correct != 1 {
 		t.Errorf("after leaving early: %+v", got)
 	}
-	if m = m.Leave(); store.TodayStats().CardsReviewed != 1 {
+	if m = m.Leave(); store.TodayStats(time.Now()).CardsReviewed != 1 {
 		t.Error("leaving twice saved the answer twice")
 	}
 }
