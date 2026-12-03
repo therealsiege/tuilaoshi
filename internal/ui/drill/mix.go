@@ -18,6 +18,13 @@ func pick(id string, n int) int {
 	return int(h.Sum32() % uint32(n))
 }
 
+// salted is the card as this drill's picks see it: the same throughout the
+// drill, different in the next.
+func (m Model) salted(c model.Card) model.Card {
+	c.ID += m.salt
+	return c
+}
+
 // sentenceFor is an example sentence holding the card's word, to blank it
 // out, picked by the card; ok is false when it has none.
 func sentenceFor(c model.Card) (string, bool) {
