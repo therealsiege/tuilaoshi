@@ -114,17 +114,22 @@ func (h *Haggle) Talk(ctx context.Context, talk Talker, said string) error {
 // Buy buys the sack at the price on offer, keeping the deed for the
 // gazette.
 func (h *Haggle) Buy(s *wiki.Store, now time.Time) (string, error) {
-	if err := s.Spend(wiki.Wallet{Tongqian: h.Price}); err != nil {
+	food := 0
+	ok, err := pay(s, h.Price, func() error {
+		return WithTrail(s, func(tr *journey.Trail, _ []string) {
+			tr.Food += HaggleBundle
+			food = tr.Food
+		})
+	})
+	switch {
+	case err != nil:
+		return "", err
+	case !ok:
 		return fmt.Sprintf("The sack is %d 铜钱: not enough in the purse.", h.Price), nil
 	}
-	deed := s.AddDeed(wiki.Deed{Date: Day(now), Kind: wiki.DeedHaggle, Town: h.Town.ID, What: fmt.Sprintf("%d份斋饭", HaggleBundle), Coins: h.Price})
-	food := 0
-	trail := WithTrail(s, func(tr *journey.Trail, _ []string) {
-		tr.Food += HaggleBundle
-		food = tr.Food
-	})
 	h.Bought = true
-	return fmt.Sprintf("Bought %d 斋饭 for %d 铜钱: %d now.", HaggleBundle, h.Price, food), errors.Join(deed, trail)
+	deed := s.AddDeed(wiki.Deed{Date: Day(now), Kind: wiki.DeedHaggle, Town: h.Town.ID, What: fmt.Sprintf("%d份斋饭", HaggleBundle), Coins: h.Price})
+	return fmt.Sprintf("Bought %d 斋饭 for %d 铜钱: %d now.", HaggleBundle, h.Price, food), deed
 }
 
 // ParseHaggle reads the merchant's reply: the Chinese, its English and the
@@ -134,14 +139,15 @@ func ParseHaggle(reply string, current, floor int) (zh, en string, price int) {
 	var said []string
 	for _, line := range strings.Split(reply, "\n") {
 		line = strings.TrimSpace(line)
-		switch {
-		case strings.HasPrefix(line, "EN:"):
-			en = strings.TrimSpace(strings.TrimPrefix(line, "EN:"))
-		case strings.HasPrefix(line, "PRICE:"):
-			if n, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(line, "PRICE:"))); err == nil {
+		if v, ok := journey.ReplyField(line, "EN"); ok {
+			en = v
+		} else if v, ok := journey.ReplyField(line, "PRICE"); ok {
+			// "25" or "25 铜钱".
+			digits := strings.IndexFunc(v+" ", func(r rune) bool { return r < '0' || r > '9' })
+			if n, err := strconv.Atoi(v[:digits]); err == nil {
 				price = n
 			}
-		case line != "":
+		} else if line != "" {
 			said = append(said, line)
 		}
 	}
