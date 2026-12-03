@@ -107,14 +107,17 @@ Wiki health check. Look for:
 Review state lives in `wiki/progress.db` (SQLite, ignored by git), not in page frontmatter; pages are content only. A page's `introduced`, `last_reviewed`, `review_interval` and `next_review` frontmatter doesn't schedule anything in the game: a card never reviewed there is new, and new cards join the reviews at the "New words a day" setting (default 10), easiest first (`internal/wiki/gentle.go`).
 
 - `schedules`: one row per card (`card_id` is a page path, or `path#word` for a vocabulary row) with `introduced`, `last_reviewed`, `review_interval` (days), `next_review`, `reps`, `lapses`
-- `reviews`: every answer, with `card_id`, `at`, `rating` (0 again, 1 hard, 2 good, 3 easy), `interval_was`, `interval_now`
+- `reviews`: every answer, with `card_id`, `at` (RFC 3339 in UTC, e.g. `2026-12-02T05:30:00Z`), `rating` (0 again, 1 hard, 2 good, 3 easy), `interval_was`, `interval_now`
 - `docs`: other progress (saves, study bookkeeping, settings) as YAML under their old file names
+
+Review times are kept in UTC so they compare in order across devices, time zones and daylight-saving changes (`internal/wiki/stamps.go`). The schedules' dates (`next_review` and the rest) are calendar days. The achievements are earned from this file: answers counted, days and hours of study, characters never forgotten (`lapses`), and the character pages mastered (`internal/journey/achievements.go`). Those already celebrated are kept with the study bookkeeping in `docs`.
 
 Read it with the `sqlite3` tool that ships with macOS, e.g. what's due and what keeps slipping:
 
 ```bash
 sqlite3 wiki/progress.db "select card_id, next_review from schedules where next_review <= date('now') order by next_review limit 20"
 sqlite3 wiki/progress.db "select card_id, lapses from schedules where lapses > 0 order by lapses desc limit 20"
+sqlite3 wiki/progress.db "select count(*), sum(rating > 0) from reviews where date(at, 'localtime') = date('now', 'localtime')"  # answers today, right, in this Mac's zone
 ```
 
 When a tutoring session reviews items, record them through the app, or note them in the session page; don't write review dates into page frontmatter. `tuilaoshi -export DIR` writes the progress as readable files.
