@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS schedules (
 CREATE TABLE IF NOT EXISTS reviews (
 	id            INTEGER PRIMARY KEY,
 	card_id       TEXT NOT NULL,
-	at            TEXT NOT NULL, -- RFC 3339
+	at            TEXT NOT NULL, -- RFC 3339, in UTC (stamps.go)
 	rating        INTEGER NOT NULL, -- model.DrillDifficulty
 	interval_was  INTEGER NOT NULL,
 	interval_now  INTEGER NOT NULL
@@ -70,6 +70,9 @@ func (s *Store) progress() (*sql.DB, error) {
 		}
 		if err == nil {
 			err = addMemoryColumns(db) // FSRS stability and difficulty (fsrs.go)
+		}
+		if err == nil {
+			err = reviewTimesInUTC(db) // stamps.go
 		}
 		if err == nil && fresh && s.progressDir() == s.Dir {
 			err = s.importFiles(db)

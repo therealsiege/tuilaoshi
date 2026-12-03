@@ -128,7 +128,7 @@ func (s *Store) saveReview(card *model.Card, difficulty model.DrillDifficulty, w
 		return fmt.Errorf("save schedule %s: %w", card.ID, err)
 	}
 	if _, err := tx.Exec(`INSERT INTO reviews (card_id, at, rating, interval_was, interval_now) VALUES (?, ?, ?, ?, ?)`,
-		card.ID, now.Format(time.RFC3339), int(difficulty), was, card.ReviewInterval); err != nil {
+		card.ID, stamp(now), int(difficulty), was, card.ReviewInterval); err != nil {
 		return fmt.Errorf("log review %s: %w", card.ID, err)
 	}
 	return tx.Commit()

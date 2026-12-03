@@ -86,7 +86,7 @@ func (s *Store) Retention(now time.Time, days int) (right, total int, err error)
 	if err != nil {
 		return 0, 0, err
 	}
-	since := now.AddDate(0, 0, -days).Format(time.RFC3339)
+	since := stamp(now.AddDate(0, 0, -days))
 	err = db.QueryRow(`SELECT count(*), coalesce(sum(rating > 0), 0) FROM reviews WHERE at >= ?`, since).Scan(&total, &right)
 	return right, total, err
 }
@@ -139,6 +139,6 @@ func (s *Store) ReviewsBetween(from, to time.Time) (right, total int, err error)
 		return 0, 0, err
 	}
 	err = db.QueryRow(`SELECT count(*), coalesce(sum(rating > 0), 0) FROM reviews WHERE at >= ? AND at < ?`,
-		from.Format(time.RFC3339), to.Format(time.RFC3339)).Scan(&total, &right)
+		stamp(from), stamp(to)).Scan(&total, &right)
 	return right, total, err
 }
