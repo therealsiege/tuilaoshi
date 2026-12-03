@@ -226,7 +226,11 @@ func (m Model) viewDefeat() string {
 	fmt.Fprintf(&b, "  XP Earned:       %d\n", m.battle.XPEarned)
 	b.WriteString(m.renderSaveStatus())
 	b.WriteString("\n")
-	b.WriteString(ui.HelpStyle.Render("  enter/space try again  |  esc back"))
+	help := "  enter/space try again  |  esc back"
+	if m.road {
+		help = "  enter/space wake in the last town"
+	}
+	b.WriteString(ui.HelpStyle.Render(help))
 
 	return b.String()
 }
