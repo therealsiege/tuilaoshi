@@ -216,10 +216,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			m.cursor++
 			if m.cursor >= len(m.items) {
 				// Save session and reload
-				m.session.EndedAt = time.Now()
-				m.session.CardsTotal = m.total
-				m.session.CardsCorrect = m.correct
-				m.noteSaveErr(m.store.WriteSession(m.session))
+				m = m.Leave()
 
 				m.items, m.loadErr = wiki.DueItems(m.store, time.Now())
 				m.items = m.episodeWordsFirst(m.items)

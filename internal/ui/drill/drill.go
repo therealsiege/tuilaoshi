@@ -338,11 +338,7 @@ func (m *Model) advanceCard(diff model.DrillDifficulty) tea.Cmd {
 	m.current++
 	if m.current >= len(m.cards) {
 		m.state = stateDone
-		// Save session
-		m.session.EndedAt = time.Now()
-		m.session.CardsTotal = m.total
-		m.session.CardsCorrect = m.correct
-		m.noteSaveErr(m.store.WriteSession(m.session))
+		*m = m.Leave() // save the session
 		return nil
 	}
 	m.state = statePrompt
@@ -405,9 +401,10 @@ func (m Model) Refresh() Model {
 }
 
 // Leave saves the answers given so far, when the learner leaves before
-// the deck is done: their coins, streak, bounties and misses count.
+// the deck is done: their coins, streak, bounties and misses count. They
+// are saved once; the next answers start a new session.
 func (m Model) Leave() Model {
-	if m.state == stateDone || len(m.session.Items) == 0 {
+	if len(m.session.Items) == 0 {
 		return m
 	}
 	m.session.EndedAt = time.Now()
