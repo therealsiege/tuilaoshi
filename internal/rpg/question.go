@@ -42,9 +42,9 @@ func (q *CombatQuestion) CorrectAnswer() string {
 
 // Accepts reports whether a typed answer is right.
 func (q *CombatQuestion) Accepts(text string) bool {
-	text = strings.TrimSpace(text)
+	text = model.TrimAnswer(text)
 	for _, a := range q.Accepted {
-		if text == a || q.Category == typedPinyin && text != "" && PinyinKey(text) == PinyinKey(a) {
+		if text != "" && text == model.TrimAnswer(a) || q.Category == typedPinyin && text != "" && PinyinKey(text) == PinyinKey(a) {
 			return true
 		}
 	}

@@ -36,6 +36,7 @@ type Core struct {
 
 	battle *fight.Run // the battle being fought (see battle.go)
 	forced bool       // every step onto wild ground meets a soldier (UI tests)
+	graded bool       // signed in: gates end with a typed round Claude grades (SetGrading)
 	tests  checks     // the level check and mock test (see assess.go)
 
 	talk        *bonds.Talk  // a conversation with a companion (see party.go)

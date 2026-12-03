@@ -232,3 +232,40 @@ func TestWukongsRevealOnThePhone(t *testing.T) {
 		t.Error("one reveal a battle")
 	}
 }
+
+// A boss's character written by hand: the recogniser's readings go to the
+// engine, which takes the first the question accepts, so a misreading
+// ahead of the right one doesn't cost the hit; none right is a miss.
+func TestAWrittenAnswerTakesTheReadingThatFits(t *testing.T) {
+	fixRolls(t, never, never)
+	fixFight(t)
+	c, _ := openRoadIn(t, wordsWiki(t, journey.TribulationAt(8).Unlock), t.TempDir())
+	for n := 1; n <= 7; n++ {
+		if err := c.store.RecordStageCleared(n, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c.forgetRoad()
+	must[battleState](t)(c.StartStage())
+	for !c.battle.For.LastFoe {
+		fightToTheEnd(t, c)
+		must[battleState](t)(c.NextFoe())
+	}
+	c.battle.Battle.Player.HP = 1000
+	right := c.battle.Battle.Question.Chinese
+	readings, err := json.Marshal([]string{"口", right, "日"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := must[battleState](t)(c.BattleWrite(string(readings)))
+	if b.Last == nil || !b.Last.Correct {
+		t.Errorf("%s read second: %+v", right, b.Last)
+	}
+	b = must[battleState](t)(c.BattleWrite(`["口","日"]`))
+	if b.Last == nil || b.Last.Correct {
+		t.Errorf("no reading right: %+v", b.Last)
+	}
+	if _, err := c.BattleWrite(`[]`); err == nil {
+		t.Error("nothing read was answered")
+	}
+}

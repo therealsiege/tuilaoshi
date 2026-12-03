@@ -147,16 +147,16 @@ func Calculate(store *wiki.Store) (State, error) {
 	nextBoss := NextBoss(bosses)
 	stages := Stages(counts, cleared)
 
-	// totalReviewed and daysStudied are not yet tracked — pass 0 for now.
-	// Achievements depending on those metrics will simply show as unearned.
-	totalReviewed := 0
-	daysStudied := 0
+	totalReviewed, err := store.ReviewCount()
+	if err != nil {
+		return State{}, err
+	}
 
 	progress := Pilgrimage(pages, cleared)
 
 	var stageWords WordProgress
 	if s := CurrentStage(stages); s != nil {
-		cards, err := store.DrillableCards()
+		cards, err := store.DrillableCardsOf(pages)
 		if err != nil {
 			return State{}, err
 		}
@@ -175,7 +175,7 @@ func Calculate(store *wiki.Store) (State, error) {
 		NextBoss:     nextBoss,
 		Artifacts:    buildArtifacts(mastered, streak),
 		Quests:       buildQuests(mastered, streak, nextBoss),
-		Achievements: buildAchievements(mastered, totalReviewed, streak, daysStudied),
+		Achievements: buildAchievements(mastered, totalReviewed, streak),
 		Lore:         buildLore(progress.Tribulation),
 	}, nil
 }

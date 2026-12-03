@@ -12,7 +12,7 @@ type Achievement struct {
 }
 
 // buildAchievements computes all achievements from study metrics.
-func buildAchievements(mastered, totalReviewed, streak, daysStudied int) []Achievement {
+func buildAchievements(mastered, totalReviewed, streak int) []Achievement {
 	// Tribulation is derived from mastered chars for journey achievements.
 	// We approximate: 81 tribulations over ~5000 chars total mastery.
 	tribulation := 0

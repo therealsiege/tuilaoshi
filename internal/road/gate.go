@@ -29,6 +29,8 @@ type Gate struct {
 	Picked []int      // the shown tiles laid so far, in order
 	Misses int        // wrong orders of this round's sentence
 	Note   string     // what came of the last try
+	// Feedback is the grader's word on the typed sentence.
+	Feedback string
 }
 
 // OpenGate starts the grammar gate of region from its first round: all
@@ -131,6 +133,24 @@ func (g *Gate) Advance() {
 	if !g.Passed() && !g.Typed() {
 		g.Shuffle()
 	}
+}
+
+// TilesInstead turns the typed round into one more tile round, for when
+// the grader can't be reached: a sentence not laid yet in this run, or
+// any when every one has been.
+func (g *Gate) TilesInstead() {
+	if !g.Typed() {
+		return
+	}
+	next := g.Rng.Intn(len(g.Sentences))
+	for _, i := range g.Rng.Perm(len(g.Sentences)) {
+		if !slices.Contains(g.Rounds, i) {
+			next = i
+			break
+		}
+	}
+	g.Rounds = append(g.Rounds, next)
+	g.Shuffle()
 }
 
 // Unused is what to say when a typed sentence doesn't use the gate's
