@@ -133,6 +133,88 @@ final class StudyUITests: XCTestCase {
         }
     }
 
+    /// Standing by the first lair (-at-lair), one step west meets its
+    /// grammar gate: signed out, five rounds of tiles. Laying every tile
+    /// checks the sentence and says how it went; Undo takes one back. Five
+    /// sentences laid right pass the gate.
+    func testTheLairsGrammarGateIsLaidInTiles() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-fresh-progress", "-quiet", "-signed-out", "-at-lair"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["camp.due"].waitForExistence(timeout: 30))
+        let door = app.buttons["door.road"]
+        for _ in 0..<6 where !door.isHittable { app.swipeUp() }
+        door.tap()
+        XCTAssertTrue(app.staticTexts["road.position"].waitForExistence(timeout: 20), "the road should open")
+        app.buttons["road.west"].tap()
+        let round = app.staticTexts["gate.round"]
+        XCTAssertTrue(round.waitForExistence(timeout: 10), "the gate should open")
+        XCTAssertEqual(round.label, "Round 1 of 5")
+        XCTAssertFalse(app.textFields["gate.sentence"].exists, "signed out, no typed round")
+
+        let first = app.buttons["gate.tile.0"]
+        first.tap()
+        XCTAssertFalse(first.isEnabled, "a laid tile can't be laid again")
+        app.buttons["gate.undo"].tap()
+        XCTAssertTrue(first.isEnabled, "undone")
+
+        // Laid as shown, the order is always wrong; the third miss gives the
+        // sentence, which is then laid.
+        let note = app.staticTexts["gate.note"]
+        for n in 1...5 {
+            wait(for: round, toMeet: "label == 'Round \(n) of 5'")
+            for miss in 1...3 {
+                lay(app, Array(gateTiles(app).indices))
+                wait(for: note, toMeet: miss < 3 ? "label BEGINSWITH '不对'" : "label CONTAINS 'It reads: '")
+                wait(for: first, toMeet: "enabled == true") // shuffled again
+            }
+            guard let reads = note.label.range(of: "It reads: ") else { return XCTFail("three misses give the sentence: \(note.label)") }
+            let sentence = note.label[reads.upperBound...].filter { $0 != "。" && $0 != "？" }
+            guard let order = laid(gateTiles(app), as: String(sentence)) else {
+                return XCTFail("\(gateTiles(app)) don't make \(sentence)")
+            }
+            lay(app, order)
+            if n == 1 { shot(app, "gate") }
+        }
+        let on = app.buttons["gate.walkOn"]
+        XCTAssertTrue(on.waitForExistence(timeout: 5), "five sentences pass the gate")
+        XCTAssertFalse(round.exists)
+    }
+
+    private func wait(for element: XCUIElement, toMeet format: String) {
+        let met = XCTNSPredicateExpectation(predicate: NSPredicate(format: format), object: element)
+        XCTAssertEqual(XCTWaiter.wait(for: [met], timeout: 10), .completed, format)
+    }
+
+    /// The words on the gate's tiles, in the order shown.
+    private func gateTiles(_ app: XCUIApplication) -> [String] {
+        var words: [String] = []
+        while case let tile = app.buttons["gate.tile.\(words.count)"], tile.exists { words.append(tile.label) }
+        return words
+    }
+
+    /// Taps the gate's tiles at positions, in that order.
+    private func lay(_ app: XCUIApplication, _ positions: [Int]) {
+        for p in positions {
+            let tile = app.buttons["gate.tile.\(p)"]
+            for _ in 0..<3 where !tile.isHittable { app.swipeUp() }
+            tile.tap()
+        }
+    }
+
+    /// The order in which words, each used once, join to make sentence.
+    private func laid(_ words: [String], as sentence: String) -> [Int]? {
+        func next(_ left: Substring, _ used: [Int]) -> [Int]? {
+            if used.count == words.count { return left.isEmpty ? used : nil }
+            for (i, w) in words.enumerated() where !used.contains(i) && left.hasPrefix(w) {
+                if let order = next(left.dropFirst(w.count), used + [i]) { return order }
+            }
+            return nil
+        }
+        return next(sentence[...], [])
+    }
+
     /// The road opens on a fresh journey and is walked by the direction
     /// pad: west along the road and back east, which changes where the
     /// pilgrim stands, then east once more into the first region's edge,

@@ -209,6 +209,40 @@ func TestAWritingRequestIsGradedAndPaidOnce(t *testing.T) {
 	}
 }
 
+// Two sends read at the same time: one is paid, and only it says so.
+func TestAWritingRequestSentTwiceAtOnceIsPaidOnce(t *testing.T) {
+	c := townCore(t, 0)
+	q := questOf(t, "write")
+	claudeSrv := claudetest.New(t, "SCORE: 2\nFEEDBACK: 很好。")
+	var both sync.WaitGroup // neither is answered until both are sent
+	both.Add(2)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		both.Done()
+		both.Wait()
+		claudeSrv.Config.Handler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	errs := make(chan error, 2)
+	for range 2 {
+		go func() {
+			_, err := c.WriteQuest(srv.URL, "tok", "changan", q.ID, "我写好了。")
+			errs <- err
+		}()
+	}
+	paid := 0
+	for range 2 {
+		if err := <-errs; err == nil {
+			paid++
+		}
+	}
+	if paid != 1 {
+		t.Errorf("%d sends say they were paid, want 1", paid)
+	}
+	if w, err := c.store.Wallet(); err != nil || w.Tongqian != q.Pay(2) {
+		t.Errorf("purse %+v %v, want %d", w, err, q.Pay(2))
+	}
+}
+
 func TestAHuntIsAcceptedThenWaitsForItsSoldiers(t *testing.T) {
 	c := townCore(t, 0)
 	q := questOf(t, "hunt")

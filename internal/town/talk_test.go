@@ -3,9 +3,11 @@ package town
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math/rand"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/therealsiege/tuilaoshi/internal/claude"
 	"github.com/therealsiege/tuilaoshi/internal/journey"
@@ -63,6 +65,36 @@ func TestHagglingDownAndBuying(t *testing.T) {
 	}
 }
 
+// A reply of labels alone has no Chinese: it costs nothing, pays nothing
+// and leaves no empty message in the talk, which the API would refuse.
+func TestATownspersonWhoSaysNothing(t *testing.T) {
+	ctx := context.Background()
+	h := NewHaggle(changan(t))
+	price, lines, history := h.Price, len(h.Lines), len(h.History)
+	if err := h.Talk(ctx, replies(fmt.Sprintf("EN: Fine.\nPRICE: %d", price-1)), "太贵了"); !errors.Is(err, claude.ErrNoReply) {
+		t.Errorf("haggle: %v", err)
+	}
+	if h.Rounds != 0 || h.Price != price || len(h.Lines) != lines || len(h.History) != history {
+		t.Errorf("haggle: %d rounds, price %d, %d lines, %d in history", h.Rounds, h.Price, len(h.Lines), len(h.History))
+	}
+
+	e := &Errand{Errand: innErrand(t), Done: map[string]bool{}}
+	if err := e.Talk(ctx, nil, replies("EN: Fine.\nDONE: room"), "我要一间房", time.Now()); !errors.Is(err, claude.ErrNoReply) {
+		t.Errorf("errand: %v", err)
+	}
+	if e.Turns != 0 || len(e.Done) != 0 || len(e.Lines) != 0 || len(e.History) != 0 {
+		t.Errorf("errand: %+v", e)
+	}
+
+	r := &Rumour{Talks: make([][]Exchange, 3), Mystery: journey.Mystery{Villagers: make([]journey.Villager, 3)}}
+	if err := r.Talk(ctx, replies("EN: At home."), 0, "你昨天在哪儿？"); !errors.Is(err, claude.ErrNoReply) {
+		t.Errorf("rumour: %v", err)
+	}
+	if r.Asked != 0 || len(r.Talks[0]) != 0 {
+		t.Errorf("rumour: asked %d, %+v", r.Asked, r.Talks[0])
+	}
+}
+
 func innErrand(t *testing.T) journey.Errand {
 	t.Helper()
 	for _, e := range journey.Errands() {
@@ -72,6 +104,26 @@ func innErrand(t *testing.T) journey.Errand {
 	}
 	t.Fatal("no inn-room errand")
 	return journey.Errand{}
+}
+
+func TestParseHaggleReadsADressedPrice(t *testing.T) {
+	for _, line := range []string{"PRICE: 25 铜钱", "**PRICE:** 25", "PRICE：25", "Price: 25", "**PRICE: 25**"} {
+		if zh, _, price := ParseHaggle("好。\n"+line, 39, 18); zh != "好。" || price != 25 {
+			t.Errorf("%q: %q %d", line, zh, price)
+		}
+	}
+	if _, _, price := ParseHaggle("好。\nPRICE: none", 39, 18); price != 39 {
+		t.Errorf("no price: %d", price)
+	}
+}
+
+func TestParseErrandReadsADressedList(t *testing.T) {
+	e := journey.Errand{Points: []journey.ErrandPoint{{ID: "room"}, {ID: "five"}}}
+	for _, line := range []string{"DONE: room, five.", "DONE: room、five", "DONE: [room, five]", "**DONE:** room, five"} {
+		if zh, _, done := ParseErrand("好。\n"+line, e); zh != "好。" || strings.Join(done, " ") != "room five" {
+			t.Errorf("%q: %q %v", line, zh, done)
+		}
+	}
 }
 
 func TestParseErrand(t *testing.T) {

@@ -316,11 +316,11 @@ func (c *Core) Purchase(id, measure string) (string, error) {
 		return "", fmt.Errorf("nothing is being bought in %s", t.Name)
 	}
 	p := *v.purchase
-	v.purchase = nil
 	note, err := p.Buy(c.store, t, measure)
 	if err != nil {
 		return "", err
 	}
+	v.purchase = nil
 	out := map[string]any{"right": p.Right, "correct": measure == p.Right, "said": p.Asked(measure), "note": note}
 	if measure != p.Right {
 		out["laugh"], out["laughEnglish"] = p.Laugh()

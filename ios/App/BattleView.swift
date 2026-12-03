@@ -11,6 +11,8 @@ import UIKit
 /// a sheet that goes on to a stage's next foe or back to the road.
 struct BattleView: View {
     let start: BattleStart
+    /// Called once the battle has started.
+    var began: () -> Void = {}
     /// Back to the road, which reloads, and camp.
     let done: () async -> Void
     @Environment(Engine.self) private var engine
@@ -68,7 +70,7 @@ struct BattleView: View {
         .task { await begin() }
         .sheet(item: Binding(get: { battle?.result.map { ResultItem(result: $0) } }, set: { _ in })) { item in
             ResultSheet(result: item.result, stage: battle?.stage, foe: battle?.foe.name ?? "",
-                        backTo: start.atCamp ? "camp" : "the road", next: { Task { await move(.nextFoe) } }, back: { Task { await leave() } })
+                        backTo: start.atCamp ? "camp" : start.inTown ? "town" : "the road", next: { Task { await move(.nextFoe) } }, back: { Task { await leave() } })
                 .interactiveDismissDisabled()
         }
         .fullScreenCover(item: Binding(get: { clip.map { Clip(url: $0) } }, set: { if $0 == nil { clip = nil } })) { c in
@@ -86,6 +88,7 @@ struct BattleView: View {
         switch start {
         case .stage: "渡劫 Tribulation"
         case .encounter: "遭遇 Encounter"
+        case .unmasked: "火眼金睛 Unmasked"
         case .innerDemon: "心魔 The Inner Demon"
         case .nightmare: "梦魇 Nightmare"
         }
@@ -96,6 +99,7 @@ struct BattleView: View {
     private func begin() async {
         do {
             let b = try await engine.startBattle(start)
+            began()
             show(b)
         } catch {
             self.error = error.localizedDescription
@@ -127,7 +131,7 @@ struct BattleView: View {
     /// Shows the battle, readying the answer box and the timer, and a
     /// boss's cut scenes before and after.
     private func show(_ b: Battle) {
-        let fresh = battle?.question?.prompt != b.question?.prompt || battle?.fight != b.fight
+        let fresh = b.asksAnew(after: battle)
         battle = b
         if fresh {
             typed = ""

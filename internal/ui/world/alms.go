@@ -52,7 +52,7 @@ func (m Model) updateAlms(k tea.KeyMsg) Model {
 		m.loadErr = err
 		return m
 	}
-	m.answered = n
+	m.answered, m.loadErr = n, nil
 	return m
 }
 
