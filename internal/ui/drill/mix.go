@@ -40,9 +40,30 @@ func sentenceFor(c model.Card) (string, bool) {
 // mixMode is a card's mode in Random Mix: recognition, production,
 // listening, or a sentence to fill when it has one, picked by the card.
 func mixMode(c model.Card) model.DrillMode {
+	if c.Type == model.CardGrammar {
+		return model.ModeRecognition // a pattern isn't a word to type or hear
+	}
 	modes := []model.DrillMode{model.ModeRecognition, model.ModeProduction, model.ModeListening}
 	if _, ok := sentenceFor(c); ok {
 		modes = append(modes, model.ModeSentence)
 	}
 	return modes[pick(c.ID, len(modes))]
+}
+
+// askable is the cards a mode can ask: production, listening and sentence
+// want a word typed back, so a grammar card, whose Chinese is a pattern
+// (Subject + 把 + Object + ...), is left out of them.
+func askable(cards []model.Card, mode model.DrillMode) []model.Card {
+	switch mode {
+	case model.ModeProduction, model.ModeListening, model.ModeSentence:
+	default:
+		return cards
+	}
+	out := cards[:0:0]
+	for _, c := range cards {
+		if c.Type != model.CardGrammar {
+			out = append(out, c)
+		}
+	}
+	return out
 }

@@ -151,8 +151,10 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			return m, nil
 		}
 		m.saveErr = nil
+		due = askable(due, m.mode)
 		if len(due) == 0 { // practise the words being studied, or the first new ones
 			m.cards, m.err = m.store.StudyPool(time.Now(), drillPractice)
+			m.cards = askable(m.cards, m.mode)
 		} else {
 			m.cards = due
 		}
