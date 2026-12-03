@@ -30,6 +30,7 @@ type Check struct {
 	Last     string // "✓" or "✗ …" for the previous answer
 	Results  []Result
 	rng      *rand.Rand
+	asked    map[string]bool // words asked of the skill being assessed
 }
 
 // LoadSkills reads the skills to assess from the wiki.
@@ -67,6 +68,7 @@ func (c *Check) advance() {
 			continue
 		}
 		c.Skill++
+		c.asked = nil
 	}
 	c.Question, c.Results = nil, nil
 	for i, s := range c.Skills {
@@ -81,11 +83,31 @@ func (c *Check) intn(n int) int {
 	return rand.Intn(n)
 }
 
-// ask builds a meaning question from a random card at level.
+// ask builds a meaning question from a random card at level, of a word not
+// asked yet while there is one: a wrong answer has just been shown.
 func (c *Check) ask(skill Skill, level int) *rpg.CombatQuestion {
 	cards, pool := skill.ByLevel[level], skill.Pool()
+	fresh := make([]model.Card, 0, len(cards))
+	for _, card := range cards {
+		if !c.asked[card.Chinese] {
+			fresh = append(fresh, card)
+		}
+	}
+	if q := c.askOf(fresh, pool); q != nil {
+		return q
+	}
+	return c.askOf(cards, pool) // nothing new can be asked: ask again
+}
+
+// askOf asks one of cards at random, and notes its word as asked.
+func (c *Check) askOf(cards, pool []model.Card) *rpg.CombatQuestion {
 	for i := 0; i < questionTries && len(cards) > 0; i++ {
-		if q := rpg.MeaningQuestion(cards[c.intn(len(cards))], pool); q != nil && len(q.Choices) > 1 {
+		card := cards[c.intn(len(cards))]
+		if q := rpg.MeaningQuestion(card, pool); q != nil && len(q.Choices) > 1 {
+			if c.asked == nil {
+				c.asked = map[string]bool{}
+			}
+			c.asked[card.Chinese] = true
 			return q
 		}
 	}

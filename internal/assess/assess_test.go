@@ -1,9 +1,13 @@
 package assess
 
 import (
+	"math/rand"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
+
+	"github.com/therealsiege/tuilaoshi/internal/model"
 )
 
 // run answers each level's questions as know(level) says, and returns the result.
@@ -91,5 +95,41 @@ func TestLabel(t *testing.T) {
 		if got := r.Label(); got != want {
 			t.Errorf("Label(%+v) = %q, want %q", *r, got, want)
 		}
+	}
+}
+
+func TestACheckAsksEachWordOnce(t *testing.T) {
+	var cards []model.Card
+	for zh, en := range map[string]string{"书": "book", "水": "water", "火": "fire", "山": "mountain"} {
+		cards = append(cards, model.Card{ID: zh, Type: model.CardCharacter, Chinese: zh, English: en})
+	}
+	sort.Slice(cards, func(i, j int) bool { return cards[i].ID < cards[j].ID })
+	for seed := int64(0); seed < 50; seed++ {
+		c := NewCheck([]Skill{{Name: "Character recognition", ByLevel: map[int][]model.Card{3: cards}}}, rand.New(rand.NewSource(seed)))
+		asked := map[string]bool{}
+		for !c.Done() {
+			if asked[c.Question.Chinese] {
+				t.Fatalf("seed %d asks %s twice", seed, c.Question.Chinese)
+			}
+			asked[c.Question.Chinese] = true
+			c.Answer(c.Question.Correct)
+		}
+		if len(asked) != PerLevel {
+			t.Errorf("seed %d asked %d words", seed, len(asked))
+		}
+	}
+}
+
+// When a level has fewer askable words than questions, one comes again
+// rather than the level being failed.
+func TestACheckRepeatsAWordWhenNothingElseCanBeAsked(t *testing.T) {
+	cards := []model.Card{{ID: "a", Chinese: "书", English: "book"}, {ID: "b", Chinese: "水", English: "water"}, {ID: "c", Chinese: "火"}, {ID: "d", Chinese: "山"}}
+	c := NewCheck([]Skill{{Name: "Vocabulary (passive)", ByLevel: map[int][]model.Card{3: cards}}}, rand.New(rand.NewSource(1)))
+	n := 0
+	for ; !c.Done() && n < 10; n++ {
+		c.Answer(c.Question.Correct)
+	}
+	if n != PerLevel || c.Results[0].Level != 3 {
+		t.Errorf("%d questions, result %+v", n, c.Results[0])
 	}
 }
