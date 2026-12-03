@@ -33,7 +33,10 @@ struct CampView: View {
                 .refreshable { await engine.refresh() }
             }
         }
-        .task(id: engine.status) { today = try? await engine.today() }
+        .task(id: engine.status) {
+            // A failed refresh keeps the panel as it was rather than hiding it.
+            if let t = try? await engine.today() { today = t }
+        }
         .navigationTitle("营地 Camp")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

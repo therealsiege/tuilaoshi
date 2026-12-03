@@ -237,7 +237,7 @@ struct CampFightsPanel: View {
             }
         }
         .task(id: engine.status) {
-            fights = try? await engine.campFights()
+            if let f = try? await engine.campFights() { fights = f } // a failed refresh keeps the panel
             // UI tests open the tribulation straight from camp.
             if case .ready = engine.status, !opened, ProcessInfo.processInfo.arguments.contains("-open-tribulation") {
                 opened = true
@@ -248,7 +248,7 @@ struct CampFightsPanel: View {
             BattleView(start: start) {
                 fighting = nil
                 await engine.refresh()
-                fights = try? await engine.campFights()
+                if let f = try? await engine.campFights() { fights = f } // a failed refresh keeps the panel
             }
             .environment(engine)
         }

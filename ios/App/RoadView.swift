@@ -272,7 +272,7 @@ struct RoadView: View {
                 queued.removeAll() // the new region's map comes first
                 await load()
             } else if o.day != nil || o.sheet != nil {
-                trail = try? await engine.trail()
+                if let t = try? await engine.trail() { trail = t } // keep the last trail if this one fails
             }
             if let day = o.day { note = day }
             if let next = o.sheet {

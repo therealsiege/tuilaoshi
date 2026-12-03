@@ -229,6 +229,7 @@ struct DiaryView: View {
 struct ProgressScreen: View {
     @Environment(Engine.self) private var engine
     @State private var report: ProgressReport?
+    @State private var failed: String?
 
     var body: some View {
         List {
@@ -268,12 +269,23 @@ struct ProgressScreen: View {
                     LabeledContent("Grammar pages", value: "\(r.grammar)")
                     LabeledContent("Readings", value: "\(r.readings)")
                 }
+            } else if let failed {
+                LoadFailed(what: "My progress", message: failed) { await load() }
             } else {
                 ProgressView()
             }
         }
         .navigationTitle("进度 My progress")
-        .task { report = try? await engine.progress() }
+        .task { await load() }
+    }
+
+    private func load() async {
+        do {
+            report = try await engine.progress()
+            failed = nil
+        } catch {
+            failed = error.localizedDescription
+        }
     }
 }
 
@@ -303,6 +315,8 @@ struct WebScreen: View {
     @State private var web: SpiderWeb?
     @State private var trail: [String] = []
     @State private var walking: [Card]?
+    @State private var failed: String?
+    @State private var shown = "" // the word the web is centred on
 
     var body: some View {
         List {
@@ -315,8 +329,11 @@ struct WebScreen: View {
                     }
                     if web.walk > 0 {
                         Button("Walk the web: review \(web.walk) slipping word\(web.walk == 1 ? "" : "s") here") {
-                            Task { walking = try? await engine.walkWeb(c.word) }
+                            Task {
+                                do { walking = try await engine.walkWeb(c.word) } catch { failed = error.localizedDescription }
+                            }
                         }
+                        if let failed { Text(failed).font(.footnote).foregroundStyle(Theme.cinnabar) }
                     }
                 } footer: {
                     Text("\(web.words) words, \(web.strands) strands, \(web.weakStrands) with a slipping word")
@@ -337,6 +354,8 @@ struct WebScreen: View {
             } else if web != nil {
                 ContentUnavailableView("No web yet", systemImage: "circle.hexagongrid",
                                        description: Text("Words join the web once they've been reviewed."))
+            } else if let failed {
+                LoadFailed(what: "The web", message: failed) { await open(shown) }
             } else {
                 ProgressView()
             }
@@ -356,6 +375,12 @@ struct WebScreen: View {
     }
 
     private func open(_ word: String) async {
-        web = try? await engine.spiderWeb(word)
+        shown = word
+        do {
+            web = try await engine.spiderWeb(word)
+            failed = nil
+        } catch {
+            failed = error.localizedDescription // the web shown before, if any, stays
+        }
     }
 }
