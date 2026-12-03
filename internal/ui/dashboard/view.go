@@ -192,6 +192,12 @@ func (m Model) renderBounties() string {
 	if m.shields > 0 {
 		note += fmt.Sprintf(" · %d %s held", m.shields, plural(m.shields, "shield", "shields"))
 	}
+	switch {
+	case m.rest.Today:
+		note += " · incense burns: a rest day"
+	case m.rest.Taken == "":
+		note += " · rest with incense (i)"
+	}
 	return b.String() + "            " + ui.MutedStyle.Render(note) + m.renderFestival() + m.renderTerm() + m.renderInnerDemon() + m.renderLetterLine()
 }
 

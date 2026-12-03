@@ -18,6 +18,7 @@ type studyRecord struct {
 	Assessed     string         `yaml:"assessed,omitempty"`      // the day the level check was last taken
 	AheadDay     string         `yaml:"ahead_day,omitempty"`     // the day Ahead counts
 	Ahead        int            `yaml:"ahead,omitempty"`         // new words studied ahead that day (gentle.go)
+	Rested       []string       `yaml:"rested,omitempty"`        // rest days, incense burnt (incense.go)
 }
 
 func (s *Store) readStudy() (studyRecord, error) {
