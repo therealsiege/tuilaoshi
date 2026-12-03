@@ -27,12 +27,14 @@ type eyes struct {
 	who         int  // the villager being questioned
 	asking      bool // the question box is open
 	waiting     bool // a villager is answering
+	call        int  // the question being answered, by number
 	accusing    bool // choosing whom to accuse
 	english     bool // show the English of facts and answers
 }
 
 // eyesReplyMsg is a villager's answer.
 type eyesReplyMsg struct {
+	call  int // the question it answers
 	who   int
 	reply string
 	err   error
@@ -150,11 +152,13 @@ func (m Model) ask() (Model, tea.Cmd) {
 		return m, nil
 	}
 	e.waiting, m.note = true, ""
-	who, talk := e.who, e.talker
+	m.calls++
+	e.call = m.calls
+	call, who, talk := e.call, e.who, e.talker
 	m.input.Reset()
 	return m, func() tea.Msg {
 		reply, err := talk(context.Background(), system, history, q)
-		return eyesReplyMsg{who, reply, err}
+		return eyesReplyMsg{call, who, reply, err}
 	}
 }
 
@@ -162,10 +166,10 @@ func (m Model) ask() (Model, tea.Cmd) {
 // question back.
 func (m Model) onEyesReply(r eyesReplyMsg) Model {
 	e := &m.eyes
-	e.waiting = false
-	if len(e.Talks[r.who]) == 0 {
-		return m
+	if r.call != e.call || !e.waiting {
+		return m // another mystery has been opened since
 	}
+	e.waiting = false
 	if r.err != nil {
 		e.Unask(r.who)
 		m.note = "Couldn't reach Claude: " + r.err.Error()

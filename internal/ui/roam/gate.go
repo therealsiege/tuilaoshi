@@ -33,6 +33,7 @@ var gateRand = func() *rand.Rand { return rand.New(rand.NewSource(rand.Int63()))
 
 // gateGradeMsg carries Claude's judgement of a typed sentence.
 type gateGradeMsg struct {
+	of       *gateRun // the gate it was written at
 	score    int
 	feedback string
 	err      error
@@ -205,7 +206,7 @@ func (m Model) submitGate() (Model, tea.Cmd) {
 	task, criteria := r.Task(), r.Criteria()
 	return m, func() tea.Msg {
 		score, fb, err := grader(context.Background(), task, criteria, text)
-		return gateGradeMsg{score, fb, err}
+		return gateGradeMsg{g, score, fb, err}
 	}
 }
 
@@ -213,7 +214,7 @@ func (m Model) submitGate() (Model, tea.Cmd) {
 // miss can be mended and sent again.
 func (m Model) onGateGrade(msg gateGradeMsg) Model {
 	g := m.gate
-	if g == nil || !g.typed() {
+	if g == nil || msg.of != g || !g.typed() {
 		return m // the gate was left while Claude read
 	}
 	g.grading = false
