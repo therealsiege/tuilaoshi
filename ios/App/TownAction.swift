@@ -7,8 +7,9 @@ final class TownAction {
     private(set) var busy = false
     private(set) var error: String?
 
-    /// Does the work, unless something is already under way.
-    func run(_ work: @MainActor () async throws -> Void) async {
+    /// Does the work, unless something is already under way. What fails is
+    /// kept as explain puts it, or in its own words.
+    func run(explain: ((any Error) -> String)? = nil, _ work: @MainActor () async throws -> Void) async {
         guard !busy else { return }
         busy = true
         defer { busy = false }
@@ -16,7 +17,7 @@ final class TownAction {
             try await work()
             error = nil
         } catch {
-            self.error = error.localizedDescription
+            self.error = explain?(error) ?? error.localizedDescription
         }
     }
 }
