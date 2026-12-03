@@ -1,15 +1,16 @@
 // Package party shows the bonds with the four disciples (Persona-style
 // social links): each bond's rank, what raises it, the upgraded assist at
 // 信任, and the scenes each rank opens, read word by word in the reader.
+// The rules are internal/bonds'; this is the screen.
 package party
 
 import (
-	"errors"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/therealsiege/tuilaoshi/internal/bonds"
 	"github.com/therealsiege/tuilaoshi/internal/claude"
 	"github.com/therealsiege/tuilaoshi/internal/journey"
 	"github.com/therealsiege/tuilaoshi/internal/ui"
@@ -19,14 +20,7 @@ import (
 )
 
 // member is a disciple with their bond.
-type member struct {
-	journey.Companion
-	bond   journey.Bond
-	points int
-}
-
-// rank is the member's bond rank index.
-func (b member) rank() int { return journey.BondRankFor(b.points) }
+type member = bonds.Member
 
 // Model is the party view model.
 type Model struct {
@@ -79,15 +73,7 @@ func (m Model) Busy() bool { return m.reading || m.talk != nil || m.duel != nil 
 
 // Refresh reloads the party and bond points.
 func (m Model) Refresh() Model {
-	cleared, clearedErr := m.store.ClearedStages()
-	points, bondErr := m.store.BondPoints()
-	m.loadErr = errors.Join(clearedErr, bondErr)
-	m.members = nil
-	for _, c := range journey.Party(cleared) {
-		if b := journey.BondFor(c.Name); b != nil {
-			m.members = append(m.members, member{Companion: c, bond: *b, points: points[c.Name]})
-		}
-	}
+	m.members, m.loadErr = bonds.Members(m.store)
 	m.cursor = min(m.cursor, max(len(m.members)-1, 0))
 	m.reading, m.note = false, ""
 	return m
@@ -139,18 +125,16 @@ func (m Model) openScene(n int) Model {
 		return m
 	}
 	b := m.members[m.cursor]
-	switch {
-	case !b.Unlocked:
-		m.note = b.Name + " hasn't joined the pilgrimage yet."
-	case n >= len(b.bond.Scenes):
-	case b.rank() < n+1:
-		m.note = "This scene opens at bond rank " + journey.BondRanks[n+1].Name + "."
-	default:
-		sc := b.bond.Scenes[n]
-		m.sceneOf, m.showEnglish, m.reading = sc, false, true
-		m.scene = reader.New(m.store).Refresh().OpenText(sc.Title+"  "+sc.EnglishTitle,
-			strings.Split(strings.TrimSpace(sc.Text), "\n"), journey.StoryGlossary())
+	if ok, why := bonds.SceneOpen(b, n); !ok {
+		if why != "" {
+			m.note = why
+		}
+		return m
 	}
+	sc := b.Bond.Scenes[n]
+	m.sceneOf, m.showEnglish, m.reading = sc, false, true
+	m.scene = reader.New(m.store).Refresh().OpenText(sc.Title+"  "+sc.EnglishTitle,
+		strings.Split(strings.TrimSpace(sc.Text), "\n"), journey.StoryGlossary())
 	return m
 }
 

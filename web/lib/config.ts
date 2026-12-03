@@ -30,6 +30,7 @@ export const config = {
   claudeModel: () => process.env.CLAUDE_MODEL?.trim() || "claude-sonnet-5-5",
   claudeDailyCap: () => intEnv("CLAUDE_DAILY_CAP", 200),
   syncMaxBytes: () => intEnv("SYNC_MAX_BYTES", 4_000_000),
+  contentMaxBytes: () => intEnv("CONTENT_MAX_BYTES", 4_000_000),
   // Limits per account, since anyone may sign in: sync requests an hour,
   // devices with an export, and pairing codes an hour.
   syncPerHour: () => intEnv("SYNC_PER_HOUR", 120),

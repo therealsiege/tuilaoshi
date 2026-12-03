@@ -14,16 +14,8 @@ import (
 
 	"github.com/therealsiege/tuilaoshi/internal/assess"
 	"github.com/therealsiege/tuilaoshi/internal/model"
-	rpgengine "github.com/therealsiege/tuilaoshi/internal/rpg"
 	"github.com/therealsiege/tuilaoshi/internal/ui"
 	"github.com/therealsiege/tuilaoshi/internal/wiki"
-)
-
-const (
-	overviewPage    = "overview.md"
-	overviewSection = "Current Level Assessment"
-	// questionTries limits how many cards are tried to build one question.
-	questionTries = 20
 )
 
 type phase int
@@ -44,11 +36,8 @@ type Model struct {
 	phase phase
 
 	skills   []assess.Skill
-	stairs   []*assess.Staircase
-	skill    int // index of the skill being assessed
-	question *rpgengine.CombatQuestion
+	check    *assess.Check // the level check being taken (assess.Check holds its rules)
 	selected int
-	last     string // "✓" or "✗ …" for the previous answer
 
 	results          []assess.Result
 	known            []model.Card // characters and words at or below the levels found, to mark known
@@ -79,95 +68,33 @@ func (m Model) SetSize(w, h int) Model {
 
 // Refresh loads the skills to assess and returns to the intro.
 func (m Model) Refresh() Model {
-	pages, pagesErr := m.store.ListPages()
-	cards, cardsErr := m.store.DrillableCards()
-	m.loadErr = errors.Join(pagesErr, cardsErr)
-	m.skills = assess.Skills(pages, cards, wiki.ReadingVocab)
-	m.phase, m.results, m.saveErr, m.last = phaseIntro, nil, nil, ""
+	m.skills, m.loadErr = assess.LoadSkills(m.store)
+	m.phase, m.results, m.saveErr, m.check = phaseIntro, nil, nil, nil
 	return m
 }
 
 // start begins a fresh diagnostic.
 func (m Model) start() Model {
-	m.stairs = make([]*assess.Staircase, len(m.skills))
-	for i, s := range m.skills {
-		m.stairs[i] = assess.NewStaircase(s.Levels())
-	}
-	m.skill, m.phase, m.last = 0, phaseAsking, ""
-	return m.advance()
-}
-
-// advance asks the next question, moving through skills as each finishes,
-// and saves the results after the last.
-func (m Model) advance() Model {
-	for m.skill < len(m.skills) {
-		st := m.stairs[m.skill]
-		if !st.Done() {
-			if q := m.ask(m.skills[m.skill], st.Level()); q != nil {
-				m.question, m.selected = q, 0
-				return m
-			}
-			st.Record(false) // a level with no askable question can't be passed
-			continue
-		}
-		m.skill++
-	}
-	return m.finish()
-}
-
-// ask builds a meaning question from a random card at level.
-func (m Model) ask(skill assess.Skill, level int) *rpgengine.CombatQuestion {
-	cards, pool := skill.ByLevel[level], skill.Pool()
-	for i := 0; i < questionTries && len(cards) > 0; i++ {
-		if q := rpgengine.MeaningQuestion(cards[rand.Intn(len(cards))], pool); q != nil && len(q.Choices) > 1 {
-			return q
-		}
-	}
-	return nil
+	m.check, m.phase, m.selected = assess.NewCheck(m.skills, nil), phaseAsking, 0
+	return m.after()
 }
 
 // answer scores the selected choice.
 func (m Model) answer() Model {
-	q := m.question
-	correct := m.selected == q.Correct
-	m.stairs[m.skill].Record(correct)
-	m.last = "✓"
-	if !correct {
-		m.last = fmt.Sprintf("✗ %s means %s", q.Chinese, q.CorrectAnswer())
-	}
-	return m.advance()
+	m.check.Answer(m.selected)
+	m.selected = 0
+	return m.after()
 }
 
-// finish summarizes every skill and writes the results to overview.md.
-func (m Model) finish() Model {
-	m.phase, m.question = phaseResults, nil
-	m.results = nil
-	for i, s := range m.skills {
-		m.results = append(m.results, assess.FromStaircase(s, m.stairs[i]))
+// after shows the next question, or saves the results once the check is done.
+func (m Model) after() Model {
+	if !m.check.Done() {
+		return m
 	}
-	date := time.Now().Format("2006-01-02")
-	m.saveErr = errors.Join(m.store.UpdateSection(overviewPage, overviewSection, func(old string) string {
-		return assess.UpdateSection(old, m.results, date)
-	}), m.store.MarkAssessed(time.Now()))
-	m.known, m.marked = knownCards(m.skills, m.results), -1
+	m.phase, m.results = phaseResults, m.check.Results
+	m.saveErr = m.check.Save(m.store, time.Now())
+	m.known, m.marked = m.check.Known(), -1
 	return m
-}
-
-// knownCards are the character and vocabulary cards at or below the level
-// each of those two skills was found at.
-func knownCards(skills []assess.Skill, results []assess.Result) []model.Card {
-	var known []model.Card
-	for i, s := range skills {
-		if i >= len(results) || (s.Name != "Character recognition" && s.Name != "Vocabulary (passive)") {
-			continue
-		}
-		for level, cards := range s.ByLevel {
-			if level <= results[i].Level {
-				known = append(known, cards...)
-			}
-		}
-	}
-	return known
 }
 
 // Update handles keys, and the clock and replies during a mock test.
@@ -188,7 +115,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			return m.openMock(), nil
 		}
 	case phaseAsking:
-		n := len(m.question.Choices)
+		n := len(m.check.Question.Choices)
 		switch {
 		case key.Matches(k, m.gkeys.Up) && m.selected > 0:
 			m.selected--
@@ -249,12 +176,13 @@ func (m Model) View() string {
 
 func (m Model) viewQuestion() string {
 	var b strings.Builder
-	s := m.skills[m.skill]
-	fmt.Fprintf(&b, "  %s  %s\n\n", ui.SubtitleStyle.Render(fmt.Sprintf("%s · skill %d of %d", s.Name, m.skill+1, len(m.skills))),
-		ui.MutedStyle.Render(fmt.Sprintf("HSK%d", m.stairs[m.skill].Level())))
-	b.WriteString(ui.SubtitleStyle.Render("  " + m.question.Prompt))
+	c := m.check
+	s := c.Skills[c.Skill]
+	fmt.Fprintf(&b, "  %s  %s\n\n", ui.SubtitleStyle.Render(fmt.Sprintf("%s · skill %d of %d", s.Name, c.Skill+1, len(c.Skills))),
+		ui.MutedStyle.Render(fmt.Sprintf("HSK%d", c.Stairs[c.Skill].Level())))
+	b.WriteString(ui.SubtitleStyle.Render("  " + c.Question.Prompt))
 	b.WriteString("\n\n")
-	for i, c := range m.question.Choices {
+	for i, c := range c.Question.Choices {
 		line := fmt.Sprintf("%d. %s", i+1, c)
 		if i == m.selected {
 			b.WriteString(ui.SelectedStyle.Render("  ▸ " + line))
@@ -263,8 +191,8 @@ func (m Model) viewQuestion() string {
 		}
 		b.WriteString("\n")
 	}
-	if m.last != "" {
-		b.WriteString("\n" + ui.MutedStyle.Render("  last: "+m.last) + "\n")
+	if m.check.Last != "" {
+		b.WriteString("\n" + ui.MutedStyle.Render("  last: "+m.check.Last) + "\n")
 	}
 	b.WriteString("\n")
 	b.WriteString(ui.HelpStyle.Render("  ↑↓ choose · enter/1-4 answer · esc stop (nothing saved)"))

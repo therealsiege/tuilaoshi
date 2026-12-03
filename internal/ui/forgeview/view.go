@@ -37,26 +37,27 @@ func (m Model) View() string {
 }
 
 func (m Model) puzzleView() string {
-	c := m.queue[m.cur]
+	r := &m.round
+	c := r.Card()
 	var b strings.Builder
-	fmt.Fprintf(&b, "  %s  %s   %s\n\n", ui.MutedStyle.Render(fmt.Sprintf("%d/%d", m.cur+1, len(m.queue))),
+	fmt.Fprintf(&b, "  %s  %s   %s\n\n", ui.MutedStyle.Render(fmt.Sprintf("%d/%d", r.Cur+1, len(r.Queue))),
 		ui.Pinyin(c.Pinyin), c.English)
-	parts := m.comps[c.Chinese]
+	parts := r.Parts()
 	var slots []string
 	for i := range parts {
-		if i < len(m.picked) {
-			slots = append(slots, ui.ChineseStyle.Render(m.tray[m.picked[i]]))
+		if i < len(r.Picked) {
+			slots = append(slots, ui.ChineseStyle.Render(r.Tray[r.Picked[i]]))
 		} else {
 			slots = append(slots, ui.MutedStyle.Render("□"))
 		}
 	}
 	extra := ""
-	if len(m.picked) > len(parts) {
-		extra = ui.ErrorStyle.Render(fmt.Sprintf("  (+%d too many)", len(m.picked)-len(parts)))
+	if len(r.Picked) > len(parts) {
+		extra = ui.ErrorStyle.Render(fmt.Sprintf("  (+%d too many)", len(r.Picked)-len(parts)))
 	}
 	b.WriteString("  Parts: " + strings.Join(slots, " + ") + extra + "\n\n")
 	var tray []string
-	for i, p := range m.tray {
+	for i, p := range r.Tray {
 		tray = append(tray, fmt.Sprintf("%d %s", i+1, ui.ChineseStyle.Render(p)))
 	}
 	b.WriteString("  " + strings.Join(tray, "   ") + "\n")
@@ -64,18 +65,16 @@ func (m Model) puzzleView() string {
 		return b.String()
 	}
 	b.WriteString("\n")
-	if m.right {
+	if r.Right {
 		b.WriteString(ui.SuccessStyle.Render(fmt.Sprintf("  Forged! %s = %s", c.Chinese, strings.Join(parts, " + "))) + "\n")
-		if n := len(m.loot); n > 0 && m.paid[c.ID] {
-			if mat := journey.MaterialByID(m.loot[n-1]); mat != nil {
-				b.WriteString(ui.SuccessStyle.Render("  The forge leaves a "+mat.Name+" "+mat.English) + "\n")
-			}
+		if mat := journey.MaterialByID(r.Earned()); mat != nil {
+			b.WriteString(ui.SuccessStyle.Render("  The forge leaves a "+mat.Name+" "+mat.English) + "\n")
 		}
 	} else {
 		b.WriteString(ui.WarningStyle.Render(fmt.Sprintf("  It cracks. %s is %s", c.Chinese, strings.Join(parts, " + "))) + "\n")
 	}
-	if r := m.radicals[c.Chinese]; r != "" {
-		b.WriteString(ui.MutedStyle.Render("  radical "+r) + "\n")
+	if rad := r.Radicals[c.Chinese]; rad != "" {
+		b.WriteString(ui.MutedStyle.Render("  radical "+rad) + "\n")
 	}
 	return b.String()
 }

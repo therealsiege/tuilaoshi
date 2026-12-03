@@ -10,7 +10,9 @@ import (
 
 // Idiom is a 成语 with its reading and meaning.
 type Idiom struct {
-	Text, Pinyin, Meaning string
+	Text    string `json:"text"`
+	Pinyin  string `json:"pinyin"`
+	Meaning string `json:"meaning"`
 }
 
 // IdiomTurn is the judge's answer to one move of an idiom chain (成语接龙):

@@ -99,8 +99,8 @@ func answerRight(t *testing.T, m Model) (Model, tea.Cmd) {
 func TestMockTestAllRightPassesAndIsSaved(t *testing.T) {
 	m, _ := mockModel(t, 80, 24, true)
 	m = press(m, "m", "4")
-	if m.phase != phaseMock || m.mock.section != assess.Listening {
-		t.Fatalf("phase %v section %d", m.phase, m.mock.section)
+	if m.phase != phaseMock || m.mock.Section != assess.Listening {
+		t.Fatalf("phase %v section %d", m.phase, m.mock.Section)
 	}
 	for i := 0; m.phase == phaseMock && i < 100; i++ {
 		var cmd tea.Cmd
@@ -112,16 +112,16 @@ func TestMockTestAllRightPassesAndIsSaved(t *testing.T) {
 	if m.phase != phaseMockDone {
 		t.Fatalf("still in phase %v", m.phase)
 	}
-	for s, sc := range m.mock.scores {
+	for s, sc := range m.mock.Scores {
 		if sc.Skipped || sc.Score() != 100 {
 			t.Errorf("section %d scored %+v", s, sc)
 		}
 	}
-	if w := m.mock.scores[assess.Writing]; w.Max != assess.TileItems+composePoints {
+	if w := m.mock.Scores[assess.Writing]; w.Max != assess.TileItems+composePoints {
 		t.Errorf("writing out of %d, want the tiles and the graded sentence", w.Max)
 	}
-	if !m.mock.passed || m.mock.total != 300 || m.mock.estimate != 4 {
-		t.Errorf("total %d passed %v estimate %d", m.mock.total, m.mock.passed, m.mock.estimate)
+	if !m.mock.Passed || m.mock.Total != 300 || m.mock.Estimate != 4 {
+		t.Errorf("total %d passed %v estimate %d", m.mock.Total, m.mock.Passed, m.mock.Estimate)
 	}
 	view := m.View()
 	for _, want := range []string{"Total 300 / 300", "合格 pass", "bears it out", "2026-11-26  HSK4"} {
@@ -141,18 +141,18 @@ func TestMockTimerEndsTheSection(t *testing.T) {
 	m, _ = answerRight(t, m)
 	gen := m.mock.timer
 	clock.t = clock.t.Add(assess.SectionTimes[assess.Listening] - time.Second)
-	if m, _ = m.Update(tickMsg{gen: gen}); m.mock.section != assess.Listening || !strings.Contains(m.View(), "0:01 left") {
+	if m, _ = m.Update(tickMsg{gen: gen}); m.mock.Section != assess.Listening || !strings.Contains(m.View(), "0:01 left") {
 		t.Fatalf("ended a second early:\n%s", m.View())
 	}
 	clock.t = clock.t.Add(time.Second)
-	if m, _ = m.Update(tickMsg{gen: gen - 1}); m.mock.section != assess.Listening {
+	if m, _ = m.Update(tickMsg{gen: gen - 1}); m.mock.Section != assess.Listening {
 		t.Fatal("an old timer's tick ended the section")
 	}
 	m, _ = m.Update(tickMsg{gen: gen})
-	if m.mock.section != assess.Reading || m.mock.item != 0 {
-		t.Fatalf("section %d item %d after time ran out", m.mock.section, m.mock.item)
+	if m.mock.Section != assess.Reading || m.mock.Item != 0 {
+		t.Fatalf("section %d item %d after time ran out", m.mock.Section, m.mock.Item)
 	}
-	if sc := m.mock.scores[assess.Listening]; sc.Points != 1 || sc.Score() != 10 {
+	if sc := m.mock.Scores[assess.Listening]; sc.Points != 1 || sc.Score() != 10 {
 		t.Errorf("listening %+v: the unanswered nine should score nothing", sc)
 	}
 	if !strings.Contains(m.View(), "7:00 left") {
@@ -168,8 +168,8 @@ func TestMockWithoutAudioSkipsListening(t *testing.T) {
 		t.Errorf("no warning:\n%s", m.View())
 	}
 	m = press(m, "4")
-	if m.mock.section != assess.Reading || !m.mock.scores[assess.Listening].Skipped {
-		t.Fatalf("section %d", m.mock.section)
+	if m.mock.Section != assess.Reading || !m.mock.Scores[assess.Listening].Skipped {
+		t.Fatalf("section %d", m.mock.Section)
 	}
 	for i := 0; m.phase == phaseMock && i < 100; i++ {
 		if m.current().Kind == assess.Tiles {
@@ -178,8 +178,8 @@ func TestMockWithoutAudioSkipsListening(t *testing.T) {
 			m = press(m, "1")
 		}
 	}
-	if m.phase != phaseMockDone || m.mock.most != 200 || m.mock.scores[assess.Writing].Max != assess.TileItems {
-		t.Errorf("phase %v out of %d, writing %+v", m.phase, m.mock.most, m.mock.scores[assess.Writing])
+	if m.phase != phaseMockDone || m.mock.Most != 200 || m.mock.Scores[assess.Writing].Max != assess.TileItems {
+		t.Errorf("phase %v out of %d, writing %+v", m.phase, m.mock.Most, m.mock.Scores[assess.Writing])
 	}
 	if !strings.Contains(m.View(), "skipped: no audio") {
 		t.Errorf("results don't say listening was skipped:\n%s", m.View())
@@ -190,29 +190,29 @@ func TestMockGradingErrorIsNotHeldAgainstYou(t *testing.T) {
 	m, _ := mockModel(t, 80, 24, false)
 	m.grader = fakeGrader{err: errors.New("offline")}
 	m = press(m, "m", "4")
-	for m.mock.section != assess.Writing || m.current().Kind != assess.Compose {
+	for m.mock.Section != assess.Writing || m.current().Kind != assess.Compose {
 		m, _ = answerRight(t, m)
 	}
 	m, cmd := answerRight(t, m)
 	m, _ = m.Update(cmd())
-	if m.phase != phaseMockDone || m.mock.scores[assess.Writing].Max != assess.TileItems || m.mock.scores[assess.Writing].Score() != 100 {
-		t.Errorf("writing %+v", m.mock.scores[assess.Writing])
+	if m.phase != phaseMockDone || m.mock.Scores[assess.Writing].Max != assess.TileItems || m.mock.Scores[assess.Writing].Score() != 100 {
+		t.Errorf("writing %+v", m.mock.Scores[assess.Writing])
 	}
 }
 
 func TestMockTilesUndo(t *testing.T) {
 	m, _ := mockModel(t, 80, 24, false)
 	m = press(m, "m", "4")
-	for m.mock.section != assess.Writing {
+	for m.mock.Section != assess.Writing {
 		m, _ = answerRight(t, m)
 	}
 	m = press(m, "1", "1", "2")
-	if len(m.mock.placed) != 2 {
-		t.Fatalf("placed %v: a tile is placed once", m.mock.placed)
+	if len(m.mock.Placed) != 2 {
+		t.Fatalf("placed %v: a tile is placed once", m.mock.Placed)
 	}
 	m = press(m, "backspace")
-	if len(m.mock.placed) != 1 {
-		t.Errorf("placed %v after undo", m.mock.placed)
+	if len(m.mock.Placed) != 1 {
+		t.Errorf("placed %v after undo", m.mock.Placed)
 	}
 }
 
@@ -241,7 +241,7 @@ func screens(t *testing.T, m Model, see func(name string, m Model)) {
 		if m.mock.grading {
 			m, _ = m.Update(cmd())
 		}
-		if m.phase == phaseMock && m.current().Kind == assess.Tiles && len(m.mock.placed) == 0 {
+		if m.phase == phaseMock && m.current().Kind == assess.Tiles && len(m.mock.Placed) == 0 {
 			m = press(m, "1")
 			see("", m)
 			m = press(m, "backspace")
@@ -280,7 +280,7 @@ func TestMockScreensFitEightyColumns(t *testing.T) {
 	d := assessWiki(t).SetSize(80, 24)
 	d, _ = d.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	for i := 0; d.phase == phaseAsking && i < 50; i++ {
-		d.selected = d.question.Correct
+		d.selected = d.check.Question.Correct
 		d, _ = d.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	}
 	check("results", d)

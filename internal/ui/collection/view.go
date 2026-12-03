@@ -7,6 +7,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
+	rules "github.com/therealsiege/tuilaoshi/internal/collection"
 	"github.com/therealsiege/tuilaoshi/internal/journey"
 	"github.com/therealsiege/tuilaoshi/internal/ui"
 )
@@ -53,13 +54,7 @@ func (m Model) View() string {
 func (m Model) tabsLine() string {
 	names := []string{"妖怪 Enemies", "字 Characters"}
 	for t := range names {
-		total, done := 0, 0
-		for _, s := range m.sets[t] {
-			total++
-			if s.Have(m.got[t]) == len(s.Members) {
-				done++
-			}
-		}
+		total, done := len(m.book.Sets[t]), m.book.Done(tab(t))
 		label := fmt.Sprintf("%s  %d/%d sets", names[t], done, total)
 		if tab(t) == m.tab {
 			names[t] = ui.ActiveTabStyle.Render(label)
@@ -72,7 +67,7 @@ func (m Model) tabsLine() string {
 
 // listView shows the visible sets with their progress.
 func (m Model) listView() string {
-	sets := m.sets[m.tab]
+	sets := m.book.Sets[m.tab]
 	if len(sets) == 0 {
 		return ui.MutedStyle.Render("  Nothing to collect yet.")
 	}
@@ -101,7 +96,7 @@ func (m Model) listView() string {
 
 // detailView shows the selected set's cards: collected ones named, the rest hidden.
 func (m Model) detailView() string {
-	sets := m.sets[m.tab]
+	sets := m.book.Sets[m.tab]
 	if len(sets) == 0 {
 		return ""
 	}
@@ -114,7 +109,7 @@ func (m Model) detailView() string {
 		for _, name := range s.Members {
 			e := journey.EnemyLookup(name)
 			switch {
-			case m.got[m.tab][name] && e != nil:
+			case m.book.Got[m.tab][name] && e != nil:
 				b.WriteString(ui.ChineseStyle.Render(name) + "  " + e.English + "\n")
 			default:
 				b.WriteString(ui.MutedStyle.Render("？？？  not yet met in battle") + "\n")
@@ -128,7 +123,7 @@ func (m Model) detailView() string {
 			chars = append(chars, ui.MutedStyle.Render(fmt.Sprintf("…and %d more", len(s.Members)-maxShown)))
 			break
 		}
-		if m.got[m.tab][ch] {
+		if m.book.Got[m.tab][ch] {
 			chars = append(chars, ui.ChineseStyle.Render(ch))
 		} else {
 			chars = append(chars, ui.MutedStyle.Render(ch))
@@ -139,13 +134,4 @@ func (m Model) detailView() string {
 	return lipgloss.NewStyle().Width(44).Render(b.String())
 }
 
-func priceText(p journey.Price) string {
-	var parts []string
-	if p.Tongqian > 0 {
-		parts = append(parts, fmt.Sprintf("%d 铜钱", p.Tongqian))
-	}
-	if p.Yuanbao > 0 {
-		parts = append(parts, fmt.Sprintf("%d 元宝", p.Yuanbao))
-	}
-	return strings.Join(parts, " + ")
-}
+func priceText(p journey.Price) string { return rules.PriceText(p) }

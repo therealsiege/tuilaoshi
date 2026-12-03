@@ -36,7 +36,7 @@ func TestAssessmentUpdatesOverview(t *testing.T) {
 
 	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	for i := 0; m.phase == phaseAsking && i < 50; i++ {
-		m.selected = m.question.Correct // knows every character
+		m.selected = m.check.Question.Correct // knows every character
 		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	}
 	if m.phase != phaseResults || m.saveErr != nil {
@@ -62,7 +62,7 @@ func TestAssessmentFindsLowerLevelWhenWrong(t *testing.T) {
 	m := assessWiki(t)
 	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	for i := 0; m.phase == phaseAsking && i < 50; i++ {
-		m.selected = (m.question.Correct + 1) % len(m.question.Choices) // knows nothing
+		m.selected = (m.check.Question.Correct + 1) % len(m.check.Question.Choices) // knows nothing
 		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	}
 	if got := m.results[0].Label(); got != "below HSK3" {
@@ -74,7 +74,7 @@ func TestKnownWordsCanBeMarkedAfterTheCheck(t *testing.T) {
 	m := assessWiki(t)
 	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	for i := 0; m.phase == phaseAsking && i < 50; i++ {
-		m.selected = m.question.Correct
+		m.selected = m.check.Question.Correct
 		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	}
 	if len(m.known) != 8 || !strings.Contains(m.View(), "Mark the 8 characters") {
