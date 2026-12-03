@@ -13,6 +13,12 @@
 # --screenshot  copies the tests' kept screenshot attachments whose names start
 #               with NAME into ios/build/screenshots/
 # --no-core     skips `make ios-core` (reuse ios/build/TuiLaoShiCore.xcframework)
+# --no-lock     runs without waiting for another suite on this Mac
+#
+# One suite runs at a time on a Mac: two at once starve each other and UI
+# tests time out (#155). The lock is a directory every run on this Mac
+# shares, so its path is fixed on purpose, unlike scratch files; it holds
+# the owner's PID, and a lock whose owner is gone is cleared.
 #
 # The log and result bundle stay in a mktemp directory (printed); the simulator
 # is deleted on exit. Exits with xcodebuild's code (or the step that failed).
@@ -24,6 +30,7 @@ tz=""
 shot=""
 device="iPhone 17 Pro"
 core=1
+lock=1
 while [ $# -gt 0 ]; do
   case "$1" in
     --only) only+=("-only-testing:${2:?--only needs a test}"); shift 2 ;;
@@ -31,7 +38,8 @@ while [ $# -gt 0 ]; do
     --screenshot) shot="${2:?--screenshot needs a name}"; shift 2 ;;
     --device) device="${2:?--device needs a device type name}"; shift 2 ;;
     --no-core) core=0; shift ;;
-    -h|--help) sed -n 2,20p "$0"; exit 0 ;;
+    --no-lock) lock=0; shift ;;
+    -h|--help) sed -n 2,27p "$0"; exit 0 ;;
     *) echo "sim-test: unknown argument $1" >&2; exit 2 ;;
   esac
 done
@@ -43,7 +51,10 @@ D=$(mktemp -d -t sim-test)
 log="$D/xcodebuild.log"
 result="$D/result.xcresult"
 udid=""
+lockdir="/tmp/tuilaoshi-sim-test-$(id -u).lock"
+locked=0
 cleanup() {
+  if [ "$locked" = 1 ]; then rm -rf "$lockdir"; fi
   if [ -n "$udid" ]; then
     xcrun simctl shutdown "$udid" >/dev/null 2>&1
     xcrun simctl delete "$udid" >/dev/null 2>&1 && echo "sim-test: deleted simulator $udid"
@@ -60,6 +71,20 @@ if [ "$core" = 1 ]; then
   fi
 elif [ ! -d ios/build/TuiLaoShiCore.xcframework ]; then
   echo "sim-test: --no-core but ios/build/TuiLaoShiCore.xcframework is missing" >&2; exit 1
+fi
+
+if [ "$lock" = 1 ]; then
+  said=0
+  until mkdir "$lockdir" 2>/dev/null; do
+    owner=$(cat "$lockdir/pid" 2>/dev/null)
+    if [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; then
+      echo "sim-test: clearing a lock left by $owner, which has ended"; rm -rf "$lockdir"; continue
+    fi
+    if [ "$said" = 0 ]; then echo "sim-test: another suite is running (pid ${owner:-?}); waiting for it"; said=1; fi
+    sleep 15
+  done
+  echo $$ >"$lockdir/pid"
+  locked=1
 fi
 
 runtime=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable)] | last | .identifier // empty')
