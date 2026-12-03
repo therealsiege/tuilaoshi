@@ -195,6 +195,7 @@ func (s *Store) CompareSchedulers(now time.Time, days int) (classic, fsrs int, e
 		if err != nil {
 			continue // a bad stamp can't be placed in time
 		}
+		when = when.In(now.Location()) // stamps are in UTC; a review counts on the learner's day
 		r := cards[id]
 		if r == nil {
 			r = &replay{classic: model.Card{ID: id}, fsrs: model.Card{ID: id}}

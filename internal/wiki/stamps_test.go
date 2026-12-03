@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/therealsiege/tuilaoshi/internal/model"
 )
 
 // Reviews stamped in other offsets (an iPhone in UTC, a Mac in Chicago)
@@ -133,5 +135,31 @@ func TestImportedReviewsAreInUTCAndKeptOnce(t *testing.T) {
 		if !slices.Equal(got, want) {
 			t.Fatalf("reviews %v, want %v", got, want)
 		}
+	}
+}
+
+// The schedulers are compared on the learner's days: an evening review in
+// Chicago, stamped in UTC the next day, is due from its own evening.
+func TestCompareSchedulersCountsAnEveningReviewOnItsDay(t *testing.T) {
+	chicago, err := time.LoadLocation("America/Chicago")
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := newTestStore(t)
+	cards, err := store.DrillableCards()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rice := findCard(t, cards, "vocabulary/food.md#米饭")
+	rice.ReviewInterval = 0
+	evening := time.Date(2026, 11, 1, 20, 0, 0, 0, chicago)
+	if err := store.RecordReview(&rice, model.DiffGood, evening); err != nil {
+		t.Fatal(err)
+	}
+	// Due the 2nd under the classic intervals; the stamp's UTC day would
+	// make that the 3rd.
+	classic, _, err := store.CompareSchedulers(evening.AddDate(0, 0, 1), 1)
+	if err != nil || classic != 1 {
+		t.Errorf("classic due on the 2nd: %d %v, want 1", classic, err)
 	}
 }
