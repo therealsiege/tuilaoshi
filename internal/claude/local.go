@@ -83,10 +83,15 @@ func LocalGrade(card model.Card, answer string, mode model.DrillMode) model.Dril
 	} else {
 		ok = got != "" && (got == plain(card.Chinese) || got == plain(card.Pinyin))
 	}
-	res := model.DrillResult{Correct: ok, Score: 1}
-	if ok {
-		res.Score = 4
-	}
+	res := model.DrillResult{Correct: ok, Score: localScore(ok)}
 	res.Feedback = "Checked without Claude: " + card.Chinese + " " + card.Pinyin + " · " + card.English
 	return res
+}
+
+// localScore is the score of an answer known only to be right or wrong.
+func localScore(correct bool) int {
+	if correct {
+		return 4
+	}
+	return 1
 }
