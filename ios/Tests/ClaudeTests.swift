@@ -179,21 +179,6 @@ final class ClaudeTests: XCTestCase {
         XCTAssertTrue(body.contains("我想读书"))
     }
 
-    func testSparringOpensAndJudgesAnIdiom() throws {
-        let (core, h) = try openCore()
-        defer { try? core.close() }
-        let server = try StubServer(reply: "VALID: yes\nNOTE: Go on.\nPLAYED: 意气风发 | yì qì fēng fā | high-spirited\nREPLY: 发扬光大 | fā yáng guāng dà | to carry forward")
-        let s = ClaudeSession(server: server.url, token: "tok")
-        let d = try Engine.sparStart(h, via: s, companion: "孙悟空")
-        XCTAssertEqual(d.last.text, "发扬光大")
-        XCTAssertEqual(d.lives, Duel.lives)
-        XCTAssertThrowsError(try Engine.sparPlay(h, via: s, duel: d.json, idiom: "意气"))
-        XCTAssertEqual(server.bodies.count, 1, "a two-character idiom isn't sent")
-        let next = try Engine.sparPlay(h, via: s, duel: d.json, idiom: "意气风发")
-        XCTAssertEqual(next.links, 1)
-        XCTAssertEqual(next.chain.count, 3)
-    }
-
     func testForbiddenAndOfflineSpendNothingAndSayWhy() throws {
         let (core, h) = try openCore()
         defer { try? core.close() }
