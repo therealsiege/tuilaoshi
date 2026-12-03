@@ -24,10 +24,15 @@ import (
 type Grader = camp.Grader
 
 type gradeMsg struct {
+	call     int             // the sending it answers
+	entry    wiki.DiaryEntry // what was sent: its text, date and day
 	score    int
 	feedback string
 	err      error
 }
+
+// ReplyTo makes the grade a ui.Reply: it reaches a diary that was left.
+func (gradeMsg) ReplyTo() ui.View { return ui.ViewDiary }
 
 // Model is the travel diary screen.
 type Model struct {
@@ -41,6 +46,7 @@ type Model struct {
 	day      int  // the day on the trail
 	written  bool // today's entry is in the diary
 	grading  bool
+	calls    int // entries sent, to tell whose a grade is
 	feedback string
 	passed   int // the grade of the entry written on this visit, 0 until it passes
 
@@ -75,10 +81,18 @@ func (m Model) Typing() bool { return !m.written }
 // Composing reports whether a pinyin is being turned into characters.
 func (m Model) Composing() bool { return m.input.Composing() }
 
+// NewJourney forgets an entry sent in the journey played before: its grade
+// isn't for this one's diary.
+func (m Model) NewJourney() Model {
+	m.calls++
+	m.grading = false
+	return m
+}
+
 // Refresh reloads the diary and the day on the trail, and opens today's
-// entry when it isn't written yet.
+// entry when it isn't written yet. An entry being read stays as it was sent.
 func (m Model) Refresh() (Model, tea.Cmd) {
-	m.note, m.feedback, m.passed, m.grading = "", "", 0, false
+	m.note, m.feedback, m.passed = "", "", 0
 	entries, err := m.store.Diary()
 	cleared, clearErr := m.store.ClearedStages()
 	t, _, trailErr := journey.LoadTrail(m.store, cleared)
@@ -89,7 +103,9 @@ func (m Model) Refresh() (Model, tea.Cmd) {
 		m.input.Blur()
 		return m, nil
 	}
-	m.input.Reset()
+	if !m.grading {
+		m.input.Reset()
+	}
 	return m, m.input.Focus()
 }
 
@@ -117,6 +133,8 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		return m, nil
 	case k.Type == tea.KeyEnter && !m.input.Composing():
 		return m.submit()
+	case m.grading:
+		return m, nil // what is being read can't change
 	}
 	var cmd tea.Cmd
 	m.input, cmd = m.input.Update(k)
@@ -134,16 +152,21 @@ func (m Model) submit() (Model, tea.Cmd) {
 		return m, nil
 	}
 	m.grading, m.feedback, m.note = true, "", ""
-	grader, prompt := m.grader, camp.DiaryTask(m.day)
+	m.calls++
+	grader, prompt, call := m.grader, camp.DiaryTask(m.day), m.calls
+	e := wiki.DiaryEntry{Date: m.now().Format("2006-01-02"), Day: m.day, Text: text}
 	return m, func() tea.Msg {
 		score, fb, err := grader(context.Background(), prompt, camp.DiaryCriteria, text)
-		return gradeMsg{score, fb, err}
+		return gradeMsg{call, e, score, fb, err}
 	}
 }
 
 // onGrade keeps a passing entry and lifts the party's spirits; one that
 // doesn't pass stays open to revise.
 func (m Model) onGrade(msg gradeMsg) Model {
+	if msg.call != m.calls {
+		return m
+	}
 	m.grading = false
 	if msg.err != nil {
 		m.note = "Couldn't reach Claude: " + msg.err.Error()
@@ -153,11 +176,15 @@ func (m Model) onGrade(msg gradeMsg) Model {
 	if msg.score == 0 {
 		return m
 	}
-	e := wiki.DiaryEntry{Date: m.now().Format("2006-01-02"), Day: m.day, Text: strings.TrimSpace(m.input.Value()), Score: msg.score, Feedback: msg.feedback}
+	e := msg.entry
+	e.Score, e.Feedback = msg.score, msg.feedback
 	m.loadErr = camp.KeepDiaryEntry(m.store, e)
 	m.entries = append(m.entries, e)
-	m.written, m.passed = true, msg.score
-	m.input.Blur()
+	m.passed = msg.score
+	m.input.Reset()
+	if m.written = e.Date == m.now().Format("2006-01-02"); m.written {
+		m.input.Blur()
+	}
 	return m
 }
 

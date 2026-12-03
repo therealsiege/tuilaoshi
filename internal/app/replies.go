@@ -14,6 +14,8 @@ func (m Model) deliver(msg ui.Reply) (tea.Model, tea.Cmd) {
 	switch msg.ReplyTo() {
 	case ui.ViewChat:
 		m.chat, cmd = m.chat.Update(msg)
+	case ui.ViewDiary:
+		m.diary, cmd = m.diary.Update(msg)
 	case ui.ViewWorld:
 		m.world, cmd = m.world.Update(msg)
 	}
