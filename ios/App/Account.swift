@@ -34,9 +34,18 @@ final class Account {
     /// What the app says when Claude is refused to an account not invited.
     nonisolated static let notInvited = "Claude features are for invited accounts."
 
+    /// This device's session token, or nil when signed out. Under -signed-out
+    /// (UI tests) it is nil whatever the Keychain holds, here and everywhere a
+    /// session is used: Engine.session, sync, the course and the mock test.
+    nonisolated static func storedToken(
+        arguments: [String] = ProcessInfo.processInfo.arguments, read: () -> String? = Keychain.read
+    ) -> String? {
+        arguments.contains("-signed-out") ? nil : read()
+    }
+
     /// Tests pass a remover that doesn't call the server.
     init(remove: @escaping Remover = Account.removeOnServer) {
-        token = Keychain.read()
+        token = Self.storedToken()
         claudeInvited = UserDefaults.standard.object(forKey: Self.invitedKey) as? Bool
         self.remove = remove
     }

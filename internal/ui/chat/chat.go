@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/therealsiege/tuilaoshi/internal/audio"
+	"github.com/therealsiege/tuilaoshi/internal/camp"
 	"github.com/therealsiege/tuilaoshi/internal/claude"
 	"github.com/therealsiege/tuilaoshi/internal/ui"
 	"github.com/therealsiege/tuilaoshi/internal/ui/input"
@@ -36,6 +36,7 @@ type Model struct {
 	claude   *claude.Client
 	tts      *audio.Client
 	ttsErr   error // why the last speech failed
+	callErr  error // why the last call to Claude failed
 	messages []Message
 	input    input.Model
 	viewport viewport.Model
@@ -49,7 +50,7 @@ type Model struct {
 func New(claudeClient *claude.Client, tts *audio.Client, dict *input.Dict) Model {
 	ti := input.NewWithDict(dict)
 	ti.SetPlaceholder("Type a message in Chinese or English...")
-	ti.SetCharLimit(500)
+	ti.SetCharLimit(camp.ChatLimit)
 	ti.SetWidth(60)
 
 	vp := viewport.New(80, 20)
@@ -74,6 +75,9 @@ type chatResponseMsg struct {
 	err     error
 }
 
+// ReplyTo makes the answer a ui.Reply: it reaches a chat that was left.
+func (chatResponseMsg) ReplyTo() ui.View { return ui.ViewChat }
+
 func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case initChatMsg:
@@ -84,11 +88,12 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		m.state = stateReady
 		var spokenText string
 		if msg.err != nil {
-			m.messages = append(m.messages, Message{
-				Role:    "assistant",
-				Content: fmt.Sprintf("Error: %v", msg.err),
-				Time:    time.Now(),
-			})
+			// The message goes back in the box to send again; the error is
+			// no part of the talk, which Claude is sent on each call.
+			last := len(m.messages) - 1
+			m.input.SetValue(m.messages[last].Content)
+			m.messages = m.messages[:last]
+			m.callErr = msg.err
 		} else {
 			m.messages = append(m.messages, Message{
 				Role:    "assistant",
@@ -103,7 +108,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		var cmds []tea.Cmd
 		cmds = append(cmds, focusCmd, textinput.Blink)
 		if spokenText != "" {
-			cmds = append(cmds, ui.SpeakCmd(m.tts, extractChinese(spokenText), "zh"))
+			cmds = append(cmds, ui.SpeakCmd(m.tts, camp.SpokenChinese(spokenText), "zh"))
 		}
 		return m, tea.Batch(cmds...)
 
@@ -124,8 +129,8 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			if m.state == stateWaiting {
 				return m, nil
 			}
-			text := strings.TrimSpace(m.input.Value())
-			if text == "" || !m.claude.Ready() {
+			text, err := camp.ChatText(m.input.Value())
+			if err != nil || !m.claude.Ready() {
 				return m, nil
 			}
 			m.messages = append(m.messages, Message{
@@ -134,6 +139,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 				Time:    time.Now(),
 			})
 			m.input.Reset()
+			m.callErr = nil
 			m.state = stateWaiting
 			m.refreshViewport()
 
@@ -178,6 +184,9 @@ func (m Model) View() string {
 		head.WriteString(ui.WarningStyle.Render(ui.WrapIndent("Chat with the tutor "+claude.NeedsKey+". Reviews and flashcards still work, checked without Claude.", m.width)) + "\n\n")
 	}
 	head.WriteString(ui.AudioError(m.ttsErr))
+	if m.callErr != nil {
+		head.WriteString(ui.WarningStyle.Render(ui.WrapIndent(fmt.Sprintf("Claude couldn't answer: %v. Press enter to send it again.", m.callErr), m.width)) + "\n\n")
+	}
 
 	contentWidth := m.width - 4
 	if contentWidth < 40 {
@@ -256,38 +265,4 @@ func (m Model) SetSize(w, h int) Model {
 	m.width = w
 	m.height = h
 	return m
-}
-
-// extractChinese pulls out Chinese character runs from mixed text for TTS.
-// Returns only the CJK portions joined by pauses, so the Chinese voice
-// doesn't attempt to read English words.
-func extractChinese(text string) string {
-	var segments []string
-	var current strings.Builder
-	inChinese := false
-
-	for _, r := range text {
-		isCJK := unicode.Is(unicode.Han, r) ||
-			unicode.Is(unicode.P, r) && inChinese // keep Chinese punctuation
-		if isCJK {
-			current.WriteRune(r)
-			inChinese = true
-		} else {
-			if inChinese && current.Len() > 0 {
-				seg := strings.TrimSpace(current.String())
-				if len([]rune(seg)) >= 2 { // skip single-char fragments
-					segments = append(segments, seg)
-				}
-				current.Reset()
-			}
-			inChinese = false
-		}
-	}
-	if current.Len() > 0 {
-		seg := strings.TrimSpace(current.String())
-		if len([]rune(seg)) >= 2 {
-			segments = append(segments, seg)
-		}
-	}
-	return strings.Join(segments, "。")
 }

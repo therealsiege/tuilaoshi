@@ -223,3 +223,53 @@ func TestEveryGateScreenFitsASmallWindow(t *testing.T) {
 		check("passed")
 	}
 }
+
+func TestALateGradeDoesNotPassTheNextGate(t *testing.T) {
+	m, _ := lairOpen(t)
+	m.grader = func(context.Context, string, string, string) (int, string, error) { return 2, "说得对。", nil }
+	open := func() {
+		m = m.openGate()
+		for round := 0; round < gateRounds-1; round++ {
+			m = pressAll(m, rightOrder(m.gate))
+		}
+	}
+	open()
+	m.gateIn.SetValue("悟空把金箍棒放进了耳朵里。")
+	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	open()
+	if m, _ = m.Update(cmd()); m.gate.passed() {
+		t.Error("a sentence from the gate left before passed this one")
+	}
+}
+
+// When Claude can't grade the sentence, ctrl+t makes the last round one
+// more of tiles, and laying them passes the gate.
+func TestTheTypedRoundCanBeLaidInTilesWhenClaudeIsAway(t *testing.T) {
+	m, _ := lairOpen(t)
+	m.grader = func(context.Context, string, string, string) (int, string, error) {
+		return 0, "", errors.New("offline")
+	}
+	m = m.openGate()
+	for round := 0; round < gateRounds-1; round++ {
+		m = pressAll(m, rightOrder(m.gate))
+	}
+	ctrlT := tea.KeyMsg{Type: tea.KeyCtrlT}
+	if m, _ = m.Update(ctrlT); !m.Typing() {
+		t.Fatal("ctrl+t before Claude failed shouldn't leave the typed round")
+	}
+	m.gateIn.SetValue("悟空把金箍棒放进了耳朵里。")
+	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, _ = m.Update(cmd())
+	if !strings.Contains(m.gate.note, "ctrl+t lays tiles instead") {
+		t.Fatalf("the failure should offer tiles: %q", m.gate.note)
+	}
+	m, _ = m.Update(ctrlT)
+	if m.Typing() || m.gate.typed() || len(m.gate.tiles) == 0 {
+		t.Fatalf("tiles instead: typing %v, typed %v, tiles %v", m.Typing(), m.gate.typed(), m.gate.tiles)
+	}
+	m = pressAll(m, rightOrder(m.gate))
+	if !m.gate.passed() {
+		t.Error("laying the last sentence should pass the gate")
+	}
+}

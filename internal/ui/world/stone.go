@@ -49,9 +49,10 @@ func (m Model) updateStone(k tea.KeyMsg) (Model, tea.Cmd) {
 			return m, nil
 		}
 		if err := town.OpenStone(m.store, t, m.hinted); err != nil {
-			m.loadErr = err
+			m.loadErr = err // not saved: try again
+			return m, nil
 		}
-		m.answered, m.note = 1, ""
+		m.answered, m.note, m.loadErr = 1, "", nil
 		m.input.Blur()
 		return m, nil
 	}
@@ -89,9 +90,7 @@ func (m Model) stoneView() string {
 
 // noted shows what a town rule said, keeping any error for the status line.
 func (m Model) noted(note string, err error) Model {
-	if err != nil {
-		m.loadErr = err
-	}
+	m.loadErr = err
 	if note != "" {
 		m.note = note
 	}

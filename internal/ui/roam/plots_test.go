@@ -121,3 +121,16 @@ func TestTheOverheardDemonsScreen(t *testing.T) {
 	m = answer(m, true)
 	uitest.Golden(t, "overheard-forewarned", m.View())
 }
+
+// A choice that couldn't be saved is still to be made.
+func TestAChoiceThatCouldntBeSavedStaysOpen(t *testing.T) {
+	m := harm(roadWith(t, 0, 0))
+	food := m.trail.Food
+	if err := m.store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = m.Update(press("1"))
+	if m.event == nil || m.event.chose != -1 || m.loadErr == nil || m.trail.Food != food {
+		t.Errorf("event %+v, error %v, food %d was %d", m.event, m.loadErr, m.trail.Food, food)
+	}
+}

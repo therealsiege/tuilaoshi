@@ -29,7 +29,11 @@ func (c *Client) WriteGazette(ctx context.Context, facts string) (string, string
 	if err != nil {
 		return "", "", fmt.Errorf("claude gazette: %w", err)
 	}
-	return ParseGazette(extractText(msg))
+	text, err := wholeText(msg)
+	if err != nil {
+		return "", "", fmt.Errorf("claude gazette: %w", err)
+	}
+	return ParseGazette(text)
 }
 
 // ParseGazette reads the TEXT and ENGLISH of an issue, each of which may

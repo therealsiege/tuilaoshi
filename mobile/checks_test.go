@@ -1,6 +1,7 @@
 package mobile
 
 import (
+	"errors"
 	"math/rand"
 	"os"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/therealsiege/tuilaoshi/internal/assess"
+	"github.com/therealsiege/tuilaoshi/internal/claude/claudetest"
 	"github.com/therealsiege/tuilaoshi/internal/ui/uitest"
 	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
@@ -188,7 +190,47 @@ func TestTheMockTestIsSatWithoutVoiceOrServer(t *testing.T) {
 	}
 }
 
+func TestASittingThatCantBeSavedIsTriedAgain(t *testing.T) {
+	fixMock(t)
+	c := openWiki(t, uitest.MockTestPages())
+	save := saveMock
+	t.Cleanup(func() { saveMock = save })
+	saveMock = func(*wiki.Store, wiki.MockSitting) error { return errors.New("disk full") }
+	m := must[mockOut](t)(c.StartMock(4, false, false))
+	for i := 0; !m.Done && i < 100; i++ {
+		if it := c.tests.sitting.Current(); it.Kind == assess.Tiles {
+			m = must[mockOut](t)(c.MockPlace(len(c.tests.sitting.Placed)))
+		} else {
+			m = must[mockOut](t)(c.MockChoose(it.Correct))
+		}
+	}
+	if !m.Done || m.SaveErr == "" || len(m.Past) != 0 {
+		t.Fatalf("a sitting that can't be saved: %+v", m)
+	}
+	if m = must[mockOut](t)(c.MockTest()); m.SaveErr == "" {
+		t.Error("still unsaved, and it doesn't say so")
+	}
+	saveMock = save
+	for range 2 { // and only once
+		if m = must[mockOut](t)(c.MockTest()); m.SaveErr != "" || !m.Done || len(m.Past) != 1 {
+			t.Errorf("tried again: %+v", m)
+		}
+	}
+}
+
 func TestTheWrittenSentenceUnreachedIsNotCounted(t *testing.T) {
+	ungraded(t, "http://127.0.0.1:1")
+}
+
+func TestTheWrittenSentenceWithoutAReadableGradeIsNotCounted(t *testing.T) {
+	ungraded(t, claudetest.New(t, "").URL)
+	ungraded(t, claudetest.New(t, "I can't grade this.").URL)
+}
+
+// ungraded sits a mock test whose sentence goes to a server that gives no
+// grade.
+func ungraded(t *testing.T, server string) {
+	t.Helper()
 	fixMock(t)
 	c := openWiki(t, uitest.MockTestPages())
 	m := must[mockOut](t)(c.StartMock(4, true, true))
@@ -206,11 +248,42 @@ func TestTheWrittenSentenceUnreachedIsNotCounted(t *testing.T) {
 	if _, err := c.MockChoose(0); err == nil {
 		t.Error("a sentence is not chosen")
 	}
-	m = must[mockOut](t)(c.GradeMock("http://127.0.0.1:1", "tok", "我推荐这本书。"))
+	m = must[mockOut](t)(c.GradeMock(server, "tok", "我推荐这本书。"))
 	if !m.Done || !strings.Contains(m.Last, "isn't counted") || m.Sections[assess.Writing].Skipped {
-		t.Fatalf("an unreachable server: %+v", m)
+		t.Fatalf("no grade from %s: %+v", server, m)
 	}
 	if got := c.tests.sitting.Scores[assess.Writing].Max; got != assess.TileItems {
 		t.Errorf("writing out of %d: the sentence should leave the marks", got)
+	}
+}
+
+func TestALevelCheckThatFailedToSaveIsSavedAgain(t *testing.T) {
+	c := openWiki(t, uitest.MockTestPages())
+	if _, err := c.SaveCheckAgain(); err == nil {
+		t.Error("saved a check that wasn't taken")
+	}
+	page := filepath.Join(c.store.Dir, "overview.md")
+	good := []byte("# Overview\n\n## Current Level Assessment\n\n## Roadmap\n")
+	if err := os.RemoveAll(page); err != nil {
+		t.Fatal(err)
+	}
+	q := must[checkOut](t)(c.StartCheck())
+	for i := 0; !q.Finished && i < 50; i++ {
+		q = must[checkOut](t)(c.CheckAnswer(c.tests.check.Question.Correct))
+	}
+	if !q.Finished || q.SaveError == "" {
+		t.Fatalf("a check that can't be saved says so: %+v", q)
+	}
+	if q = must[checkOut](t)(c.SaveCheckAgain()); q.SaveError == "" {
+		t.Error("it still can't be saved")
+	}
+	if err := os.WriteFile(page, good, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if q = must[checkOut](t)(c.SaveCheckAgain()); q.SaveError != "" || len(q.Results) == 0 {
+		t.Errorf("saved again: %+v", q)
+	}
+	if p, err := c.store.ReadPage("overview.md"); err != nil || !strings.Contains(p.Body, "| Vocabulary (passive) | HSK4+") {
+		t.Errorf("overview.md %v:\n%s", err, p.Body)
 	}
 }

@@ -16,7 +16,7 @@ import (
 func (m Model) startSession() Model {
 	m.session = model.Session{StartedAt: time.Now(), Type: "battle"}
 	m.reviewed = map[string]bool{}
-	m.saved = false
+	m.saved, m.fell = false, false
 	m.saveErr = nil
 	m.earned, m.bonded, m.loot = wiki.Wallet{}, nil, nil
 	return m

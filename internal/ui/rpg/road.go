@@ -65,12 +65,23 @@ func (m *Model) keepWounds() {
 	}
 }
 
-// fall ends a lost road battle: the companions carry the pilgrim back to
-// the last town passed in the region (or its start) to wake with half HP.
-func (m Model) fall() (Model, tea.Cmd) {
-	err := fight.Fall(m.store, m.battle)
-	if err != nil {
+// carry ends a lost road battle, once: the companions carry the pilgrim back
+// to the last town passed in the region (or its start) to wake with half HP.
+func (m *Model) carry() {
+	if !m.road || m.fell {
+		return
+	}
+	if err := fight.Fall(m.store, m.battle); err != nil {
 		m.saveErr = err
+		return
+	}
+	m.fell = true
+}
+
+// fall leaves a lost road battle for the map, where the pilgrim wakes; if
+// the fall couldn't be saved, it tries again and stays until it is.
+func (m Model) fall() (Model, tea.Cmd) {
+	if m.carry(); !m.fell {
 		return m, nil
 	}
 	return m, ui.SwitchTo(ui.ViewMap)

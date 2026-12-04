@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 
@@ -30,6 +31,18 @@ var ErrServerCap = errors.New("today's Claude limit on the game's server is reac
 // ErrSignedOut is returned when the game's server refuses this device's
 // session (401).
 var ErrSignedOut = errors.New("the game's server didn't accept this device's sign-in; sign in again")
+
+// ErrInvitedOnly is returned when the game's server keeps Claude for
+// invited accounts and this one isn't (403).
+var ErrInvitedOnly = errors.New("the game's server keeps Claude features for invited accounts")
+
+// ErrOffline is returned when the game's server can't be reached at all,
+// so nothing was asked of Claude.
+var ErrOffline = errors.New("can't reach the game's server: check the connection (nothing was spent)")
+
+// ErrCutOff is returned when the server's stream ends before Claude's
+// reply does, so part of it is missing.
+var ErrCutOff = errors.New("the reply from Claude was cut off; try again")
 
 // NewServer creates a client that reaches Claude through the game's server
 // at base, signed in with token. A nil httpClient uses the SDK's own.
@@ -141,6 +154,7 @@ func gather(resp *http.Response) (*http.Response, error) {
 	defer resp.Body.Close() //nolint:errcheck // read in full
 	dec := ssestream.NewDecoder(resp)
 	var msg anthropic.Message
+	whole := false
 	for dec.Next() {
 		ev := dec.Event()
 		switch ev.Type {
@@ -148,6 +162,8 @@ func gather(resp *http.Response) (*http.Response, error) {
 			continue
 		case "error":
 			return reply(resp, http.StatusBadGateway, ev.Data), nil
+		case "message_stop":
+			whole = true
 		}
 		var e anthropic.MessageStreamEventUnion
 		if err := json.Unmarshal(ev.Data, &e); err != nil {
@@ -162,6 +178,9 @@ func gather(resp *http.Response) (*http.Response, error) {
 	}
 	if msg.ID == "" {
 		return nil, errors.New("the game's server sent no reply from Claude")
+	}
+	if !whole {
+		return nil, ErrCutOff
 	}
 	type block struct {
 		Type string `json:"type"`
@@ -209,6 +228,10 @@ func reply(orig *http.Response, status int, body []byte) *http.Response {
 func serverError(err error) error {
 	var apiErr *anthropic.Error
 	if !errors.As(err, &apiErr) {
+		var netErr net.Error
+		if errors.As(err, &netErr) {
+			return fmt.Errorf("%w (%v)", ErrOffline, netErr)
+		}
 		return err
 	}
 	var body struct {
@@ -231,6 +254,8 @@ func serverError(err error) error {
 		return ErrServerCap
 	case http.StatusUnauthorized:
 		return ErrSignedOut
+	case http.StatusForbidden:
+		return ErrInvitedOnly
 	}
 	if msg != "" {
 		return fmt.Errorf("the game's server: %s (%d)", msg, apiErr.StatusCode)
