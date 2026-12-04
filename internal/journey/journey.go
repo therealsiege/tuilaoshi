@@ -191,7 +191,7 @@ func Calculate(store *wiki.Store) (State, error) {
 		NextBoss:     nextBoss,
 		Artifacts:    buildArtifacts(mastered, streak),
 		Quests:       buildQuests(mastered, streak, nextBoss),
-		Achievements: buildAchievements(studyStats{mastered, totalReviewed, streak, noLeech, habits, readCharSets(pages)}),
+		Achievements: buildAchievements(studyStats{mastered, totalReviewed, streak, noLeech, habits, readCharSets(pages), cleared}),
 		Lore:         buildLore(progress.Tribulation),
 	}, nil
 }
