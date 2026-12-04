@@ -87,6 +87,9 @@ func (m Model) Refresh() Model {
 		n, err := m.store.AddFestivalWords(words, m.now())
 		m.added = n
 		m.loadErr = errors.Join(m.loadErr, err)
+		if m.loadErr == nil {
+			m = m.claim()
+		}
 	}
 	return m
 }
@@ -152,27 +155,43 @@ func (m Model) updateQuestion(k tea.KeyMsg) Model {
 	if len(s) != 1 || s[0] < '1' || int(s[0]-'1') >= len(m.choices) {
 		return m
 	}
-	m.answered = int(s[0] - '1')
+	picked := int(s[0] - '1')
 	id := m.questID(m.asking)
-	if m.answered != m.right {
-		if err := m.store.FailQuest(id, m.now()); err != nil {
-			m.loadErr = err
-		}
+	var err error
+	if picked != m.right {
+		err = m.store.FailQuest(id, m.now())
+	} else {
+		err = m.store.FinishQuest(id, wiki.Wallet{Tongqian: QuestionPay})
+	}
+	if err != nil {
+		m.note = fmt.Sprintf("Not saved: %v. Answer again.", err)
 		return m
 	}
-	if err := m.store.FinishQuest(id, wiki.Wallet{Tongqian: QuestionPay}); err != nil {
-		m.loadErr = err
+	m.answered, m.note = picked, ""
+	if picked != m.right {
 		return m
 	}
 	m.states[id] = wiki.QuestDone
+	return m.claim()
+}
+
+// claim pays the festival's reward once every question is answered. One
+// that can't be saved is claimed again when the screen is next refreshed.
+func (m Model) claim() Model {
+	if m.claimed {
+		return m
+	}
 	for i := range m.occ.Questions {
 		if m.states[m.questID(i)] != wiki.QuestDone {
 			return m
 		}
 	}
-	if paid, err := m.store.Claim("festival:"+m.occ.Year(), wiki.Wallet{Tongqian: FestivalPay, Yuanbao: FestivalIngots}); err != nil {
-		m.loadErr = err
-	} else if paid {
+	paid, err := m.store.Claim("festival:"+m.occ.Year(), wiki.Wallet{Tongqian: FestivalPay, Yuanbao: FestivalIngots})
+	switch {
+	case err != nil:
+		m.note = fmt.Sprintf("The festival's reward wasn't saved: %v. Open Festivals again to try again.", err)
+	case paid:
+		m.claimed = true
 		m.note = fmt.Sprintf("%s快乐! The festival's reward: +%d 铜钱 +%d 元宝", m.occ.Name, FestivalPay, FestivalIngots)
 	}
 	return m
