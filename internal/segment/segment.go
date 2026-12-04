@@ -16,8 +16,10 @@ type Token struct {
 }
 
 // Split splits a line into tokens, taking the longest known word at each
-// point. Unknown Chinese characters become one-character words; anything
-// else is grouped into non-word runs.
+// point. A known word may mix Chinese with ASCII letters and digits (4S店,
+// B超, 生成式AI), but never cuts a run of letters or digits in two. Unknown
+// Chinese characters become one-character words; anything else is grouped
+// into non-word runs.
 func Split(line string, known map[string]bool) []Token {
 	runes := []rune(line)
 	longest := 0 // the longest known word, in characters
@@ -33,19 +35,26 @@ func Split(line string, known map[string]bool) []Token {
 		}
 	}
 	for i := 0; i < len(runes); {
-		if !unicode.Is(unicode.Han, runes[i]) {
+		han := unicode.Is(unicode.Han, runes[i])
+		n := 0
+		if han || isAlnum(runes[i]) && (i == 0 || !isAlnum(runes[i-1])) {
+			for l := min(longest, len(runes)-i); l > 1; l-- {
+				w := runes[i : i+l]
+				if wordShape(w) && (i+l == len(runes) || !isAlnum(w[l-1]) || !isAlnum(runes[i+l])) && known[string(w)] {
+					n = l
+					break
+				}
+			}
+		}
+		if n == 0 && han {
+			n = 1
+		}
+		if n == 0 {
 			other.WriteRune(runes[i])
 			i++
 			continue
 		}
 		flush()
-		n := 1
-		for l := min(longest, len(runes)-i); l > 1; l-- {
-			if allHan(runes[i:i+l]) && known[string(runes[i:i+l])] {
-				n = l
-				break
-			}
-		}
 		tokens = append(tokens, Token{Text: string(runes[i : i+n]), Word: true})
 		i += n
 	}
@@ -53,11 +62,21 @@ func Split(line string, known map[string]bool) []Token {
 	return tokens
 }
 
-func allHan(rs []rune) bool {
+// wordShape reports whether rs can be a known word: Chinese characters,
+// with or without ASCII letters and digits, and at least one character.
+func wordShape(rs []rune) bool {
+	han := false
 	for _, r := range rs {
-		if !unicode.Is(unicode.Han, r) {
+		switch {
+		case unicode.Is(unicode.Han, r):
+			han = true
+		case !isAlnum(r):
 			return false
 		}
 	}
-	return true
+	return han
+}
+
+func isAlnum(r rune) bool {
+	return r < utf8.RuneSelf && (unicode.IsLetter(r) || unicode.IsDigit(r))
 }
