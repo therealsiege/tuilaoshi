@@ -256,3 +256,34 @@ func ungraded(t *testing.T, server string) {
 		t.Errorf("writing out of %d: the sentence should leave the marks", got)
 	}
 }
+
+func TestALevelCheckThatFailedToSaveIsSavedAgain(t *testing.T) {
+	c := openWiki(t, uitest.MockTestPages())
+	if _, err := c.SaveCheckAgain(); err == nil {
+		t.Error("saved a check that wasn't taken")
+	}
+	page := filepath.Join(c.store.Dir, "overview.md")
+	good := []byte("# Overview\n\n## Current Level Assessment\n\n## Roadmap\n")
+	if err := os.RemoveAll(page); err != nil {
+		t.Fatal(err)
+	}
+	q := must[checkOut](t)(c.StartCheck())
+	for i := 0; !q.Finished && i < 50; i++ {
+		q = must[checkOut](t)(c.CheckAnswer(c.tests.check.Question.Correct))
+	}
+	if !q.Finished || q.SaveError == "" {
+		t.Fatalf("a check that can't be saved says so: %+v", q)
+	}
+	if q = must[checkOut](t)(c.SaveCheckAgain()); q.SaveError == "" {
+		t.Error("it still can't be saved")
+	}
+	if err := os.WriteFile(page, good, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if q = must[checkOut](t)(c.SaveCheckAgain()); q.SaveError != "" || len(q.Results) == 0 {
+		t.Errorf("saved again: %+v", q)
+	}
+	if p, err := c.store.ReadPage("overview.md"); err != nil || !strings.Contains(p.Body, "| Vocabulary (passive) | HSK4+") {
+		t.Errorf("overview.md %v:\n%s", err, p.Body)
+	}
+}

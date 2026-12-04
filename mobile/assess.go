@@ -101,6 +101,20 @@ func (c *Core) CheckAnswer(i int) (string, error) {
 	return c.checkJSON()
 }
 
+// SaveCheckAgain saves a finished check whose save failed and returns the
+// results again, with why when it still can't be saved.
+func (c *Core) SaveCheckAgain() (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if ch := c.tests.check; ch == nil || !ch.Done() {
+		return "", errNoCheck
+	}
+	if c.tests.saveErr != nil {
+		c.saveCheck()
+	}
+	return c.checkJSON()
+}
+
 // MarkKnown marks the characters and words at or below the levels found
 // as known: they leave today's reviews and come back over two months.
 func (c *Core) MarkKnown() (string, error) {
