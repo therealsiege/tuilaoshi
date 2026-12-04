@@ -27,6 +27,10 @@ CREATE TABLE IF NOT EXISTS docs (
 	body    TEXT NOT NULL,    -- its YAML
 	updated TEXT NOT NULL     -- RFC 3339
 );
+CREATE TABLE IF NOT EXISTS deletions (
+	name TEXT PRIMARY KEY, -- a deleted save's doc (deletions.go)
+	at   TEXT NOT NULL     -- RFC 3339
+);
 CREATE TABLE IF NOT EXISTS schedules (
 	card_id         TEXT PRIMARY KEY, -- a page path, or path#word for a vocabulary row
 	introduced      TEXT NOT NULL DEFAULT '',

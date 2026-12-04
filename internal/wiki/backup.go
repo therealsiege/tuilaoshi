@@ -130,6 +130,18 @@ func (s *Store) Export(dir string) error {
 	if err := writeExport(dir, exportUpdated, data); err != nil {
 		return err
 	}
+	deleted, err := s.deletions()
+	if err != nil {
+		return err
+	}
+	if len(deleted) > 0 {
+		if data, err = yaml.Marshal(deleted); err != nil {
+			return err
+		}
+		if err := writeExport(dir, exportDeleted, data); err != nil {
+			return err
+		}
+	}
 	return s.exportReviews(db, filepath.Join(dir, exportReviews))
 }
 
@@ -200,6 +212,11 @@ func (s *Store) importFolder(dir string, merge bool) error {
 			return fmt.Errorf("import %s: %w", exportUpdated, err)
 		}
 	}
+	if merge {
+		if err := mergeDeletions(tx, dir); err != nil {
+			return err
+		}
+	}
 	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
@@ -209,7 +226,7 @@ func (s *Store) importFolder(dir string, merge bool) error {
 			return err
 		}
 		name := filepath.ToSlash(rel)
-		if name == exportSchedules || name == exportUpdated || name == exportReviews || !strings.HasSuffix(name, ".yaml") {
+		if name == exportSchedules || name == exportUpdated || name == exportReviews || name == exportDeleted || !strings.HasSuffix(name, ".yaml") {
 			return nil
 		}
 		body, err := os.ReadFile(path)
