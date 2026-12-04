@@ -204,6 +204,10 @@ func (m Model) viewMockDone() string {
 		b.WriteString(ui.WrapIndent(assess.Verdict(t.Test.Level, t.Passed, t.Estimate), m.width) + "\n\n")
 	}
 	b.WriteString(m.viewSittings())
-	b.WriteString(ui.HelpStyle.Render("  m another sitting · enter dashboard · esc back"))
+	help := "  m another sitting · enter dashboard · esc back"
+	if t.unsaved != nil {
+		help = "  s save again · " + help[2:]
+	}
+	b.WriteString(ui.HelpStyle.Render(help))
 	return b.String()
 }
