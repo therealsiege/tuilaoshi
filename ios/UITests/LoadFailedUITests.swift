@@ -7,7 +7,7 @@ final class LoadFailedUITests: XCTestCase {
     func testAScreenThatCantLoadSaysWhy() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-fresh-progress", "-quiet", "-signed-out", "-fail-load", "ProgressReport,SpiderWeb,Today,CampFights,Trail"]
+        app.launchArguments = ["-fresh-progress", "-quiet", "-signed-out", "-fail-load", "ProgressReport,SpiderWeb,Today,CampFights,Trail,Array<DiaryEntry>"]
         app.launch()
         XCTAssertTrue(app.staticTexts["camp.due"].waitForExistence(timeout: 30))
 
@@ -30,6 +30,17 @@ final class LoadFailedUITests: XCTestCase {
             XCTAssertTrue(label.waitForExistence(timeout: 10), "\(what), tried again")
             app.navigationBars.buttons.element(boundBy: 0).tap()
         }
+
+        // The diary: the reason, rather than an empty diary to write in.
+        let diary = app.buttons["paper.diary"]
+        for _ in 0..<8 where !(diary.exists && diary.isHittable) { app.swipeDown() }
+        diary.tap()
+        let unread = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "The diary didn't load. The journey isn't open")).firstMatch
+        XCTAssertTrue(unread.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Writing an entry")).firstMatch.exists)
+        app.buttons["note.retry"].firstMatch.tap()
+        XCTAssertTrue(unread.waitForExistence(timeout: 10))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
 
         // The road opens without its trail, and says so.
         let door = app.buttons["door.road"]
