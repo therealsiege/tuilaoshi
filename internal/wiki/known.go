@@ -1,8 +1,11 @@
 package wiki
 
 import (
+	"fmt"
 	"hash/fnv"
 	"time"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/therealsiege/tuilaoshi/internal/model"
 )
@@ -21,11 +24,23 @@ const (
 
 // MarkKnown gives cards never reviewed in the game a known word's
 // schedule and returns how many it changed; reviewed cards keep theirs.
-// It also records that the level check was taken.
+// It also records that the level check was taken; on an error nothing is
+// changed.
 func (s *Store) MarkKnown(cards []model.Card, now time.Time) (int, error) {
 	seen, err := s.reviewed()
 	if err != nil {
 		return 0, err
+	}
+	// The level check is recorded as taken in the same transaction, so a
+	// failure leaves nothing marked.
+	rec, err := s.readStudy()
+	if err != nil {
+		return 0, err
+	}
+	rec.Assessed = now.Format(dateFmt)
+	study, err := yaml.Marshal(rec)
+	if err != nil {
+		return 0, fmt.Errorf("encode %s: %w", studyFile, err)
 	}
 	db, err := s.progress()
 	if err != nil {
@@ -50,10 +65,13 @@ func (s *Store) MarkKnown(cards []model.Card, now time.Time) (int, error) {
 		}
 		n++
 	}
+	if err := putDoc(tx, studyFile, study); err != nil {
+		return 0, err
+	}
 	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
-	return n, s.MarkAssessed(now)
+	return n, nil
 }
 
 // MarkAssessed records that the level check was taken.

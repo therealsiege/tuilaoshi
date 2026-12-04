@@ -163,7 +163,14 @@ func (s *Store) writeDoc(name string, body []byte) error {
 	if err != nil {
 		return err
 	}
-	_, err = db.Exec(`INSERT INTO docs (name, body, updated) VALUES (?, ?, ?)
+	return putDoc(db, name, body)
+}
+
+// putDoc saves a doc through db or inside a transaction.
+func putDoc(ex interface {
+	Exec(query string, args ...any) (sql.Result, error)
+}, name string, body []byte) error {
+	_, err := ex.Exec(`INSERT INTO docs (name, body, updated) VALUES (?, ?, ?)
 		ON CONFLICT(name) DO UPDATE SET body = excluded.body, updated = excluded.updated`,
 		name, string(body), time.Now().Format(time.RFC3339))
 	if err != nil {
