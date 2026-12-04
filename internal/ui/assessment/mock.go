@@ -259,11 +259,16 @@ func (m Model) mockKey(k tea.KeyMsg) (Model, tea.Cmd) {
 		}
 		return m, nil
 	case phaseMockDone:
+		if k.String() == "s" || k.String() == "m" || key.Matches(k, m.gkeys.Enter) {
+			// A sitting that couldn't be saved is saved before going on,
+			// and kept here while it still can't be.
+			if m = m.saveSitting(); m.mock.unsaved != nil {
+				return m, nil
+			}
+		}
 		switch {
 		case k.String() == "m":
 			return m.openMock(), nil
-		case k.String() == "s":
-			return m.saveSitting(), nil
 		case key.Matches(k, m.gkeys.Enter):
 			return m, ui.SwitchTo(ui.ViewDashboard)
 		}
