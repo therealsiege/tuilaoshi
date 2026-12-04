@@ -208,7 +208,11 @@ func (c *Client) DecomposeCharacters(ctx context.Context, chars []string) (map[s
 	if err != nil {
 		return nil, fmt.Errorf("claude decompose: %w", err)
 	}
-	return ParseComponents(extractText(msg), chars), nil
+	text, err := wholeText(msg)
+	if err != nil {
+		return nil, fmt.Errorf("claude decompose: %w", err)
+	}
+	return ParseComponents(text, chars), nil
 }
 
 // ParseComponents reads "河 氵 可" lines for the characters asked about.

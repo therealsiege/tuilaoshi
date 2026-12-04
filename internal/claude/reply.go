@@ -20,3 +20,17 @@ func replyText(msg *anthropic.Message) (string, error) {
 	}
 	return text, nil
 }
+
+// ErrNotWhole is a reply Claude stopped partway: at its length limit, or by
+// declining to go on.
+var ErrNotWhole = errors.New("the reply from Claude stopped partway; try again")
+
+// wholeText is a reply's text for callers that keep it, or ErrNotWhole when
+// part of it is missing.
+func wholeText(msg *anthropic.Message) (string, error) {
+	switch msg.StopReason {
+	case anthropic.StopReasonMaxTokens, anthropic.StopReasonModelContextWindowExceeded, anthropic.StopReasonRefusal:
+		return "", ErrNotWhole
+	}
+	return extractText(msg), nil
+}
