@@ -54,6 +54,10 @@ CREATE TABLE IF NOT EXISTS usage (
 	output INTEGER NOT NULL DEFAULT 0,
 	PRIMARY KEY (day, model)
 );
+CREATE TABLE IF NOT EXISTS uploads (
+	device  TEXT PRIMARY KEY, -- the name this install syncs under
+	updated TEXT NOT NULL     -- when the server took its last upload, as the server gave it
+);
 `
 
 // progress opens the progress file, creating it on first use and bringing
