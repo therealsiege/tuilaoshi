@@ -20,7 +20,7 @@ func (m Model) startJourney() (tea.Model, tea.Cmd) {
 			}
 		}
 	}
-	m.world = m.world.Refresh()
+	m.world = m.world.NewJourney()
 	return m, ui.SwitchTo(ui.ViewMap)
 }
 
@@ -29,6 +29,17 @@ func (m Model) enterTown(id string) (tea.Model, tea.Cmd) {
 	m.currentView = ui.ViewWorld
 	m.world = m.world.Refresh().OpenTown(id)
 	return m, nil
+}
+
+// Leave keeps the answers given so far on a screen left, or the game quit,
+// before its session ends.
+func (m Model) Leave() Model {
+	m.tts.Stop()
+	m.review, m.drill = m.review.Leave(), m.drill.Leave()
+	if m.currentView == ui.ViewBattle {
+		m.battle = m.battle.Leave()
+	}
+	return m
 }
 
 // isInputComposing checks if the current view's input is in Chinese composition mode.

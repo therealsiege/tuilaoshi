@@ -18,6 +18,20 @@ func TestContentLoads(t *testing.T) {
 	}
 }
 
+// A key the game has no field for is lost content: often a value with an
+// unquoted ", " in a flow mapping, which YAML splits into another key.
+func TestContentFilesHaveOnlyKnownKeys(t *testing.T) {
+	for _, name := range ContentFileNames() {
+		data, err := contentFS.ReadFile("content/" + name + ".yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := DecodeContentFile(name, data); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
 func TestTribulationsAreTheEightyOne(t *testing.T) {
 	if len(content.Tribulations) != 81 {
 		t.Fatalf("%d tribulations, want 81", len(content.Tribulations))

@@ -3,7 +3,6 @@ package claude
 import (
 	"context"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/anthropics/anthropic-sdk-go"
@@ -104,7 +103,7 @@ func (c *Client) EvaluateDrill(ctx context.Context, card model.Card, userAnswer 
 	}
 
 	response := extractText(msg)
-	return parseDrillResponse(response), nil
+	return parseDrillResponse(response)
 }
 
 // Chat sends a message in a conversational Mandarin practice session.
@@ -115,7 +114,7 @@ func (c *Client) Chat(ctx context.Context, history []ChatMessage, userMessage st
 // ChatAs is Chat with another system prompt, such as a companion's voice.
 func (c *Client) ChatAs(ctx context.Context, system string, history []ChatMessage, userMessage string) (string, error) {
 	var messages []anthropic.MessageParam
-	for _, h := range history {
+	for _, h := range recent(history, len([]rune(system))+len([]rune(userMessage))) {
 		if h.Role == "user" {
 			messages = append(messages, anthropic.NewUserMessage(anthropic.NewTextBlock(h.Content)))
 		} else {
@@ -136,7 +135,31 @@ func (c *Client) ChatAs(ctx context.Context, system string, history []ChatMessag
 		return "", fmt.Errorf("claude chat: %w", err)
 	}
 
-	return extractText(msg), nil
+	return replyText(msg)
+}
+
+// The most of a talk sent with a message, inside what the game's server
+// takes (200 messages and 400,000 characters; see web/lib/claude.ts).
+const (
+	talkMessages = 180
+	talkChars    = 200_000
+)
+
+// recent is the latest part of a talk that fits beside used characters,
+// starting with the learner, as a request must.
+func recent(history []ChatMessage, used int) []ChatMessage {
+	start := len(history)
+	for start > 0 && len(history)-start < talkMessages {
+		used += len([]rune(history[start-1].Content))
+		if used > talkChars {
+			break
+		}
+		start--
+	}
+	for start > 0 && start < len(history) && history[start].Role != "user" {
+		start++
+	}
+	return history[start:]
 }
 
 const writingSystemPrompt = `You grade a short piece of Chinese writing by a learner reactivating rusty university Mandarin (around HSK3-4). Be fair and encouraging, not picky about style.
@@ -168,25 +191,7 @@ func (c *Client) GradeWriting(ctx context.Context, task, criteria, answer string
 	if err != nil {
 		return 0, "", fmt.Errorf("claude writing grade: %w", err)
 	}
-	score, feedback := ParseWritingGrade(extractText(msg))
-	return score, feedback, nil
-}
-
-// ParseWritingGrade reads the SCORE and FEEDBACK lines of a writing grade.
-func ParseWritingGrade(response string) (score int, feedback string) {
-	for _, line := range strings.Split(response, "\n") {
-		line = strings.TrimSpace(line)
-		if v, ok := strings.CutPrefix(line, "SCORE:"); ok {
-			if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n >= 0 && n <= 2 {
-				score = n
-			}
-		} else if v, ok := strings.CutPrefix(line, "FEEDBACK:"); ok {
-			feedback = strings.TrimSpace(v)
-		} else if feedback != "" && line != "" {
-			feedback += " " + line
-		}
-	}
-	return score, feedback
+	return ParseWritingGrade(extractText(msg))
 }
 
 const decomposeSystemPrompt = `You split simplified Chinese characters into their top-level written components: the two or three parts a learner sees first, each itself a character or radical, which together are exactly the whole character. Use simplified forms only. Examples: 河 氵 可; 想 相 心; 好 女 子; 森 木 木 木; 语 讠 吾; 草 艹 早; 闻 门 耳; 宫 宀 吕; 选 辶 先; 邻 令 阝; 爷 父 卩; 器 吅 犬 吅; 睡 目 垂; 赛 宀 共 贝.
@@ -203,7 +208,11 @@ func (c *Client) DecomposeCharacters(ctx context.Context, chars []string) (map[s
 	if err != nil {
 		return nil, fmt.Errorf("claude decompose: %w", err)
 	}
-	return ParseComponents(extractText(msg), chars), nil
+	text, err := wholeText(msg)
+	if err != nil {
+		return nil, fmt.Errorf("claude decompose: %w", err)
+	}
+	return ParseComponents(text, chars), nil
 }
 
 // ParseComponents reads "河 氵 可" lines for the characters asked about.
@@ -243,7 +252,7 @@ func (c *Client) Explain(ctx context.Context, topic string) (string, error) {
 		return "", fmt.Errorf("claude explain: %w", err)
 	}
 
-	return extractText(msg), nil
+	return replyText(msg)
 }
 
 func extractText(msg *anthropic.Message) string {
@@ -254,30 +263,4 @@ func extractText(msg *anthropic.Message) string {
 		}
 	}
 	return strings.Join(parts, "\n")
-}
-
-func parseDrillResponse(response string) model.DrillResult {
-	result := model.DrillResult{Feedback: response}
-
-	for _, line := range strings.Split(response, "\n") {
-		line = strings.TrimSpace(line)
-		upper := strings.ToUpper(line)
-		if strings.HasPrefix(upper, "CORRECT:") {
-			val := strings.TrimSpace(strings.TrimPrefix(upper, "CORRECT:"))
-			result.Correct = val == "TRUE"
-		}
-		if strings.HasPrefix(upper, "SCORE:") {
-			val := strings.TrimSpace(strings.TrimPrefix(upper, "SCORE:"))
-			// An unparseable score stays 0; Correct and Feedback still stand.
-			var score int
-			if _, err := fmt.Sscanf(val, "%d", &score); err == nil {
-				result.Score = score
-			}
-		}
-		if strings.HasPrefix(upper, "FEEDBACK:") {
-			result.Feedback = strings.TrimSpace(line[len("FEEDBACK:"):])
-		}
-	}
-
-	return result
 }

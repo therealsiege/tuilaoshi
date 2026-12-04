@@ -1,6 +1,69 @@
 package audio
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// slowSay is a say that notes the line it starts, then takes a long time
+// over any line but "quick".
+func slowSay(t *testing.T) (c *Client, started func() string) {
+	t.Helper()
+	dir := t.TempDir()
+	path, log := filepath.Join(dir, "say"), filepath.Join(dir, "log")
+	script := "#!/bin/sh\necho \"$3\" >> '" + log + "'\n[ \"$3\" = quick ] || exec sleep 30\n"
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return &Client{sayPath: path}, func() string {
+		data, err := os.ReadFile(log)
+		if err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+}
+
+func TestOneThingIsSaidAtATime(t *testing.T) {
+	for _, how := range []string{"speak", "stop"} {
+		t.Run(how, func(t *testing.T) {
+			c, started := slowSay(t)
+			first := make(chan error, 1)
+			go func() { first <- c.SpeakLines([]Line{{Text: "slow"}, {Text: "never"}}) }()
+			for deadline := time.Now().Add(5 * time.Second); started() == ""; {
+				if time.Now().After(deadline) {
+					t.Fatal("the first line never started")
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			if how == "stop" {
+				c.Stop()
+			} else if err := c.Speak("quick", "zh"); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case err := <-first:
+				if err != nil {
+					t.Errorf("being stopped is an error: %v", err)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("the first line is still being said")
+			}
+			if strings.Contains(started(), "never") {
+				t.Error("a stopped conversation went on to its next line")
+			}
+		})
+	}
+}
+
+func TestAVoiceRequestHasATimeout(t *testing.T) {
+	if New().httpClient.Timeout <= 0 {
+		t.Error("a hung voice request would never end")
+	}
+}
 
 func TestAvailableWithSayFallback(t *testing.T) {
 	if (&Client{}).Available() {

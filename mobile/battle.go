@@ -3,6 +3,7 @@ package mobile
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math/rand"
 	"path/filepath"
 	"slices"
@@ -53,6 +54,7 @@ type battleMember struct {
 }
 
 type battleQuestion struct {
+	Number   int        `json:"number"` // grows with each question, even a word asked twice running
 	Prompt   string     `json:"prompt"`
 	Mode     string     `json:"mode"` // choose, pinyin, write or tiles
 	Category string     `json:"category"`
@@ -189,6 +191,17 @@ func (c *Core) BattleUndo() (string, error) {
 	return c.onBattle(func(r *fight.Run) error { return r.Undo() })
 }
 
+// BattleWrite answers a written question with what the phone's
+// handwriting recogniser read (JSON, likeliest first); the engine takes
+// the first reading the question accepts, else the likeliest.
+func (c *Core) BattleWrite(readingsJSON string) (string, error) {
+	var readings []string
+	if err := json.Unmarshal([]byte(readingsJSON), &readings); err != nil {
+		return "", fmt.Errorf("reading what was written: %w", err)
+	}
+	return c.onBattle(func(r *fight.Run) error { return r.AnswerWritten(readings) })
+}
+
 // BattleTimeOut answers the question wrong: a burning foe's time ran out.
 func (c *Core) BattleTimeOut() (string, error) {
 	return c.onBattle(func(r *fight.Run) error { return r.TimeOut() })
@@ -277,7 +290,7 @@ func (c *Core) toBattle(r *fight.Run) battleState {
 		return out
 	}
 	if q := b.Question; q != nil {
-		bq := &battleQuestion{Prompt: q.Prompt, Mode: q.Mode(), Category: q.Category, Choices: q.Choices, Seconds: int(b.Effects.TimeLimit.Seconds())}
+		bq := &battleQuestion{Number: r.Asked, Prompt: q.Prompt, Mode: q.Mode(), Category: q.Category, Choices: q.Choices, Seconds: int(b.Effects.TimeLimit.Seconds())}
 		if q.Mode() == rpg.ModeTiles && r.Gate != nil {
 			bq.Choices = nil
 			for p, word := range q.Pieces {

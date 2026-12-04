@@ -7,11 +7,10 @@
   Collected (only once the learner signs in with Apple, for sync):
   - the Apple user id (the "sub" of the identity token): the server's user key
   - study progress (review schedules, answers, saves, settings), kept per
-    device on the server so the Mac and the iPhone share it
-  Not collected: email (read once from the identity token to check the
-  allow-list, never stored), the device name (the fixed label "iphone"),
-  Claude prompts (this build sends none; the server relays them and keeps
-  none), voice (speech recognition stays with Apple's framework).
+    device on the server so the Mac and the iPhone share it; and what an
+    invited account sends to Claude, which the server relays to Anthropic
+  - the email address, only when the invite list names it
+  Not collected: the device name (the fixed label "iphone"), voice (speech recognition stays with Apple's framework).
 
   Required-reason APIs, from the Swift code and the gomobile framework's
   imported symbols (nm -u TuiLaoShiCore):
@@ -22,7 +21,8 @@
   - disk space (statfs, fstatfs): linked by Go's syscall table and SQLite's
     file layer, which asks the file system type of its own database; the
     app never reads or shows free space
-  UserDefaults: not used by the Swift code or the framework.
+  - user defaults (UserDefaults, AppStorage): the app's own settings, such
+    as showing pinyin, read back by the app alone
 -->
 <plist version="1.0">
 <dict>
@@ -32,6 +32,18 @@
 	<array/>
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array>
+		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypeEmailAddress</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<true/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypeUserID</string>
@@ -59,6 +71,14 @@
 	</array>
 	<key>NSPrivacyAccessedAPITypes</key>
 	<array>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>CA92.1</string>
+			</array>
+		</dict>
 		<dict>
 			<key>NSPrivacyAccessedAPIType</key>
 			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>

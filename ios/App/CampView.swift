@@ -5,6 +5,7 @@ import SwiftUI
 struct CampView: View {
     @Environment(Engine.self) private var engine
     @State private var today: Today?
+    @State private var todayFailed: String?
 
     var body: some View {
         Group {
@@ -19,6 +20,7 @@ struct CampView: View {
                         header(camp)
                         numbers(camp)
                         if let today { TodayPanel(today: today) }
+                        if let todayFailed { LoadNote(what: "Today's panel", message: todayFailed) { await loadToday() } }
                         if let stage = camp.stage { StageCard(stage: stage) }
                         party(camp)
                         PartyDoors()
@@ -33,7 +35,7 @@ struct CampView: View {
                 .refreshable { await engine.refresh() }
             }
         }
-        .task(id: engine.status) { today = try? await engine.today() }
+        .task(id: engine.status) { await loadToday() }
         .navigationTitle("营地 Camp")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -54,8 +56,20 @@ struct CampView: View {
             case .study: StudyView()
             case .read: ReadingListView()
             case .road: RoadView()
+            case .talk: TalkView()
             case .towns: TownListView()
             }
+        }
+    }
+
+    /// A failed refresh keeps the panel as it was, and says why.
+    private func loadToday() async {
+        guard case .ready = engine.status else { return }
+        do {
+            today = try await engine.today()
+            todayFailed = nil
+        } catch {
+            todayFailed = error.localizedDescription
         }
     }
 
@@ -271,7 +285,7 @@ private struct StageCard: View {
 
 /// The places camp leads to.
 enum Door: String, CaseIterable, Identifiable, Hashable {
-    case study, read, road, towns
+    case study, read, road, talk, towns
 
     var id: Self { self }
 
@@ -280,6 +294,7 @@ enum Door: String, CaseIterable, Identifiable, Hashable {
         case .study: "复习 Study"
         case .read: "读 Read"
         case .road: "上路 The road"
+        case .talk: "谈 Talk with Claude"
         case .towns: "城镇 Towns"
         }
     }
@@ -289,6 +304,7 @@ enum Door: String, CaseIterable, Identifiable, Hashable {
         case .study: "Today's reviews and new words"
         case .read: "Readings and the journey's episodes, glossed word by word"
         case .road: "Walk the region to the next tribulation"
+        case .talk: "The tutor's chat, and sparring with the party"
         case .towns: "The inn, the store, notices, riddles and errands"
         }
     }
@@ -298,6 +314,7 @@ enum Door: String, CaseIterable, Identifiable, Hashable {
         case .study: "rectangle.stack"
         case .read: "book"
         case .road: "map"
+        case .talk: "bubble.left.and.bubble.right"
         case .towns: "building.columns"
         }
     }

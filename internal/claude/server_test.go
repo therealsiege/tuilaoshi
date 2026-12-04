@@ -112,6 +112,10 @@ func TestTheServersRefusalsSayWhatToDo(t *testing.T) {
 	if _, err := c.Explain(t.Context(), "了"); !errors.Is(err, ErrSignedOut) {
 		t.Errorf("signed out: %v", err)
 	}
+	srv.Refuse(http.StatusForbidden)
+	if _, err := c.Explain(t.Context(), "了"); !errors.Is(err, ErrInvitedOnly) {
+		t.Errorf("not invited: %v", err)
+	}
 	srv.Refuse(http.StatusBadGateway)
 	if _, err := c.Explain(t.Context(), "了"); err == nil || !strings.Contains(err.Error(), "refused with 502") {
 		t.Errorf("server error: %v", err)
@@ -132,5 +136,37 @@ func TestAnErrorMidReplyIsAnError(t *testing.T) {
 	_, err := NewServer(srv.URL, "tok", nil).Explain(t.Context(), "了")
 	if err == nil || !strings.Contains(err.Error(), "Claude is overloaded") {
 		t.Errorf("got %v", err)
+	}
+}
+
+// With the server out of reach the call fails as offline, and is tried once.
+func TestAnUnreachableServerIsOffline(t *testing.T) {
+	srv := claudetest.New(t, "x")
+	url := srv.URL
+	srv.Close()
+	_, err := NewServer(url, "tok", nil).Explain(t.Context(), "了")
+	if !errors.Is(err, ErrOffline) {
+		t.Errorf("got %v", err)
+	}
+}
+
+// A stream that ends before Claude's message_stop, as when the server's
+// time runs out, is no whole reply, wherever it ends.
+func TestAReplyCutOffIsAnError(t *testing.T) {
+	events := claudetest.Events("你好，我们今天学")
+	for n := range len(events) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/event-stream")
+			for _, ev := range events[:n] {
+				fmt.Fprintf(w, "event: %s\ndata: %s\n\n", ev[0], ev[1]) //nolint:errcheck // a test server's reply
+			}
+		}))
+		c := NewServer(srv.URL, "tok", nil)
+		meter := &countingMeter{}
+		c.Meter = meter
+		if got, err := c.Chat(t.Context(), nil, "你好"); err == nil || got != "" || meter.calls != 0 {
+			t.Errorf("cut off after %d events: %q, %v, %d calls", n, got, err, meter.calls)
+		}
+		srv.Close()
 	}
 }

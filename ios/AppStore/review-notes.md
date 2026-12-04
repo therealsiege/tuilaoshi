@@ -6,8 +6,8 @@ Notes), and the sign-in problem Clint has to settle before submitting.
 ## Notes for the reviewer (paste into App Store Connect)
 
 TuiLaoShi is a Mandarin study game set on the road of Journey to the West. No
-account is needed: every feature except sync works offline, straight after
-install.
+account is needed to study, read or walk the road, offline, straight after
+install. Sync, the course download and the Claude features need signing in.
 
 What to try without signing in:
 1. Camp opens first. It shows the cards due today, the streak and the next stage of the journey.
@@ -22,7 +22,7 @@ in syncs study progress with the TuiLaoShi game on a Mac and lets you pair one
 (Pair a Mac shows a code for the Mac's terminal). There are no purchases and
 no other accounts.
 
-Any Apple Account can sign in. An account can be deleted in Settings, Account and sync, Delete account. Claude-backed features (diary feedback, the storyteller, the Claude gazette) are for invited accounts; a review account sees them explained as invite-only, and every other feature works without them.
+Any Apple Account can sign in. An account can be deleted in Settings, Account and sync, Delete account. Features that use Claude, Anthropic's AI model (the tutor chat, talks in town and with the party, diary feedback, the storyteller, the Claude gazette, grading a typed answer), are for invited accounts. A review account sees them explained as invite-only, and every other feature works without them. Requests go through our server to Anthropic.
 
 ## The sign-in problem
 
@@ -37,7 +37,7 @@ Apple can't use a demo username and password, so the usual "demo account" box
 in App Store Connect does not help.
 
 The allow-list exists to keep the Claude relay (paid per call) private. The
-iPhone app in 1.0 never calls Claude.
+iPhone app calls it for invited accounts (since #71 and #83).
 
 ### Options
 

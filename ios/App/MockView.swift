@@ -52,7 +52,7 @@ extension Engine {
 
     /// Sends the written sentence to Claude through the game's server.
     func gradeMock(_ answer: String) async throws -> MockTest {
-        let server = Account.server, token = Keychain.read() ?? ""
+        let server = Account.server, token = Account.storedToken() ?? ""
         return try await decode(MockTest.self) { h, e in h.core.gradeMock(server, token: token, answer: answer, error: e) }
     }
 }
@@ -70,7 +70,7 @@ struct MockTestScreen: View {
     @State private var pinyin: Bool?
     @State private var failed: String?
 
-    private var signedIn: Bool { !Account.server.isEmpty && Keychain.read() != nil }
+    private var signedIn: Bool { !Account.server.isEmpty && Account.storedToken() != nil }
     private var showPinyin: Bool { pinyin ?? (test?.early == true) }
 
     var body: some View {
@@ -127,7 +127,12 @@ struct MockTestScreen: View {
     }
 
     @ViewBuilder private func past(_ t: MockTest) -> some View {
-        if let e = t.saveError { Text("Couldn't save the sitting: \(e)").font(.footnote).foregroundStyle(Theme.cinnabar) }
+        if let e = t.saveError {
+            Text("Couldn't save the sitting: \(e)").font(.footnote).foregroundStyle(Theme.cinnabar)
+            // Reading the mock test again saves what wasn't.
+            Button("Try again") { Task { await run { try await engine.mockTest() } } }
+                .font(.footnote).accessibilityIdentifier("mock.save")
+        }
         if t.past.isEmpty {
             Text("No sittings yet.").font(.footnote).foregroundStyle(.secondary)
         } else {

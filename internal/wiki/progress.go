@@ -71,8 +71,13 @@ func (s *Store) progress() (*sql.DB, error) {
 		if err == nil {
 			err = addMemoryColumns(db) // FSRS stability and difficulty (fsrs.go)
 		}
-		if err == nil && fresh && s.progressDir() == s.Dir {
-			err = s.importFiles(db)
+		if err == nil && s.progressDir() == s.Dir {
+			// Asked of the contents, not of the file: a failed import leaves
+			// an empty progress file behind, and is tried again.
+			var empty bool
+			if empty, err = emptyProgress(db); err == nil && empty {
+				err = s.importFiles(db)
+			}
 		}
 		if err == nil {
 			err = s.moveGeneratedPages(db)
@@ -90,6 +95,13 @@ func (s *Store) progress() (*sql.DB, error) {
 		s.db = db
 	})
 	return s.db, s.dbErr
+}
+
+// emptyProgress reports whether the progress file holds nothing yet.
+func emptyProgress(db *sql.DB) (bool, error) {
+	var used bool
+	err := db.QueryRow(`SELECT EXISTS(SELECT 1 FROM docs) OR EXISTS(SELECT 1 FROM schedules) OR EXISTS(SELECT 1 FROM reviews)`).Scan(&used)
+	return !used, err
 }
 
 // progressDir is the folder holding the progress file.
@@ -290,11 +302,13 @@ func (s *Store) moveGeneratedPages(db *sql.DB) error {
 		if err := os.MkdirAll(filepath.Dir(to), 0755); err != nil {
 			return err
 		}
-		if err := os.Rename(from, to); err != nil {
-			return err
-		}
 		if _, err := db.Exec(`UPDATE schedules SET card_id = ? || substr(card_id, ?) WHERE substr(card_id, 1, ?) = ?`,
 			p.now, len(p.old)+1, len(p.old)+1, p.old+"#"); err != nil {
+			return err
+		}
+		// The page moves last: while it is in the old place, a failure here
+		// is tried again at the next open.
+		if err := os.Rename(from, to); err != nil {
 			return err
 		}
 	}

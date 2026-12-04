@@ -24,14 +24,11 @@ func (s *Store) AddSentenceCard(w Word, sentence string, now time.Time) (bool, e
 		page = fmt.Sprintf("---\ntype: vocabulary\nlevel: advanced\nstatus: active\ntags: [sentences]\nintroduced: %s\n---\n\n"+
 			"# Sentence cards\n\nWords kept with the sentence they were met in.\n\n| Word | Pinyin | Meaning | Example |\n|------|--------|---------|---------|\n", FormatDate(now))
 	}
-	word := strings.TrimSpace(w.Chinese)
+	word := cell(w.Chinese)
 	if word == "" || strings.Contains(page, "| "+word+" |") {
 		return false, nil
 	}
-	clean := func(s string) string {
-		return strings.ReplaceAll(strings.ReplaceAll(strings.TrimSpace(s), "|", "/"), "\n", " ")
-	}
-	page = strings.TrimRight(page, "\n") + fmt.Sprintf("\n| %s | %s | %s | %s |\n", word, clean(w.Pinyin), clean(w.Meaning), clean(sentence))
+	page = strings.TrimRight(page, "\n") + fmt.Sprintf("\n| %s | %s | %s | %s |\n", word, cell(w.Pinyin), cell(w.Meaning), cell(sentence))
 	path, err := s.writePath(sentencePage)
 	if err != nil {
 		return false, err
