@@ -1,6 +1,7 @@
 package stats
 
 import (
+	"database/sql"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -8,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	_ "modernc.org/sqlite"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -177,5 +180,64 @@ func TestFollowingAStrandAndBack(t *testing.T) {
 	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("w")})
 	if !strings.Contains(uitest.Plain(m.View()), "Study Statistics") {
 		t.Errorf("w should go back to the numbers")
+	}
+}
+
+// A rating that can't be saved keeps the word on screen with the error,
+// isn't counted as revived, and rating it again saves it once, from the
+// schedule it had.
+func TestAWalkRatingThatFailsToSaveIsAskedAgain(t *testing.T) {
+	m := webModel(t, 80, 24)
+	key := func(k string) {
+		t.Helper()
+		msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
+		if k == "enter" {
+			msg = tea.KeyMsg{Type: tea.KeyEnter}
+		}
+		m, _ = m.Update(msg)
+	}
+	key("enter")
+	if !m.Walking() {
+		t.Fatal("enter should start walking the web")
+	}
+	first := m.spider.walk.cards[0]
+	dir := m.store.Progress
+	if dir == "" {
+		dir = m.store.Dir
+	}
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "progress.db")+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() }) //nolint:errcheck // test
+	if _, err := db.Exec(`CREATE TRIGGER full BEFORE INSERT ON reviews WHEN NEW.card_id = '` + first.ID + `' BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	var before int
+	if err := db.QueryRow(`SELECT count(*) FROM reviews WHERE card_id = ?`, first.ID).Scan(&before); err != nil {
+		t.Fatal(err)
+	}
+	key("enter") // show
+	key("3")     // good, not saved
+	out := uitest.Plain(m.View())
+	if m.spider.walk.i != 0 || m.spider.walk.right != 0 || !strings.Contains(out, "disk full") || !strings.Contains(out, first.Chinese) {
+		t.Fatalf("a rating that wasn't saved moved on (card %d, %d revived) or hid the error:\n%s", m.spider.walk.i, m.spider.walk.right, out)
+	}
+	if _, err := db.Exec(`DROP TRIGGER full`); err != nil {
+		t.Fatal(err)
+	}
+	key("3") // good again, saved
+	if m.spider.walk.i != 1 || strings.Contains(uitest.Plain(m.View()), "disk full") {
+		t.Fatalf("rating again didn't save and move on:\n%s", uitest.Plain(m.View()))
+	}
+	var n, was int
+	if err := db.QueryRow(`SELECT count(*) FROM reviews WHERE card_id = ?`, first.ID).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(`SELECT interval_was FROM reviews WHERE card_id = ? ORDER BY rowid DESC LIMIT 1`, first.ID).Scan(&was); err != nil {
+		t.Fatal(err)
+	}
+	if n-before != 1 || was != first.ReviewInterval {
+		t.Errorf("%d reviews saved from interval %d, want 1 from %d", n-before, was, first.ReviewInterval)
 	}
 }
