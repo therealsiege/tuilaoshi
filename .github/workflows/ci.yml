@@ -19,5 +19,10 @@ jobs:
       - name: Format, file length, vet, build, test
         run: make check
 
+      - name: Test far from UTC (UTC+14, then UTC-11)
+        run: |
+          TZ=Pacific/Kiritimati go test -count=1 ./...
+          TZ=Pacific/Pago_Pago go test -count=1 ./...
+
       - name: Lint
         run: make lint

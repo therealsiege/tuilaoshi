@@ -15,7 +15,7 @@ func dashboardFor(t *testing.T, width int) Model {
 	t.Helper()
 	store := uitest.Wiki(t, map[string]string{"characters/shu1.md": uitest.OverdueCharacter})
 	m := New(store, nil)
-	m.now = func() time.Time { return time.Date(2026, 11, 22, 9, 0, 0, 0, time.Local) } // fixes the day's bounties
+	m.now = func() time.Time { return time.Date(2026, 11, 22, 9, 0, 0, 0, time.UTC) } // fixes the day's bounties, in any zone
 	return m.SetSize(width, 40).Refresh()
 }
 
