@@ -40,11 +40,14 @@ func (m Model) submitWriting() (Model, tea.Cmd) {
 }
 
 // onGrade pays a passing answer once; a failing one, or one whose pay
-// couldn't be saved, can be sent again. An answer whose request was left while it was read is still
-// paid if it passes.
+// couldn't be saved, can be sent again. An answer whose request was left
+// while it was read is still paid if it passes.
 func (m Model) onGrade(msg gradeMsg) Model {
 	if m.screen != screenQuest || msg.call != m.calls {
 		return m.paidLate(msg)
+	}
+	if m.answered > 0 { // a late grade from an earlier visit already paid it
+		return m
 	}
 	m.grading = false
 	if msg.err != nil {
@@ -65,7 +68,8 @@ func (m Model) onGrade(msg gradeMsg) Model {
 	return m
 }
 
-// paidLate pays for an answer whose request was left, if it passes.
+// paidLate pays for an answer whose request was left, if it passes; if
+// that request is open again, it shows as paid.
 func (m Model) paidLate(msg gradeMsg) Model {
 	if msg.err != nil || msg.score == 0 || msg.call < m.since {
 		return m
@@ -76,6 +80,11 @@ func (m Model) paidLate(msg gradeMsg) Model {
 	}
 	if m.screen == screenTown {
 		m.note = fmt.Sprintf("%s is pleased with what you wrote and pays you %d 铜钱.", msg.quest.Giver, msg.quest.Pay(msg.score))
+	}
+	if m.screen == screenQuest && m.towns[m.town].Quests[m.quest].ID == msg.quest.ID && m.answered <= 0 {
+		// the request is open again: show it paid, with what it paid
+		m.answered, m.feedback, m.grading, m.loadErr = msg.score, msg.feedback, false, nil
+		m.input.Blur()
 	}
 	return m.Refresh()
 }
