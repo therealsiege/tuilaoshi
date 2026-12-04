@@ -62,3 +62,54 @@ func TestAChangeThatCantBeSavedIsntMade(t *testing.T) {
 		t.Errorf("on disk %q %v", s.Encounters, err)
 	}
 }
+
+// While the settings can't be read, a change isn't saved over them: the
+// learner's other settings would be lost to the defaults (#482). Once they
+// read again, the change is made on top of them.
+func TestUnreadSettingsArentSavedOver(t *testing.T) {
+	defer func(p wiki.Settings) { ui.Prefs = p }(ui.Prefs)
+	store := uitest.Wiki(t, nil)
+	set, err := store.Settings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	set.ClaudeCap, set.Encounters = 7, "fewer"
+	if err := store.SaveSettings(set); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(store.Dir, "progress.db")+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close() //nolint:errcheck // test
+	var good string
+	if err := db.QueryRow(`SELECT body FROM docs WHERE name = 'settings.yaml'`).Scan(&good); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE docs SET body = 'claude_cap: [unclosed' WHERE name = 'settings.yaml'`); err != nil {
+		t.Fatal(err)
+	}
+
+	m := New(store).Refresh()
+	if m.loadErr == nil {
+		t.Fatalf("the broken settings read as %+v", m.set)
+	}
+	m.cursor = row(t, "Wild encounters")
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRight})
+	if m.saved || m.saveErr == nil || strings.Contains(m.View(), "Saved.") {
+		t.Fatalf("a change was saved over unread settings:\n%s", m.View())
+	}
+	var body string
+	if err := db.QueryRow(`SELECT body FROM docs WHERE name = 'settings.yaml'`).Scan(&body); err != nil || body != "claude_cap: [unclosed" {
+		t.Fatalf("the unread settings were overwritten with %q (%v)", body, err)
+	}
+
+	if _, err := db.Exec(`UPDATE docs SET body = ? WHERE name = 'settings.yaml'`, good); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRight})
+	got, err := store.Settings()
+	if err != nil || !m.saved || got.ClaudeCap != 7 || got.Encounters != "off" || strings.Contains(m.View(), "Could not") {
+		t.Errorf("once readable: cap %d, encounters %q, saved %v, %v\n%s", got.ClaudeCap, got.Encounters, m.saved, err, m.View())
+	}
+}

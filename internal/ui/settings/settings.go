@@ -126,8 +126,18 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 }
 
 // step moves the selected setting to its next or previous choice, saves it
-// and puts it into effect. A change that can't be saved isn't made.
+// and puts it into effect. A change that can't be saved isn't made, and
+// while the settings can't be read none is saved: it would write the
+// defaults over every other setting.
 func (m Model) step(by int) Model {
+	if m.loadErr != nil {
+		set, err := m.store.Settings()
+		if err != nil {
+			m.saved, m.saveErr = false, fmt.Errorf("the settings couldn't be read, so a change would save over them: %w", err)
+			return m
+		}
+		m.set, m.loadErr = set, nil
+	}
 	o := options[m.cursor]
 	i := slices.Index(o.choices, o.get(m.set))
 	next := m.set
