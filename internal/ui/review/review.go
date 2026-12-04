@@ -407,6 +407,9 @@ func formatDecomposition(char string) string {
 	return fmt.Sprintf("  部 %s → %s", strings.Join(parts, " + "), d.Story)
 }
 
+// Typing reports whether the answer box has the keyboard.
+func (m Model) Typing() bool { return m.state == stateDrill }
+
 // InputComposing reports whether the input is in Chinese composition mode.
 func (m Model) InputComposing() bool {
 	return m.state == stateDrill && m.input.Composing()
