@@ -5,6 +5,7 @@ package title
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -76,6 +77,12 @@ func (m Model) Typing() bool { return m.screen == screenName }
 // Refresh lists the saved journeys and builds the menu from them.
 func (m Model) Refresh() Model {
 	m.saves, m.loadErr = m.store.Saves()
+	// The cursor stays on its choice, or goes to New once that's gone; a
+	// first menu starts at the top.
+	was := choice(-1)
+	if m.cursor < len(m.menu) {
+		was = m.menu[m.cursor]
+	}
 	m.menu = nil
 	if len(m.saves) > 0 {
 		m.menu = append(m.menu, choiceContinue)
@@ -85,7 +92,13 @@ func (m Model) Refresh() Model {
 		m.menu = append(m.menu, choiceLoad)
 	}
 	m.menu = append(m.menu, choiceQuit)
-	m.cursor = min(m.cursor, len(m.menu)-1)
+	switch m.cursor = slices.Index(m.menu, was); {
+	case m.cursor >= 0:
+	case was < 0:
+		m.cursor = 0
+	default:
+		m.cursor = slices.Index(m.menu, choiceNew)
+	}
 	m.pick = min(m.pick, max(len(m.saves)-1, 0))
 	m.screen, m.confirm = screenMenu, false
 	return m
