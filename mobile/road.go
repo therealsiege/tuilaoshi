@@ -211,6 +211,8 @@ func (c *Core) walked(w *road.Walk, rate int) (stepOutcome, error) {
 	case d.Plot != nil:
 		c.plot = &openPlot{Plot: *d.Plot, order: d.Order, chose: -1}
 		out = stepOutcome{Kind: "plot", Plot: c.toPlot(), Chinese: road.PlotText(*d.Plot)}
+	case d.Collapsed: // carried back: the step ends where the party woke
+		out = toStep(*w, road.Outcome{Kind: road.Moved})
 	default:
 		out = toStep(*w, w.Arrive(to, rate, encounterRoll))
 	}
