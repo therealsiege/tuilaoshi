@@ -53,7 +53,7 @@ func (m Model) menuView() string {
 		detail := ""
 		switch c {
 		case choiceContinue:
-			detail = m.saves[0].Name + " · " + describe(m.saves[0], m.now())
+			detail = ansi.Truncate(m.saves[0].Name, nameWidth, "…") + " · " + describe(m.saves[0], m.now())
 		case choiceLoad:
 			detail = fmt.Sprintf("%d saved", len(m.saves))
 		case choiceNew:
