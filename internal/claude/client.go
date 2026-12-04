@@ -114,7 +114,7 @@ func (c *Client) Chat(ctx context.Context, history []ChatMessage, userMessage st
 // ChatAs is Chat with another system prompt, such as a companion's voice.
 func (c *Client) ChatAs(ctx context.Context, system string, history []ChatMessage, userMessage string) (string, error) {
 	var messages []anthropic.MessageParam
-	for _, h := range history {
+	for _, h := range recent(history, len([]rune(system))+len([]rune(userMessage))) {
 		if h.Role == "user" {
 			messages = append(messages, anthropic.NewUserMessage(anthropic.NewTextBlock(h.Content)))
 		} else {
@@ -136,6 +136,30 @@ func (c *Client) ChatAs(ctx context.Context, system string, history []ChatMessag
 	}
 
 	return replyText(msg)
+}
+
+// The most of a talk sent with a message, inside what the game's server
+// takes (200 messages and 400,000 characters; see web/lib/claude.ts).
+const (
+	talkMessages = 180
+	talkChars    = 200_000
+)
+
+// recent is the latest part of a talk that fits beside used characters,
+// starting with the learner, as a request must.
+func recent(history []ChatMessage, used int) []ChatMessage {
+	start := len(history)
+	for start > 0 && len(history)-start < talkMessages {
+		used += len([]rune(history[start-1].Content))
+		if used > talkChars {
+			break
+		}
+		start--
+	}
+	for start > 0 && start < len(history) && history[start].Role != "user" {
+		start++
+	}
+	return history[start:]
 }
 
 const writingSystemPrompt = `You grade a short piece of Chinese writing by a learner reactivating rusty university Mandarin (around HSK3-4). Be fair and encouraging, not picky about style.
