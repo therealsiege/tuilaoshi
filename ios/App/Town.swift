@@ -51,6 +51,8 @@ struct PurchaseAsk: Decodable, Sendable { let item: String; let count: Int; let 
 struct PurchaseResult: Decodable, Sendable {
     let right: String; let correct: Bool; let said: String; let note: String
     let laugh: String?; let laughEnglish: String?
+    /// False when the purse was short and nothing was sold.
+    let sold: Bool?
 }
 
 struct QuestNotice: Decodable, Sendable {

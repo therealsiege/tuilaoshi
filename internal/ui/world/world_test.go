@@ -416,6 +416,29 @@ func buyRight(m Model, k string) Model {
 	return m
 }
 
+func TestAShortPurseIsNotShownAsASale(t *testing.T) {
+	m := worldAt(t, 11)
+	m, _ = m.Update(press("b"))
+	for i, c := range m.buying.Choices {
+		if c == m.buying.Right {
+			m, _ = m.Update(press(string(rune('1' + i))))
+		}
+	}
+	v := m.View()
+	if strings.Contains(v, "好嘞") || !strings.Contains(v, "钱不够") || !strings.Contains(v, "not enough") {
+		t.Errorf("an empty purse shown as a sale:\n%s", v)
+	}
+	if err := m.store.Earn(wiki.Wallet{Tongqian: 40}); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = m.Update(enter)
+	m = buyRight(m, "b")
+	m, _ = m.Update(press("b"))
+	if m.buying.short {
+		t.Error("a new purchase starts short")
+	}
+}
+
 func TestAWrongMeasureWordCostsMore(t *testing.T) {
 	m := worldAt(t, 11)
 	if err := m.store.Earn(wiki.Wallet{Tongqian: 100}); err != nil {
