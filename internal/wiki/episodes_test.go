@@ -3,6 +3,7 @@ package wiki
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -80,5 +81,29 @@ func TestEpisodeFolderMatchesEnglishByTimeAndFindsAudio(t *testing.T) {
 	}
 	if ep.Lines[0].Chinese != "猴王出世" || ep.Lines[1].Start != 9670*time.Millisecond {
 		t.Errorf("watermark or timing wrong: %+v", ep.Lines[:2])
+	}
+}
+
+func TestCoursesWithBracketsInTheirPathAreRead(t *testing.T) {
+	const srt = "1\n00:00:01,000 --> 00:00:02,000\n你好\n"
+	store := NewStore(filepath.Join(t.TempDir(), "My [Wiki]"))
+	for _, course := range []string{"Course [L1]", "Plain"} {
+		for _, ep := range []string{"01 [intro]", "02"} {
+			dir := filepath.Join(store.Dir, PrivateCoursesDir, course, "episodes", ep)
+			if err := os.MkdirAll(dir, 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "zh.srt"), []byte(srt), 0644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	eps, err := store.CourseEpisodes()
+	var got []string
+	for _, ep := range eps {
+		got = append(got, ep.Source)
+	}
+	if err != nil || strings.Join(got, ",") != "01 [intro],02,01 [intro],02" {
+		t.Errorf("episodes %q, %v", got, err)
 	}
 }

@@ -1,7 +1,9 @@
 package wiki
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -76,7 +78,7 @@ func (s *Store) CourseEpisodes() ([]model.Episode, error) {
 		if root == "" {
 			continue
 		}
-		found, err := filepath.Glob(filepath.Join(root, PrivateCoursesDir, "*"))
+		found, err := subfolders(filepath.Join(root, PrivateCoursesDir))
 		if err != nil {
 			return nil, err
 		}
@@ -91,29 +93,47 @@ func (s *Store) CourseEpisodes() ([]model.Episode, error) {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	var dirs []string
+	var episodes []model.Episode
 	for _, name := range names {
-		found, err := filepath.Glob(filepath.Join(courses[name], "episodes", "*"))
+		dirs, err := subfolders(filepath.Join(courses[name], "episodes"))
 		if err != nil {
 			return nil, err
 		}
-		sort.Strings(found)
-		dirs = append(dirs, found...)
-	}
-	var episodes []model.Episode
-	for _, dir := range dirs {
-		if info, err := os.Stat(dir); err != nil || !info.IsDir() || strings.HasPrefix(filepath.Base(dir), ".") {
-			continue
-		}
-		ep, err := readEpisodeDir(dir)
-		if err != nil {
-			return nil, fmt.Errorf("read course episode %s: %w", filepath.Base(dir), err)
-		}
-		if len(ep.Lines) > 0 {
-			episodes = append(episodes, ep)
+		for _, dir := range dirs {
+			ep, err := readEpisodeDir(dir)
+			if err != nil {
+				return nil, fmt.Errorf("read course episode %s: %w", filepath.Base(dir), err)
+			}
+			if len(ep.Lines) > 0 {
+				episodes = append(episodes, ep)
+			}
 		}
 	}
 	return episodes, nil
+}
+
+// subfolders lists the folders in dir that aren't hidden, by name, following
+// links. A missing dir has none. It lists rather than globs, so a [ or ] in
+// a name is only a name.
+func subfolders(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("list %s: %w", dir, err)
+	}
+	var out []string
+	for _, e := range entries {
+		path := filepath.Join(dir, e.Name())
+		if strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		if info, err := os.Stat(path); err == nil && info.IsDir() {
+			out = append(out, path)
+		}
+	}
+	return out, nil
 }
 
 // Files of an episode folder with a meaning of their own: the pinyin of
