@@ -296,15 +296,22 @@ func importReviews(tx *sql.Tx, path string) error {
 	if err != nil {
 		return fmt.Errorf("import %s: %w", exportReviews, err)
 	}
+	// A review already here is matched by all its fields, and as many times
+	// as the file has it: two of one card in the same second are both kept,
+	// and importing the same file again adds neither.
+	copies := map[[5]string]int{}
 	for i, r := range records {
 		if i == 0 || len(r) != 5 {
 			continue // the header
 		}
+		key := [5]string(r)
+		copies[key]++
 		var seen int
-		if err := tx.QueryRow(`SELECT count(*) FROM reviews WHERE card_id = ? AND at = ?`, r[0], r[1]).Scan(&seen); err != nil {
+		if err := tx.QueryRow(`SELECT count(*) FROM reviews WHERE card_id = ? AND at = ? AND rating = ? AND interval_was = ? AND interval_now = ?`,
+			r[0], r[1], r[2], r[3], r[4]).Scan(&seen); err != nil {
 			return err
 		}
-		if seen > 0 {
+		if seen >= copies[key] {
 			continue
 		}
 		if _, err := tx.Exec(`INSERT INTO reviews (card_id, at, rating, interval_was, interval_now) VALUES (?, ?, ?, ?, ?)`, r[0], r[1], r[2], r[3], r[4]); err != nil {
