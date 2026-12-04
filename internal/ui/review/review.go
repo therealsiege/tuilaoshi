@@ -281,7 +281,7 @@ func (m Model) View() string {
 
 		first, last := 0, len(m.items)
 		if room := m.height - 10; m.height > 0 && room < len(m.items) {
-			room = max(room, 3)
+			room = min(max(room, 3), len(m.items))
 			first = min(max(m.cursor-room/2, 0), len(m.items)-room)
 			last = first + room
 		}
