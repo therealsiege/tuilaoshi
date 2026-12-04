@@ -204,7 +204,10 @@ func (c *Core) Choose(i int) (string, error) {
 		return "", fmt.Errorf("no choice %d of %d", i, len(e.Choices))
 	}
 	effect, err := c.walk.Choose(e.Event, i)
-	if err != nil {
+	switch {
+	case errors.Is(err, road.ErrUnpaid) && e.cross:
+		return "", errors.New("not enough 铜钱 to pay: choose another way across")
+	case err != nil && !errors.Is(err, road.ErrUnpaid):
 		return "", err
 	}
 	e.chose, e.effect = i, effect

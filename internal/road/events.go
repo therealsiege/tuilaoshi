@@ -27,11 +27,17 @@ func (w Walk) pickEvent(roll func() int) *journey.Event {
 	return nil
 }
 
+// ErrUnpaid is Choose's answer when the purse can't pay for a choice:
+// nothing came of it. An event is still met; a crossing is not crossed, and
+// is chosen again.
+var ErrUnpaid = errors.New("not enough 铜钱 to pay")
+
 // Choose meets event e by its choice i: it puts the outcome into the trail
 // (halved and the warning spent when forewarned) and saves it together
 // with the 铜钱 paid or taken. It returns what the choice changed, in
-// short; when the purse can't pay, nothing comes of it and it says so. On
-// an error, the store's, nothing has changed and it can be chosen again.
+// short; when the purse can't pay, nothing comes of it: it says so, with
+// ErrUnpaid. On any other error, the store's, nothing has changed and it
+// can be chosen again.
 func (w *Walk) Choose(e journey.Event, i int) (string, error) {
 	if i < 0 || i >= len(e.Choices) {
 		return "", fmt.Errorf("no choice %d of %d", i, len(e.Choices))
@@ -48,7 +54,7 @@ func (w *Walk) Choose(e journey.Event, i int) (string, error) {
 	trail.Apply(o, w.Members)
 	switch err := w.Store.SaveTrailPaying(trail, o.Coins); {
 	case errors.Is(err, wiki.ErrCantAfford):
-		return "Not enough 铜钱 to pay: nothing comes of it.", nil
+		return "Not enough 铜钱 to pay: nothing comes of it.", ErrUnpaid
 	case err != nil:
 		return "", err
 	}

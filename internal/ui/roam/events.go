@@ -1,6 +1,7 @@
 package roam
 
 import (
+	"errors"
 	"fmt"
 	"math/rand"
 	"strings"
@@ -29,6 +30,9 @@ type trailEvent struct {
 	cross  bool   // the region's obstacle: crossing it once chosen
 }
 
+// unpaidCrossing is the note when the purse can't pay for a way across.
+const unpaidCrossing = "Not enough 铜钱 to pay: choose another way across."
+
 // updateEvent takes 1-3 for a choice, then enter to walk on.
 func (m Model) updateEvent(k tea.KeyMsg) (Model, tea.Cmd) {
 	e := m.event
@@ -49,11 +53,19 @@ func (m Model) updateEvent(k tea.KeyMsg) (Model, tea.Cmd) {
 	w := m.walk()
 	effect, err := w.Choose(e.Event, e.chose) // see the road package for the rules
 	m.trail, e.effect = w.Trail, effect
-	if err != nil {
+	if m.note == unpaidCrossing {
+		m.note = ""
+	}
+	switch {
+	case errors.Is(err, road.ErrUnpaid) && e.cross:
+		// No crossing without paying: choose another way across.
+		e.chose, e.effect = -1, ""
+		m.note = unpaidCrossing
+	case errors.Is(err, road.ErrUnpaid):
+		// The event is met; nothing came of it, as the effect says.
+	case err != nil:
 		m.loadErr = err
-		if effect == "" {
-			e.chose = -1 // the price couldn't be taken: choose again
-		}
+		e.chose = -1 // nothing was saved: choose again
 	}
 	return m.refreshPurse(), nil
 }
