@@ -1,6 +1,9 @@
 package app
 
 import (
+	"errors"
+	"fmt"
+
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/therealsiege/tuilaoshi/internal/journey"
@@ -40,6 +43,21 @@ func (m Model) Leave() Model {
 		m.battle = m.battle.Leave()
 	}
 	return m
+}
+
+// Quit leaves the screen the game stopped on, as Leave does, and reports
+// what couldn't be saved in the drill, review or battle it was in, so it can
+// be told after the window closes.
+func (m Model) Quit() error {
+	m = m.Leave()
+	errs := []error{m.drill.SaveErr(), m.review.SaveErr()}
+	if m.currentView == ui.ViewBattle {
+		errs = append(errs, m.battle.SaveErr())
+	}
+	if err := errors.Join(errs...); err != nil {
+		return fmt.Errorf("could not save progress: %w", err)
+	}
+	return nil
 }
 
 // isInputComposing checks if the current view's input is in Chinese composition mode.

@@ -244,6 +244,9 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	return m, nil
 }
 
+// SaveErr is the first save that failed since the queue loaded, nil when all were kept.
+func (m Model) SaveErr() error { return m.saveErr }
+
 // noteSaveErr keeps the first failed save so the player sees it.
 func (m *Model) noteSaveErr(err error) {
 	if err != nil && m.saveErr == nil {
