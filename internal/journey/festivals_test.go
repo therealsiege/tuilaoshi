@@ -55,3 +55,30 @@ func TestWeeksStartOnMonday(t *testing.T) {
 		t.Errorf("week id %s", WeekID(sun))
 	}
 }
+
+func TestFestivalCountdownCountsDaysAcrossAClockChange(t *testing.T) {
+	for _, c := range []struct {
+		zone, now, date string
+		want            int
+	}{
+		{"America/New_York", "2027-02-25", "2027-04-05", 39}, // clocks go forward 14 March
+		{"Europe/London", "2027-03-01", "2027-04-05", 35},    // forward 28 March
+		{"Australia/Sydney", "2027-09-20", "2027-10-08", 18}, // forward 3 October
+		{"America/New_York", "2026-10-30", "2026-12-22", 53}, // back 1 November
+	} {
+		loc, err := time.LoadLocation(c.zone)
+		if err != nil {
+			t.Skipf("no zone database: %v", err)
+		}
+		day := func(s string) time.Time {
+			d, _ := time.ParseInLocation("2006-01-02", s, loc) //nolint:errcheck // fixed dates
+			return d
+		}
+		o := Occasion{Date: day(c.date)}
+		for _, h := range []time.Duration{0, 10 * time.Hour, 23*time.Hour + 59*time.Minute} {
+			if got := o.DaysUntil(day(c.now).Add(h)); got != c.want {
+				t.Errorf("%s %s +%v to %s: %d days, want %d", c.zone, c.now, h, c.date, got, c.want)
+			}
+		}
+	}
+}
