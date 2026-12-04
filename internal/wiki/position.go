@@ -41,14 +41,18 @@ func (s *Store) SetWounds(wounds int) error {
 }
 
 // RestAtInn spends a night at an inn for price copper, healing every
-// wound. It reports false when the purse is short.
-func (s *Store) RestAtInn(price int) (bool, error) {
+// wound and storing trail, the party restored, in the same write: all of
+// it, or none. It reports false when the purse is short.
+func (s *Store) RestAtInn(price int, trail any) (bool, error) {
 	rec, err := s.readJourney()
 	if err != nil || rec.Coins.Tongqian < price {
 		return false, err
 	}
 	rec.Coins.Tongqian -= price
 	rec.Wounds = 0
+	if err := rec.Trail.Encode(trail); err != nil {
+		return false, fmt.Errorf("encode trail: %w", err)
+	}
 	return true, s.writeJourney(rec)
 }
 
