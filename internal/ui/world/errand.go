@@ -22,9 +22,10 @@ type errandTalk struct {
 	waiting bool
 }
 
-// over reports whether the errand has ended, done or out of turns.
+// over reports whether the errand has ended, done or out of turns. One
+// whose reward failed to save isn't over until it is paid.
 func (e *errandTalk) over() bool {
-	return e.Finished || (e.Turns >= journey.ErrandTurns && !e.waiting)
+	return e.Finished || (e.Turns >= journey.ErrandTurns && !e.waiting && !e.Owed())
 }
 
 type errandMsg struct {
@@ -72,6 +73,8 @@ func (m Model) updateErrand(k tea.KeyMsg, back bool) (Model, tea.Cmd) {
 		return m, nil
 	case e.waiting:
 		return m, nil
+	case e.Owed() && k.Type == tea.KeyEnter && !m.input.Composing():
+		return m.settleErrand(), nil
 	case k.Type == tea.KeyEnter && !m.input.Composing():
 		said := strings.TrimSpace(m.input.Value())
 		if said == "" {
@@ -107,10 +110,32 @@ func (m Model) onErrand(msg errandMsg) Model {
 	if err := e.Hear(m.store, msg.reply, m.now()); errors.Is(err, claude.ErrNoReply) {
 		m.note = "Couldn't hear them: " + err.Error()
 	} else if err != nil {
-		m.loadErr = err
+		return m.errandUnpaid(err)
 	}
 	if e.over() {
 		m.input.Blur()
+	}
+	return m
+}
+
+// settleErrand tries again to pay a reward that failed to save.
+func (m Model) settleErrand() Model {
+	if err := m.errand.Settle(m.store, m.now()); err != nil {
+		return m.errandUnpaid(err)
+	}
+	m.loadErr, m.note = nil, ""
+	if m.errand.over() {
+		m.input.Blur()
+	}
+	return m
+}
+
+// errandUnpaid shows why the errand's reward wasn't saved; while it is
+// owed, enter tries again.
+func (m Model) errandUnpaid(err error) Model {
+	m.loadErr = err
+	if m.errand.Owed() {
+		m.note = "The reward couldn't be saved: enter tries again."
 	}
 	return m
 }
