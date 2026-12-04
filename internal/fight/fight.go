@@ -43,7 +43,8 @@ const InnerDemonPay = 40
 
 // Record logs an answer in session and reschedules its card: a miss makes
 // it due again tomorrow, and a hit counts once per battle (reviewed) as a
-// "Hard" review. A nil store only logs it.
+// "Hard" review. A review that fails to save isn't counted, so the next
+// right answer saves it. A nil store only logs it.
 func Record(store *wiki.Store, session *model.Session, reviewed map[string]bool, q *rpg.CombatQuestion, answer string, correct bool) error {
 	diff := model.DiffAgain
 	if correct {
@@ -59,9 +60,11 @@ func Record(store *wiki.Store, session *model.Session, reviewed map[string]bool,
 		return nil
 	}
 	card := q.Card
-	err := store.RecordReview(&card, diff, time.Now())
+	if err := store.RecordReview(&card, diff, time.Now()); err != nil {
+		return err // not reviewed yet: the next right answer saves it
+	}
 	reviewed[q.Card.ID] = true
-	return err
+	return nil
 }
 
 // Save writes the battle to the wiki's session log, so it counts toward
