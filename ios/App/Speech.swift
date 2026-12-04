@@ -208,18 +208,65 @@ struct ShadowView: View {
     }
 }
 
+/// Keeps settings as they are changed, one save at a time and the newest
+/// last. One that can't be saved goes back to what is saved.
+@MainActor @Observable
+final class SettingsKeeper {
+    private(set) var shown: AppSettings?
+    private(set) var error: String?
+    private var saved: AppSettings?
+    private var next: AppSettings?
+    private var saving: Task<Void, Never>?
+
+    func load(_ read: () async throws -> AppSettings) async {
+        await saving?.value // what is read must not be older than what is shown
+        do {
+            let s = try await read()
+            guard saving == nil else { return } // changed meanwhile
+            (shown, saved, error) = (s, s, nil)
+        } catch { self.error = error.localizedDescription }
+    }
+
+    func change(_ s: AppSettings, save: @escaping @MainActor (AppSettings) async throws -> Void) {
+        shown = s
+        next = s
+        guard saving == nil else { return }
+        saving = Task {
+            while let s = next {
+                next = nil
+                do {
+                    try await save(s)
+                    (saved, error) = (s, nil)
+                } catch {
+                    // A newer change holds this one too, and is tried next.
+                    if next == nil {
+                        shown = saved
+                        self.error = error.localizedDescription
+                    }
+                }
+            }
+            saving = nil
+        }
+    }
+
+    /// Waits for the changes so far to be saved, or not.
+    func settle() async { await saving?.value }
+}
+
 /// The learner's settings, shared with the Mac: read aloud, sound cues,
 /// tone colours, how many words a sitting takes, new words a day, battle
 /// difficulty and how reviews are spaced.
 struct SettingsView: View {
     @Environment(Engine.self) private var engine
-    @State private var s: AppSettings?
-    @State private var error: String?
+    @State private var keeper = SettingsKeeper()
     @AppStorage(PinyinSetting.key) private var showPinyin = true
 
     var body: some View {
         Form {
-            if let s {
+            if let s = keeper.shown {
+                if let error = keeper.error {
+                    Text("That wasn't saved: \(error)").foregroundStyle(Theme.cinnabar).accessibilityIdentifier("settings.unsaved")
+                }
                 let bind = { (kp: WritableKeyPath<AppSettings, Bool>) in
                     Binding(get: { s[keyPath: kp] }, set: { var n = s; n[keyPath: kp] = $0; save(n) })
                 }
@@ -246,22 +293,17 @@ struct SettingsView: View {
                 }
                 AccountSection()
                 Section { Text("Settings travel with your progress, so the Mac game uses them too.").font(.footnote).foregroundStyle(.secondary) }
-            } else if let error {
+            } else if let error = keeper.error {
                 Text(error).foregroundStyle(Theme.cinnabar)
             } else {
                 ProgressView()
             }
         }
         .navigationTitle("设置 Settings")
-        .task {
-            do { s = try await engine.settings() } catch { self.error = error.localizedDescription }
-        }
+        .task { await keeper.load { try await engine.settings() } }
     }
 
     private func save(_ n: AppSettings) {
-        s = n
-        Task {
-            do { try await engine.saveSettings(n) } catch { self.error = error.localizedDescription }
-        }
+        keeper.change(n) { try await engine.saveSettings($0) }
     }
 }
