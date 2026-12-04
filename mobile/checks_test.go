@@ -1,6 +1,7 @@
 package mobile
 
 import (
+	"errors"
 	"math/rand"
 	"os"
 	"path/filepath"
@@ -186,6 +187,34 @@ func TestTheMockTestIsSatWithoutVoiceOrServer(t *testing.T) {
 	}
 	if _, err := c.MockChoose(0); err == nil {
 		t.Error("answered after the end")
+	}
+}
+
+func TestASittingThatCantBeSavedIsTriedAgain(t *testing.T) {
+	fixMock(t)
+	c := openWiki(t, uitest.MockTestPages())
+	save := saveMock
+	t.Cleanup(func() { saveMock = save })
+	saveMock = func(*wiki.Store, wiki.MockSitting) error { return errors.New("disk full") }
+	m := must[mockOut](t)(c.StartMock(4, false, false))
+	for i := 0; !m.Done && i < 100; i++ {
+		if it := c.tests.sitting.Current(); it.Kind == assess.Tiles {
+			m = must[mockOut](t)(c.MockPlace(len(c.tests.sitting.Placed)))
+		} else {
+			m = must[mockOut](t)(c.MockChoose(it.Correct))
+		}
+	}
+	if !m.Done || m.SaveErr == "" || len(m.Past) != 0 {
+		t.Fatalf("a sitting that can't be saved: %+v", m)
+	}
+	if m = must[mockOut](t)(c.MockTest()); m.SaveErr == "" {
+		t.Error("still unsaved, and it doesn't say so")
+	}
+	saveMock = save
+	for range 2 { // and only once
+		if m = must[mockOut](t)(c.MockTest()); m.SaveErr != "" || !m.Done || len(m.Past) != 1 {
+			t.Errorf("tried again: %+v", m)
+		}
 	}
 }
 

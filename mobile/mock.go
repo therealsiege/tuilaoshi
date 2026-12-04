@@ -92,7 +92,7 @@ type mockOut struct {
 func (c *Core) MockTest() (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.mockJSON(nil)
+	return c.mockJSON(c.saveMocks())
 }
 
 // StartMock builds an HSK4 or HSK5 paper and starts its first section.
@@ -216,7 +216,6 @@ func (c *Core) mockDo(do func(*assess.Sitting, time.Time), kinds ...assess.ItemK
 // mockAfter saves a sitting the moment it ends, then reports it.
 func (c *Core) mockAfter() (string, error) {
 	s := c.tests.sitting
-	var saveErr error
 	if s.Done && !c.tests.finished {
 		c.tests.finished = true
 		estimate := 0
@@ -227,11 +226,26 @@ func (c *Core) mockAfter() (string, error) {
 			estimate = assess.SavedEstimate(c.store)
 		}
 		if rec, ok := s.Finish(estimate, time.Now()); ok {
-			saveErr = c.store.SaveMockSitting(rec)
+			c.tests.unsaved = append(c.tests.unsaved, rec)
 		}
 	}
-	return c.mockJSON(saveErr)
+	return c.mockJSON(c.saveMocks())
 }
+
+// saveMocks saves the finished sittings not saved yet; one that can't be
+// is kept, for MockTest to try again.
+func (c *Core) saveMocks() error {
+	for len(c.tests.unsaved) > 0 {
+		if err := saveMock(c.store, c.tests.unsaved[0]); err != nil {
+			return err
+		}
+		c.tests.unsaved = c.tests.unsaved[1:]
+	}
+	return nil
+}
+
+// saveMock is a variable so that a test can make it fail.
+var saveMock = (*wiki.Store).SaveMockSitting
 
 func (c *Core) mockJSON(saveErr error) (string, error) {
 	past, err := c.store.MockSittings()
