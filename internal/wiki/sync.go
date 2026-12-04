@@ -64,15 +64,17 @@ func newerDoc(tx *sql.Tx, name, stamp string) bool {
 }
 
 // newerSchedule reports whether a card last reviewed on lastReviewed, at
-// lastAt, is newer than this device's schedule for it. Reviews on the same
-// day are ordered by the time of the last answer, which this device knows
+// lastAt, is newer than this device's schedule for it. When both sides know
+// the instant of their last answer on that day, the instants decide, so a
+// later answer on a device in another time zone wins even if its local date
+// is earlier. Otherwise the dates decide. This device knows its last answer
 // from its own reviews (the other device's are merged in after this).
 func newerSchedule(tx *sql.Tx, id, lastReviewed, lastAt string) bool {
 	var mine string
 	if err := tx.QueryRow(`SELECT last_reviewed FROM schedules WHERE card_id = ?`, id).Scan(&mine); err != nil {
 		return true
 	}
-	if lastReviewed != mine || lastAt == "" {
+	if lastAt == "" {
 		return lastReviewed > mine
 	}
 	var myAt string
@@ -80,7 +82,30 @@ func newerSchedule(tx *sql.Tx, id, lastReviewed, lastAt string) bool {
 		id).Scan(&myAt); err != nil {
 		return false
 	}
-	theirs, err1 := time.Parse(time.RFC3339, lastAt)
-	ours, err2 := time.Parse(time.RFC3339, myAt)
-	return err1 == nil && (err2 != nil || theirs.After(ours))
+	theirs, ok1 := answeredOn(lastReviewed, lastAt)
+	ours, ok2 := answeredOn(mine, myAt)
+	switch {
+	case ok1 && ok2:
+		return theirs.After(ours)
+	case lastReviewed != mine:
+		return lastReviewed > mine
+	default:
+		return ok1 // the same day, and this device has no answer on it
+	}
+}
+
+// answeredOn parses at, the instant of a card's last answer, when it can be
+// on date, the local day of the last review: no zone is more than a day
+// from UTC. A date set without an answer (from a page) has none on its day.
+func answeredOn(date, at string) (time.Time, bool) {
+	t, err := time.Parse(time.RFC3339, at)
+	if err != nil {
+		return time.Time{}, false
+	}
+	d, err := time.Parse(dateFmt, date)
+	if err != nil {
+		return time.Time{}, false
+	}
+	off := t.UTC().Truncate(24 * time.Hour).Sub(d)
+	return t, off >= -24*time.Hour && off <= 24*time.Hour
 }
