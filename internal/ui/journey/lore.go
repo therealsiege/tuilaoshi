@@ -48,15 +48,20 @@ func (m Model) renderLore() string {
 			b.WriteString("\n\n")
 
 			// Chinese passage
-			b.WriteString("  " + ui.ChineseStyle.Render(entry.Passage))
+			b.WriteString(ui.ChineseStyle.Render(ui.WrapIndent(entry.Passage, m.width)))
 			b.WriteString("\n\n")
 
 			// Pinyin
-			b.WriteString("  " + ui.Pinyin(entry.Pinyin))
+			for i, line := range strings.Split(ui.WrapIndent(entry.Pinyin, m.width), "\n") {
+				if i > 0 {
+					b.WriteString("\n")
+				}
+				b.WriteString("  " + ui.Pinyin(strings.TrimPrefix(line, "  ")))
+			}
 			b.WriteString("\n\n")
 
 			// English translation
-			b.WriteString("  " + ui.MutedStyle.Render(entry.English))
+			b.WriteString(ui.MutedStyle.Render(ui.WrapIndent(entry.English, m.width)))
 			b.WriteString("\n")
 		} else {
 			// Locked entry
