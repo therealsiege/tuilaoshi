@@ -46,3 +46,19 @@ func TestAnIdiomReplyThatCannotBeRead(t *testing.T) {
 		}
 	}
 }
+
+// A full-width ｜ between an idiom's fields, as Claude may write in a
+// Chinese line, splits them as | does.
+func TestParseIdiomFullWidthBar(t *testing.T) {
+	got := parseIdiom("发扬光大｜fā yáng guāng dà ｜ carry forward")
+	if got != (Idiom{Text: "发扬光大", Pinyin: "fā yáng guāng dà", Meaning: "carry forward"}) {
+		t.Errorf("got %+v", got)
+	}
+}
+
+// An empty field keeps its place: the meaning stays the meaning.
+func TestParseIdiomEmptyPinyin(t *testing.T) {
+	if got := parseIdiom("发扬光大 ｜ ｜ carry forward"); got.Pinyin != "" || got.Meaning != "carry forward" {
+		t.Errorf("got %+v", got)
+	}
+}

@@ -60,3 +60,12 @@ func TestParseChapterReadsLabelsHoweverWritten(t *testing.T) {
 		}
 	}
 }
+
+// A question whose choices are set apart with a full-width ｜ is kept.
+func TestParseChapterQuestionWithFullWidthBars(t *testing.T) {
+	ch, err := ParseChapter("TITLE: 题\nTEXT: 猴子出来了。且听下回分解。\nQ: 谁出来了？｜猴子｜老虎 | 和尚\n")
+	if err != nil || len(ch.Questions) != 1 || ch.Questions[0].Ask != "谁出来了？" ||
+		len(ch.Questions[0].Choices) != 3 || ch.Questions[0].Choices[1] != "老虎" {
+		t.Errorf("questions %+v %v", ch.Questions, err)
+	}
+}
