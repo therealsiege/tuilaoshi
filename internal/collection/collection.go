@@ -78,8 +78,12 @@ func Claim(store *wiki.Store, b Book, t Tab, i int) (note string, isErr, paid bo
 	case have < len(s.Members):
 		return fmt.Sprintf("%d more to complete this set.", len(s.Members)-have), true, false
 	}
-	if _, err := store.Claim(s.ID, wiki.Wallet(s.Reward)); err != nil {
+	ok, err := store.Claim(s.ID, wiki.Wallet(s.Reward))
+	if err != nil {
 		return err.Error(), true, false
+	}
+	if !ok { // claimed since b was loaded
+		return "Already claimed.", false, false
 	}
 	return "Set complete! The Earth God pays " + PriceText(s.Reward) + ".", false, true
 }
