@@ -172,3 +172,39 @@ func TestReviewHabitsReadTheLearnersClock(t *testing.T) {
 		t.Errorf("50 reviews of 书 counted %d", h.MostOneChar)
 	}
 }
+
+func TestReviewingAKnownWordIsNoNewWord(t *testing.T) {
+	store := newTestStore(t)
+	now := time.Date(2026, 11, 25, 9, 0, 0, 0, time.Local)
+	cards, err := store.DrillableCards()
+	if err != nil || len(cards) < 2 {
+		t.Fatalf("%d cards %v", len(cards), err)
+	}
+	if _, err := store.MarkKnown(cards[:1], now); err != nil {
+		t.Fatal(err)
+	}
+	later := now.AddDate(0, 0, knownUntil+1)
+	known, err := store.DrillableCards()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range known {
+		if known[i].ID == cards[0].ID {
+			if err := store.RecordReview(&known[i], model.DiffGood, later); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	today, err := store.NewToday(later)
+	if err != nil || today.Learned != 0 {
+		t.Errorf("after reviewing a known word: learned %d %v, want 0", today.Learned, err)
+	}
+	fresh := cards[1]
+	fresh.ReviewInterval = 0 // a new word, never scheduled
+	if err := store.RecordReview(&fresh, model.DiffGood, later); err != nil {
+		t.Fatal(err)
+	}
+	if today, err = store.NewToday(later); err != nil || today.Learned != 1 {
+		t.Errorf("after a new word: learned %d %v, want 1", today.Learned, err)
+	}
+}

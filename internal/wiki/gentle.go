@@ -133,7 +133,10 @@ func (s *Store) splitDeck(now time.Time) (studied, waiting []model.Card, today N
 	return studied, waiting, today, nil
 }
 
-// firstReviewedToday counts the cards whose first review was today.
+// firstReviewedToday counts the new words learned today: cards whose first
+// review was today and had no interval before it. A card marked known or
+// kept from its page has a schedule but no review yet, and its first review
+// is no new word.
 func (s *Store) firstReviewedToday(now time.Time) (int, error) {
 	db, err := s.progress()
 	if err != nil {
@@ -141,7 +144,8 @@ func (s *Store) firstReviewedToday(now time.Time) (int, error) {
 	}
 	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	var n int
-	err = db.QueryRow(`SELECT count(*) FROM (SELECT min(at) AS first FROM reviews GROUP BY card_id) WHERE first >= ?`,
+	err = db.QueryRow(`SELECT count(*) FROM (SELECT card_id, min(at) AS first FROM reviews GROUP BY card_id) f
+		WHERE f.first >= ? AND EXISTS (SELECT 1 FROM reviews r WHERE r.card_id = f.card_id AND r.at = f.first AND r.interval_was = 0)`,
 		start.Format(time.RFC3339)).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("new words today: %w", err)
