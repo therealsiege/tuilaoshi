@@ -84,3 +84,42 @@ func TestWithoutClaudeTheDiarySaysWhy(t *testing.T) {
 		t.Errorf("note %q", m.note)
 	}
 }
+
+// send types an entry and presses enter, returning the grader's call unrun.
+func send(t *testing.T, m Model, text string) (Model, tea.Cmd) {
+	t.Helper()
+	m.input.SetValue(text)
+	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if cmd == nil {
+		t.Fatal("enter didn't send the entry")
+	}
+	return m, cmd
+}
+
+// The entry kept is the one the master read, not what the box holds when
+// the grade comes back.
+func TestTheDiaryKeepsTheTextThatWasGraded(t *testing.T) {
+	m, cmd := send(t, diaryWith(t, 2), "今天走了很远。")
+	m.input.SetValue("今天走了很远。改了")
+	m, _ = m.Update(cmd())
+	if len(m.entries) != 1 || m.entries[0].Text != "今天走了很远。" {
+		t.Fatalf("kept %+v, want the text that was sent", m.entries)
+	}
+}
+
+// A grade that comes back after the diary was left and opened again keeps
+// the entry it graded, once, even when the entry was sent again.
+func TestALateGradeKeepsItsEntryOnce(t *testing.T) {
+	m, first := send(t, diaryWith(t, 2), "今天走了很远。")
+	m, _ = m.Refresh()
+	m, second := send(t, m, "今天下雨了。")
+	m, _ = m.Update(first())
+	m, _ = m.Update(second())
+	entries, err := m.store.Diary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Text != "今天走了很远。" {
+		t.Fatalf("diary holds %+v, want the first entry once", entries)
+	}
+}
