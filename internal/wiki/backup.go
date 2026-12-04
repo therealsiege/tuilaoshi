@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -86,6 +87,9 @@ func (s *Store) Export(dir string) error {
 	if err != nil {
 		return err
 	}
+	if err := dropStaleExports(dir, names); err != nil {
+		return err
+	}
 	updated := map[string]string{}
 	for _, name := range names {
 		body, _, err := s.readDoc(name)
@@ -131,6 +135,32 @@ func (s *Store) Export(dir string) error {
 		return err
 	}
 	return s.exportReviews(db, filepath.Join(dir, exportReviews))
+}
+
+// dropStaleExports removes from dir the docs an earlier export into it
+// wrote (its updated.yaml lists them) that are gone now, so importing the
+// folder doesn't bring a deleted journey back. Nothing else is touched.
+func dropStaleExports(dir string, names []string) error {
+	data, err := os.ReadFile(filepath.Join(dir, exportUpdated))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("export: %w", err)
+	}
+	var before map[string]string
+	if err := yaml.Unmarshal(data, &before); err != nil {
+		return nil //nolint:nilerr // not an export of ours: leave the folder alone
+	}
+	for name := range before {
+		if slices.Contains(names, name) || !strings.HasSuffix(name, ".yaml") || !filepath.IsLocal(filepath.FromSlash(name)) {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, filepath.FromSlash(name))); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("export: %w", err)
+		}
+	}
+	return nil
 }
 
 func writeExport(dir, name string, body []byte) error {
