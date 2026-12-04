@@ -283,33 +283,8 @@ func boxLine(borderStyle lipgloss.Style, content string, rawWidth int) string {
 		return left + strings.Repeat(" ", rawWidth) + right
 	}
 
-	// Pad to rawWidth using the visible (unstyled) length of content.
-	vis := visibleLen(content)
-	pad := rawWidth - vis
-	if pad < 0 {
-		pad = 0
-	}
+	// Pad to rawWidth by the columns content takes: no escapes, and two
+	// for a Chinese character.
+	pad := max(rawWidth-lipgloss.Width(content), 0)
 	return left + content + strings.Repeat(" ", pad) + right
-}
-
-// visibleLen estimates the visible character count of a styled string by
-// stripping ANSI escape sequences. Counts each rune as 1 for simplicity;
-// good enough for box alignment with ASCII art.
-func visibleLen(s string) int {
-	inEsc := false
-	n := 0
-	for _, r := range s {
-		if r == '\033' {
-			inEsc = true
-			continue
-		}
-		if inEsc {
-			if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') {
-				inEsc = false
-			}
-			continue
-		}
-		n++
-	}
-	return n
 }
