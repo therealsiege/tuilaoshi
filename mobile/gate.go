@@ -192,9 +192,9 @@ func (c *Core) GateWrite(server, token, text string) (string, error) {
 		score, feedback, err = cl.GradeWriting(ctx, task, criteria, text)
 		cancel()
 	}
-	return c.onGate(func(g *road.Gate) (road.Laid, error) {
-		if !g.Typed() {
-			return road.LaidNot, nil // the round moved on while Claude read
+	return c.onGate(func(now *road.Gate) (road.Laid, error) {
+		if now != g || !g.Typed() {
+			return road.LaidNot, nil // this gate was left, or its round moved on, while Claude read
 		}
 		switch {
 		case err != nil:

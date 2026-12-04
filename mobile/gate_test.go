@@ -3,6 +3,10 @@ package mobile
 import (
 	"fmt"
 	"math/rand"
+	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -196,5 +200,36 @@ func TestStandAtLairMeetsTheGateInOneStep(t *testing.T) {
 	o := step(t, c, -1, 0)
 	if o.Kind != "tribulation" || o.Gate == nil || o.Gate.Passed || o.Gate.Typed || o.Gate.Round != 0 || len(o.Gate.Tiles) < 2 {
 		t.Fatalf("one step west of the lair: %+v %+v", o, o.Gate)
+	}
+}
+
+// A grade that comes after the gate was left for another typed round
+// counts for neither: the sentence was written for the first.
+func TestALateGradeDoesNotPassAnotherGate(t *testing.T) {
+	c := typedRound(t)
+	first := c.gate
+	srv := claudetest.New(t, "SCORE: 2\nFEEDBACK: 很好！")
+	to, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy := httputil.NewSingleHostReverseProxy(to)
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c.mu.Lock() // while Claude reads, another gate's typed round is reached
+		other := *first
+		c.gate = &other
+		c.mu.Unlock()
+		proxy.ServeHTTP(w, r)
+	}))
+	defer slow.Close()
+	g := must[*roadGate](t)(c.GateWrite(slow.URL, "tok", first.Examples[0].Chinese))
+	if len(srv.Requests()) != 1 || c.gate == first {
+		t.Fatalf("%d requests; the gate wasn't changed mid-grade", len(srv.Requests()))
+	}
+	if g.Passed || !g.Typed || g.Feedback != "" || first.Passed() {
+		t.Errorf("the late grade counted: %+v, first passed %v", g, first.Passed())
+	}
+	if rm := must[roadMap](t)(c.Road()); rm.Gate != nil && rm.Gate.Passed {
+		t.Error("the late grade was saved as a passed gate")
 	}
 }

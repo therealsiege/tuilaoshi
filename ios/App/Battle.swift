@@ -25,6 +25,7 @@ struct Battle: Decodable, Equatable, Sendable {
         let ill: Bool?
     }
     struct Question: Decodable, Equatable, Sendable {
+        let number: Int // grows with each question, even a word asked twice running
         let prompt: String
         let mode: String // choose, pinyin, write or tiles
         let category: String
@@ -81,12 +82,18 @@ struct Battle: Decodable, Equatable, Sendable {
 
     /// Whether this fight is against a boss.
     var boss: Bool { foe.rank == "boss" }
+
+    /// Whether this asks another question than the one before it did.
+    func asksAnew(after before: Battle?) -> Bool {
+        before?.question?.number != question?.number
+    }
 }
 
-/// What a battle is started by: a soldier met, the open tribulation, or
-/// a fight at camp.
+/// What a battle is started by: a soldier met, the open tribulation, a
+/// demon unmasked in a town (by the town's id), or a fight at camp.
 enum BattleStart: Identifiable, Equatable, Sendable {
     case encounter(String)
+    case unmasked(String)
     case stage
     case innerDemon
     case nightmare
@@ -94,6 +101,7 @@ enum BattleStart: Identifiable, Equatable, Sendable {
     var id: String {
         switch self {
         case .encounter(let name): "encounter-\(name)"
+        case .unmasked(let town): "unmasked-\(town)"
         case .stage: "stage"
         case .innerDemon: "inner"
         case .nightmare: "nightmare"
@@ -102,17 +110,21 @@ enum BattleStart: Identifiable, Equatable, Sendable {
 
     /// Whether it is fought at camp, and returns there.
     var atCamp: Bool { self == .innerDemon || self == .nightmare }
+
+    /// Whether it is fought in a town, and returns there.
+    var inTown: Bool { if case .unmasked = self { true } else { false } }
 }
 
 /// A move in a battle.
 enum BattleMove: Sendable {
     case choose(Int), answer(String), lay(Int), undo, timeOut, ability(String), nextFoe, state
+    case write([String]) // a character written by hand: what the recogniser read, likeliest first
     case unmask(Int), onward // the White Bone Demon's disguises
 
     /// Whether the move answers the question outright.
     var answers: Bool {
         switch self {
-        case .choose, .answer, .timeOut: true
+        case .choose, .answer, .timeOut, .write: true
         default: false
         }
     }
@@ -127,6 +139,7 @@ extension Engine {
         try await decode(Battle.self) { h, e in
             switch start {
             case .encounter(let name): h.core.startEncounter(name, error: e)
+            case .unmasked(let town): h.core.fightUnmasked(town, error: e)
             case .stage: h.core.startStage(e)
             case .innerDemon: h.core.startInnerDemon(e)
             case .nightmare: h.core.startNightmare(e)
@@ -140,6 +153,8 @@ extension Engine {
             switch move {
             case .choose(let i): h.core.battleChoose(i, error: e)
             case .answer(let text): h.core.battleAnswer(text, error: e)
+            case .write(let readings):
+                h.core.battleWrite(String(decoding: (try? JSONEncoder().encode(readings)) ?? Data("[]".utf8), as: UTF8.self), error: e)
             case .lay(let p): h.core.battleLay(p, error: e)
             case .undo: h.core.battleUndo(e)
             case .timeOut: h.core.battleTimeOut(e)

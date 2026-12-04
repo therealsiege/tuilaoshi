@@ -3,6 +3,7 @@ package road
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/therealsiege/tuilaoshi/internal/journey"
@@ -26,40 +27,37 @@ func (w Walk) pickEvent(roll func() int) *journey.Event {
 	return nil
 }
 
-// Choose meets event e by its choice i: paying or taking its 铜钱, then
-// putting its outcome into the trail (halved and the warning spent when
-// forewarned) and saving it. It returns what the choice changed, in short;
-// when the purse can't pay, nothing comes of it and it says so. The error
-// is the store's.
+// Choose meets event e by its choice i: it puts the outcome into the trail
+// (halved and the warning spent when forewarned) and saves it together
+// with the 铜钱 paid or taken. It returns what the choice changed, in
+// short; when the purse can't pay, nothing comes of it and it says so. On
+// an error, the store's, nothing has changed and it can be chosen again.
 func (w *Walk) Choose(e journey.Event, i int) (string, error) {
 	if i < 0 || i >= len(e.Choices) {
 		return "", fmt.Errorf("no choice %d of %d", i, len(e.Choices))
 	}
 	o := e.Choices[i].Outcome
-	var earnErr error
-	switch {
-	case o.Coins < 0:
-		if err := w.Store.Spend(wiki.Wallet{Tongqian: -o.Coins}); err != nil {
-			return "Not enough 铜钱 to pay: nothing comes of it.", nil
-		}
-	case o.Coins > 0:
-		earnErr = w.Store.Earn(wiki.Wallet{Tongqian: o.Coins})
-	}
+	trail := w.Trail
+	trail.Health, trail.Morale = maps.Clone(trail.Health), maps.Clone(trail.Morale)
 	spared := false
-	if w.Trail.Forewarned {
+	if trail.Forewarned {
 		if o, spared = journey.Forewarn(o); spared {
-			w.Trail.Forewarned = false // the warning is spent on this danger
+			trail.Forewarned = false // the warning is spent on this danger
 		}
 	}
-	w.Trail.Apply(o, w.Members)
+	trail.Apply(o, w.Members)
+	switch err := w.Store.SaveTrailPaying(trail, o.Coins); {
+	case errors.Is(err, wiki.ErrCantAfford):
+		return "Not enough 铜钱 to pay: nothing comes of it.", nil
+	case err != nil:
+		return "", err
+	}
+	w.Trail = trail
 	effect := EffectText(o)
 	if spared {
 		effect += " (forewarned: harm halved)"
 	}
-	if err := w.SaveTrail(); err != nil {
-		return effect, err
-	}
-	return effect, earnErr
+	return effect, nil
 }
 
 // EffectText says what an outcome changed: "斋饭 +12 · health -4".

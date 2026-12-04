@@ -2,7 +2,6 @@ package drill
 
 import (
 	"fmt"
-	"math/rand"
 	"strings"
 
 	"github.com/therealsiege/tuilaoshi/internal/journey"
@@ -55,6 +54,7 @@ func (m Model) View() string {
 			b.WriteString("\n\n")
 			b.WriteString("  " + m.input.View())
 			b.WriteString("\n\n")
+			b.WriteString(ui.GradeError(m.gradeErr, m.width))
 			b.WriteString(ui.HelpStyle.Render("  enter submit · ctrl+space toggle input · ctrl+r replay · esc back"))
 		}
 
@@ -242,16 +242,10 @@ func (m Model) renderCard(card model.Card) string {
 		content = "  What did you hear? Type it in Chinese.\n\n"
 		content += "      " + ui.ChineseStyle.Render("🔊 [Listen]")
 	case model.ModeSentence:
-		if len(card.Examples) > 0 {
-			ex := card.Examples[rand.Intn(len(card.Examples))]
-			ex = strings.TrimPrefix(ex, "- ")
-			content = fmt.Sprintf("  Fill in the blank:\n\n      %s\n\n  Hint: %s",
-				blankOut(ex, card.Chinese),
-				ui.Pinyin(card.English))
-		} else {
-			chinese := ui.ChineseStyle.Render(card.Chinese)
-			content = fmt.Sprintf("  What does this mean?\n\n      %s", chinese)
-		}
+		ex, _ := sentenceFor(m.salted(card)) // effectiveMode asks recognition of a card without one
+		content = fmt.Sprintf("  Fill in the blank:\n\n      %s\n\n  Hint: %s",
+			blankOut(ex, card.Chinese),
+			ui.Pinyin(card.English))
 	}
 
 	typeLabel := ui.MutedStyle.Render(fmt.Sprintf("[%s]", card.Type))

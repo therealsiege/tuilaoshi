@@ -150,11 +150,16 @@ func (c *Core) WriteQuest(server, token, id, questID, text string) (string, erro
 	if err != nil {
 		return "", err
 	}
-	if err := town.PayWriting(c.store, q, score); err != nil {
-		return "", err
-	}
 	pay := 0
 	if score > 0 {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if err := c.questOpen(q); err != nil { // another send was paid while this one was read
+			return "", err
+		}
+		if err := town.PayWriting(c.store, q, score); err != nil {
+			return "", err
+		}
 		pay = q.Pay(score)
 	}
 	return marshal(map[string]any{"score": score, "feedback": feedback, "pay": pay})
@@ -221,11 +226,11 @@ func (c *Core) AskAlms(id string, n int) (string, error) {
 		return "", fmt.Errorf("no one is being asked for alms in %s", t.Name)
 	}
 	a, order := *v.alms, v.almsOrder
-	v.alms = nil
 	fitting := order[n] == 0
 	if err := town.AskAlms(c.store, t, time.Now(), fitting); err != nil {
 		return "", err
 	}
+	v.alms = nil
 	out := map[string]any{"fitting": fitting, "english": a.English}
 	en := []string{}
 	for i, j := range order {

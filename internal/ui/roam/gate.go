@@ -51,6 +51,7 @@ type gateRun struct {
 	note     string // what came of the last try
 	feedback string // Claude's word on the typed sentence
 	grading  bool   // the typed sentence is with Claude
+	stuck    bool   // Claude couldn't be reached: ctrl+t lays tiles instead
 }
 
 // rules is the gate as the road's rules see it.
@@ -179,6 +180,14 @@ func (m Model) updateGateTyping(k tea.KeyMsg) (Model, tea.Cmd) {
 		return m, nil
 	case k.Type == tea.KeyEnter && !m.gateIn.Composing():
 		return m.submitGate()
+	case k.String() == "ctrl+t" && g.stuck && !g.grading:
+		// Claude can't grade it: the round becomes one more of tiles.
+		r := g.rules()
+		r.TilesInstead()
+		g.keep(r)
+		g.stuck, g.note, g.feedback = false, "", ""
+		m.gateIn.Blur()
+		return m, nil
 	case g.grading:
 		return m, nil
 	}
@@ -219,7 +228,8 @@ func (m Model) onGateGrade(msg gateGradeMsg) Model {
 	g.grading = false
 	switch {
 	case msg.err != nil:
-		g.note = "Couldn't reach Claude: " + msg.err.Error()
+		g.note = "Couldn't reach Claude: " + msg.err.Error() + " Try again, or ctrl+t lays tiles instead."
+		g.stuck = true
 	case msg.score == 0:
 		g.note, g.feedback = "Not yet: mend it and send it again.", msg.feedback
 	default:
