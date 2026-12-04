@@ -31,3 +31,26 @@ func TestSegmentFindsWordsLongerThanFour(t *testing.T) {
 		t.Errorf("cut short: %v", got)
 	}
 }
+
+func TestSegmentMatchesWordsMixingLettersAndDigits(t *testing.T) {
+	known := map[string]bool{"4S店": true, "B超": true, "生成式AI": true, "生成": true, "店": true, "4S": true}
+	for _, c := range []struct {
+		line string
+		want []Token
+	}{
+		{"我去4S店。", []Token{{"我", true}, {"去", true}, {"4S店", true}, {"。", false}}},
+		{"做B超", []Token{{"做", true}, {"B超", true}}},
+		{"生成式AI很火", []Token{{"生成式AI", true}, {"很", true}, {"火", true}}},
+		// A known word doesn't cut a run of letters or digits in two.
+		{"14S店", []Token{{"14S", false}, {"店", true}}},
+		{"生成式AIGC", []Token{{"生成", true}, {"式", true}, {"AIGC", false}}},
+		{"AB超", []Token{{"AB", false}, {"超", true}}},
+		// Letters and digits alone are never a word, even when listed.
+		{"4S", []Token{{"4S", false}}},
+		{"买了3个", []Token{{"买", true}, {"了", true}, {"3", false}, {"个", true}}},
+	} {
+		if got := Split(c.line, known); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("Split(%q) = %v, want %v", c.line, got, c.want)
+		}
+	}
+}
