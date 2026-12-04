@@ -2,6 +2,8 @@ package world
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -102,5 +104,33 @@ func TestALateVillagerDoesNotAnswerInANewMystery(t *testing.T) {
 	ask()
 	if m, _ = m.Update(old()); !m.eyes.waiting {
 		t.Error("an old answer was taken for the new question's")
+	}
+}
+
+// A late grade that pays the request open again on the screen shows it
+// paid, with what it paid, and the reopened visit's own grade then changes
+// nothing (#487).
+func TestALatePassShowsOnTheReopenedRequest(t *testing.T) {
+	m, first, at := sentRequest(t, 3)
+	m, _ = m.Update(esc)
+	m.quest = at
+	m, _ = m.Update(enter)
+	m.grader = func(context.Context, string, string, string) (int, string, error) { return 0, "不对", nil }
+	m.input.SetValue("大便宜！")
+	m, second := m.Update(enter)
+	if second == nil {
+		t.Fatal("the reopened request wasn't sent")
+	}
+	q := m.towns[m.town].Quests[at]
+	m, _ = m.Update(first())
+	if m.answered != 3 || m.grading || !strings.Contains(m.View(), fmt.Sprintf("pays you %d 铜钱", q.Pay(3))) {
+		t.Fatalf("the late pass isn't shown: answered %d\n%s", m.answered, m.View())
+	}
+	m, _ = m.Update(second())
+	if m.answered != 3 || strings.Contains(m.View(), "Not yet") || !strings.Contains(m.View(), fmt.Sprintf("pays you %d 铜钱", q.Pay(3))) {
+		t.Errorf("the reopened visit's grade changed it: answered %d\n%s", m.answered, m.View())
+	}
+	if w, err := m.store.Wallet(); err != nil || w.Tongqian != q.Pay(3) {
+		t.Errorf("purse %+v %v", w, err)
 	}
 }
