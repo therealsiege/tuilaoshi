@@ -191,10 +191,9 @@ type talkView struct {
 	Cap     int        `json:"cap"`
 }
 
-// toTalk is the open talk as the phone shows it, each line glossed by the
-// study words first and then the decks.
-func (c *Core) toTalk(note string) (string, error) {
-	t := c.talk
+// toTalk is a talk as the phone shows it, each line glossed by the study
+// words first and then the decks.
+func (c *Core) toTalk(t *bonds.Talk, note string) (string, error) {
 	out := talkView{With: t.With.Name, English: t.With.English, Words: []talkWord{}, Lines: []talkLine{}, Note: note, Gained: t.Gained, Cap: wiki.TalkCap}
 	for _, w := range t.Words {
 		out.Words = append(out.Words, talkWord{w.Chinese, w.Pinyin, w.English})
@@ -211,13 +210,20 @@ func (c *Core) toTalk(note string) (string, error) {
 	return string(data), err
 }
 
-// talkTo sends msg in the open talk through Claude and keeps the reply.
-func (c *Core) talkTo(cl *claude.Client, msg string) (string, error) {
-	t := c.talk
+// talkTo sends msg in talk t through Claude and keeps the reply. The caller
+// holds c.mu, which is let go while Claude thinks, so leaving the talk and
+// the rest of the game don't wait: t may no longer be the open talk after.
+func (c *Core) talkTo(cl *claude.Client, t *bonds.Talk, msg string) (string, error) {
 	history := t.Say(msg)
+	c.talkWaits = t
+	c.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	reply, err := cl.ChatAs(ctx, t.System, history, msg)
+	c.mu.Lock()
+	if c.talkWaits == t {
+		c.talkWaits = nil
+	}
 	if err != nil {
 		t.Failed()
 		return plainly(err), nil
@@ -247,15 +253,18 @@ func (c *Core) StartTalk(server, token, name string) (string, error) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.talk = bonds.CompanionTalk(m, bonds.StudyWords(cards, rand.New(rand.NewSource(time.Now().UnixNano()))))
-	if note, err := c.talkTo(cl, journey.TalkOpener); err != nil || len(c.talk.History) < 2 {
-		c.talk = nil
+	t := bonds.CompanionTalk(m, bonds.StudyWords(cards, rand.New(rand.NewSource(time.Now().UnixNano()))))
+	c.talk = t
+	if note, err := c.talkTo(cl, t, journey.TalkOpener); err != nil || len(t.History) < 2 {
+		if c.talk == t {
+			c.talk = nil
+		}
 		if err == nil {
 			err = errors.New(note)
 		}
 		return "", err
 	}
-	return c.toTalk("")
+	return c.toTalk(t, "")
 }
 
 // TalkSay sends the learner's message and returns the talk as JSON, with
@@ -264,22 +273,26 @@ func (c *Core) StartTalk(server, token, name string) (string, error) {
 func (c *Core) TalkSay(server, token, text string) (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.talk == nil {
+	t := c.talk
+	if t == nil {
 		return "", errors.New("no conversation is open")
+	}
+	if c.talkWaits == t {
+		return "", errors.New(t.With.Name + " is still answering")
 	}
 	text = strings.TrimSpace(text)
 	if text == "" {
-		return c.toTalk("Say something in Chinese.")
+		return c.toTalk(t, "Say something in Chinese.")
 	}
 	cl, err := viaServer(server, token)
 	if err != nil {
-		return c.toTalk(plainly(err))
+		return c.toTalk(t, plainly(err))
 	}
-	note, err := c.talkTo(cl, text)
+	note, err := c.talkTo(cl, t, text)
 	if err != nil {
 		return "", err
 	}
-	return c.toTalk(note)
+	return c.toTalk(t, note)
 }
 
 // EndTalk closes the conversation.
