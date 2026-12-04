@@ -80,22 +80,29 @@ func (m Model) renderBestiary() string {
 	right.WriteString(ui.MutedStyle.Render(selected.TitleEng))
 	right.WriteString("\n\n")
 
+	// The detail text fits what the window leaves beside the list: the
+	// list's column, the separator and two spaces in (44 at most).
+	textW := 44
+	if m.width > 0 {
+		textW = min(textW, max(m.width-bestiaryListWidth-3-2-1, 16))
+	}
+
 	// Origin
 	right.WriteString(ui.SubtitleStyle.Render("  Origin"))
 	right.WriteString("\n")
-	right.WriteString("  " + ui.MutedStyle.Render(ui.WrapText(selected.Origin, 44)))
+	right.WriteString("  " + ui.MutedStyle.Render(ui.WrapText(selected.Origin, textW)))
 	right.WriteString("\n\n")
 
 	// Powers
 	right.WriteString(ui.SubtitleStyle.Render("  Powers"))
 	right.WriteString("\n")
-	right.WriteString("  " + ui.MutedStyle.Render(ui.WrapText(selected.Powers, 44)))
+	right.WriteString("  " + ui.MutedStyle.Render(ui.WrapText(selected.Powers, textW)))
 	right.WriteString("\n\n")
 
 	// Weakness
 	right.WriteString(ui.SubtitleStyle.Render("  Weakness"))
 	right.WriteString("\n")
-	right.WriteString("  " + ui.MutedStyle.Render(ui.WrapText(selected.Weakness, 44)))
+	right.WriteString("  " + ui.MutedStyle.Render(ui.WrapText(selected.Weakness, textW)))
 	right.WriteString("\n\n")
 
 	// Chapter
@@ -109,7 +116,7 @@ func (m Model) renderBestiary() string {
 	rightLines := strings.Split(strings.TrimRight(right.String(), "\n"), "\n")
 
 	// Fixed left column width for alignment.
-	leftWidth := 36
+	leftWidth := bestiaryListWidth
 
 	maxLines := len(leftLines)
 	if len(rightLines) > maxLines {
@@ -150,6 +157,9 @@ func (m Model) renderStageWords() string {
 	w := m.state.StageWords
 	return ui.MutedStyle.Render(fmt.Sprintf("  Words: %s · %d/%d learned", s.Words.Name, w.Learned, w.Total)) + "\n"
 }
+
+// bestiaryListWidth is how wide the bestiary's list of demons is.
+const bestiaryListWidth = 36
 
 // padToWidth pads styled s with spaces to take width columns, cutting it
 // with an ellipsis when it is wider: escapes take none, and a Chinese
