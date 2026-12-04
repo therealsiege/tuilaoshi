@@ -109,3 +109,14 @@ func TestTheNumbersFitEightyColumns(t *testing.T) {
 		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyPgDown})
 	}
 }
+
+// Each day of the week's activity is labelled by its weekday.
+func TestTheWeekIsLabelledByWeekday(t *testing.T) {
+	var m Model
+	for i := range m.week {
+		m.week[i] = wiki.DailyStats{Date: time.Date(2026, 11, 28+i, 0, 0, 0, 0, time.UTC).Format(time.DateOnly), CardsReviewed: i}
+	}
+	if out := m.renderWeekActivity(); !strings.Contains(out, "Sa Su Mo Tu We Th Fr") {
+		t.Errorf("week activity:\n%s", out)
+	}
+}

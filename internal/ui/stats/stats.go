@@ -232,12 +232,10 @@ func (m Model) renderWeekActivity() string {
 			lines = append(lines, line)
 		}
 
-		// Day labels
+		// Day labels, each from the day its counts are
 		dayLine := "  "
-		now := time.Now()
-		for i := 0; i < 7; i++ {
-			day := now.AddDate(0, 0, i-6)
-			dayLine += day.Format("Mo") + " "
+		for _, d := range m.week {
+			dayLine += weekday(d.Date) + " "
 		}
 		lines = append(lines, ui.MutedStyle.Render(dayLine))
 
@@ -250,6 +248,16 @@ func (m Model) renderWeekActivity() string {
 	}
 
 	return lipgloss.JoinVertical(lipgloss.Left, lines...)
+}
+
+// weekday labels a day such as "2026-12-04" by its weekday in two letters,
+// "Fr"; a date it can't read is left blank.
+func weekday(date string) string {
+	day, err := time.Parse(time.DateOnly, date)
+	if err != nil {
+		return "  "
+	}
+	return day.Format("Mon")[:2]
 }
 
 func (m Model) renderSRSDistribution() string {
