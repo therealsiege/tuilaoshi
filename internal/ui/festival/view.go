@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/charmbracelet/lipgloss"
+
 	"github.com/therealsiege/tuilaoshi/internal/ui"
 	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
@@ -68,7 +70,7 @@ func (m Model) View() string {
 	}
 	b.WriteString("\n" + ui.MutedStyle.Render("  Words: ") + strings.Join(words, " · ") + "\n")
 	if m.note != "" {
-		b.WriteString("\n" + ui.WarningStyle.Render("  "+m.note) + "\n")
+		b.WriteString("\n" + m.noteStyle().Render("  "+m.note) + "\n")
 	}
 	b.WriteString("\n" + ui.HelpStyle.Render("  1-2 answer a question · e English · esc back"))
 	return b.String()
@@ -100,9 +102,17 @@ func (m Model) questionView() string {
 		b.WriteString("\n" + ui.WarningStyle.Render("  Not quite. Read it again and try tomorrow.") + "\n" + ui.HelpStyle.Render("  enter back"))
 	}
 	if m.note != "" {
-		b.WriteString("\n" + ui.SuccessStyle.Render("  "+m.note))
+		b.WriteString("\n" + m.noteStyle().Render("  "+m.note))
 	}
 	return b.String()
+}
+
+// noteStyle colours the note: good news, or a warning.
+func (m Model) noteStyle() lipgloss.Style {
+	if m.noteGood {
+		return ui.SuccessStyle
+	}
+	return ui.WarningStyle
 }
 
 func plural(n int, one, many string) string {

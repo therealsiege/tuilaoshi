@@ -45,6 +45,7 @@ type Model struct {
 	added    int // festival words added to the reviews on this visit
 
 	note          string
+	noteGood      bool // the note is good news (the reward), not a warning
 	width, height int
 	loadErr       error
 }
@@ -72,7 +73,7 @@ func (m Model) Refresh() Model {
 	states, questErr := m.store.Quests(m.now())
 	col, colErr := m.store.Collection()
 	m.loadErr = errors.Join(questErr, colErr)
-	m.states, m.asking, m.note = states, -1, ""
+	m.states, m.asking, m.note, m.noteGood = states, -1, "", false
 	m.claimed = false
 	for _, id := range col.Claimed {
 		if id == "festival:"+m.occ.Year() {
@@ -120,10 +121,10 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 func (m Model) open(i int) Model {
 	switch m.states[m.questID(i)] {
 	case wiki.QuestDone:
-		m.note = "Answered already."
+		m.note, m.noteGood = "Answered already.", false
 		return m
 	case wiki.QuestLocked:
-		m.note = "Not today: read the story again and try tomorrow."
+		m.note, m.noteGood = "Not today: read the story again and try tomorrow.", false
 		return m
 	}
 	q := m.occ.Questions[i]
@@ -136,7 +137,7 @@ func (m Model) open(i int) Model {
 			m.right = j
 		}
 	}
-	m.asking, m.answered, m.note = i, -1, ""
+	m.asking, m.answered, m.note, m.noteGood = i, -1, "", false
 	return m
 }
 
@@ -146,10 +147,10 @@ func (m Model) updateQuestion(k tea.KeyMsg) Model {
 		if !leave {
 			return m
 		}
-		note := m.note
+		note, good := m.note, m.noteGood
 		m = m.Refresh()
 		if m.note == "" { // Refresh's own says what its claim did
-			m.note = note
+			m.note, m.noteGood = note, good
 		}
 		return m
 	}
@@ -166,10 +167,10 @@ func (m Model) updateQuestion(k tea.KeyMsg) Model {
 		err = m.store.FinishQuest(id, wiki.Wallet{Tongqian: QuestionPay})
 	}
 	if err != nil {
-		m.note = fmt.Sprintf("Not saved: %v. Answer again.", err)
+		m.note, m.noteGood = fmt.Sprintf("Not saved: %v. Answer again.", err), false
 		return m
 	}
-	m.answered, m.note = picked, ""
+	m.answered, m.note, m.noteGood = picked, "", false
 	if picked != m.right {
 		return m
 	}
@@ -191,10 +192,10 @@ func (m Model) claim() Model {
 	paid, err := m.store.Claim("festival:"+m.occ.Year(), wiki.Wallet{Tongqian: FestivalPay, Yuanbao: FestivalIngots})
 	switch {
 	case err != nil:
-		m.note = fmt.Sprintf("The festival's reward wasn't saved: %v. Open Festivals again to try again.", err)
+		m.note, m.noteGood = fmt.Sprintf("The festival's reward wasn't saved: %v. Open Festivals again to try again.", err), false
 	case paid:
 		m.claimed = true
-		m.note = fmt.Sprintf("%s快乐! The festival's reward: +%d 铜钱 +%d 元宝", m.occ.Name, FestivalPay, FestivalIngots)
+		m.note, m.noteGood = fmt.Sprintf("%s快乐! The festival's reward: +%d 铜钱 +%d 元宝", m.occ.Name, FestivalPay, FestivalIngots), true
 	}
 	return m
 }
