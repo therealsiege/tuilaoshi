@@ -232,6 +232,24 @@ func (c *Core) forgetRoad() {
 	c.mu.Unlock()
 }
 
+// reloadRoad reads the road afresh after a sync merged in another device's,
+// keeping an open event, plot or gate to answer: the app syncs on going to
+// the background, sheet open or not. It forgets them only when the road
+// can't be read again.
+func (c *Core) reloadRoad() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.walk = nil
+	if c.event == nil && c.plot == nil && c.gate == nil {
+		return
+	}
+	if w, err := road.Load(c.store); err == nil {
+		c.walk = &w
+	} else {
+		c.event, c.plot, c.gate = nil, nil, nil
+	}
+}
+
 // toStep says an outcome in the phone's words: the Mac's where it has
 // them, and a line where the Mac shows a screen instead.
 func toStep(w road.Walk, o road.Outcome) stepOutcome {

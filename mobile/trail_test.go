@@ -238,3 +238,27 @@ func TestACrossingThatCantBePaidForIsChosenAgain(t *testing.T) {
 		t.Errorf("waiting a day should cross: %+v", on)
 	}
 }
+
+// The app syncs on going to the background: an event or plot open then is
+// still there to answer on coming back.
+func TestASyncKeepsTheEventOrPlotOpen(t *testing.T) {
+	fixRolls(t, always, never)
+	c, _ := openRoad(t)
+	nightfall(t, c)
+	if err := c.Sync(t.TempDir(), "iphone"); err != nil {
+		t.Fatal(err)
+	}
+	if e := must[roadEvent](t)(c.Choose(0)); e.Chose != 0 || e.Day != 2 {
+		t.Errorf("the event after a sync: %+v", e)
+	}
+	must[stepOutcome](t)(c.WalkOn())
+
+	fixRolls(t, never, always)
+	c, _ = openRoad(t)
+	nightfall(t, c)
+	if err := c.Sync(t.TempDir(), "iphone"); err != nil {
+		t.Fatal(err)
+	}
+	must[roadPlot](t)(c.Answer(slices.Index(c.plot.order, 0)))
+	must[stepOutcome](t)(c.WalkOn())
+}

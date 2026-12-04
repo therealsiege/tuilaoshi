@@ -69,7 +69,7 @@ func Open(wikiDir, progressDir string) (*Core, error) {
 // iCloud Drive folder), then writes this device's progress to root/name,
 // the same format the Mac's TUILAOSHI_SYNC_DIR uses.
 func (c *Core) Sync(root, name string) error {
-	defer c.forgetRoad() // the merge may move the pilgrim
+	defer c.reloadRoad() // the merge may move the pilgrim
 	return c.store.Sync(root, name)
 }
 
@@ -310,7 +310,7 @@ func SignInWithApple(server, identityToken, device string) (string, error) {
 func (c *Core) SyncWithServer(server, token, device string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	defer c.forgetRoad() // the merge may move the pilgrim
+	defer c.reloadRoad() // the merge may move the pilgrim
 	return remote.Client{Base: server, Token: token}.Sync(ctx, c.store, device)
 }
 
