@@ -45,8 +45,7 @@ func readCharSets(pages []model.Page) charSets {
 			continue
 		}
 		cs.mastered[p.Character] = true
-		if s := pinyin.Syllables(p.Pinyin); len(s) > 0 {
-			n := pinyin.Numbered(s[0])
+		if n, _, _ := strings.Cut(pinyin.Slug(p.Pinyin), "-"); n != "" {
 			cs.tones[int(n[len(n)-1]-'0')] = true
 		}
 	}

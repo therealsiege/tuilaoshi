@@ -184,9 +184,18 @@ func ForHan(chinese, pinyinText string) []string {
 }
 
 // Numbered writes a syllable with its tone as a digit, 5 for neutral:
-// "hǎo" gives "hao3", "lǜ" gives "lv4".
+// "hǎo" gives "hao3", "lǜ" gives "lv4". A tone already written as a
+// digit is kept: "hao3" gives "hao3".
 func Numbered(syllable string) string {
+	digit := 0
+	if n := len(syllable); n > 0 && syllable[n-1] >= '1' && syllable[n-1] <= '5' {
+		digit = int(syllable[n-1] - '0')
+		syllable = syllable[:n-1]
+	}
 	p, tone := plain(syllable)
+	if tone == 0 {
+		tone = digit
+	}
 	if tone == 0 {
 		tone = 5
 	}
@@ -194,11 +203,36 @@ func Numbered(syllable string) string {
 }
 
 // Slug writes pinyin text as a file name of numbered syllables joined by
-// hyphens: "Nǐ hǎo!" gives "ni3-hao3".
+// hyphens: "Nǐ hǎo!" and "ni3 hao3" both give "ni3-hao3".
 func Slug(text string) string {
 	var parts []string
-	for _, s := range Syllables(text) {
-		parts = append(parts, Numbered(s))
+	// Words as Words reads them, but keeping tone digits: "ni3hao3".
+	words := strings.FieldsFunc(text, func(r rune) bool {
+		return (r < '1' || r > '5') && len(Words(string(r))) == 0
+	})
+	for _, w := range words {
+		start := 0
+		for i, r := range w {
+			if r >= '1' && r <= '5' {
+				parts = append(parts, numberedSyllables(w[start:i], int(r-'0'))...)
+				start = i + 1
+			}
+		}
+		parts = append(parts, numberedSyllables(w[start:], 0)...)
 	}
 	return strings.Join(parts, "-")
+}
+
+// numberedSyllables numbers the syllables of letters, the last one taking
+// digit (a tone written after it) when it has no tone mark of its own.
+func numberedSyllables(letters string, digit int) []string {
+	syl := splitWord(letters)
+	out := make([]string, len(syl))
+	for i, s := range syl {
+		if i == len(syl)-1 && digit > 0 {
+			s += string(rune('0' + digit))
+		}
+		out[i] = Numbered(s)
+	}
+	return out
 }
