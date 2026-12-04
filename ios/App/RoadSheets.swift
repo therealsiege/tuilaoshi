@@ -61,7 +61,8 @@ struct RoadPlot: Decodable, Equatable, Sendable {
     let warningEnglish: String?
 }
 
-/// The grammar gate before a lair: five sentences laid from word tiles.
+/// The grammar gate before a lair: five sentences laid from word tiles,
+/// or, signed in, four and then one of the learner's own for Claude.
 struct RoadGate: Decodable, Equatable, Sendable {
     struct Example: Decodable, Equatable, Sendable { let chinese: String; let english: String }
     struct Tile: Decodable, Equatable, Sendable { let word: String; let laid: Bool? }
@@ -74,6 +75,7 @@ struct RoadGate: Decodable, Equatable, Sendable {
     let rounds: Int
     let passed: Bool?
     let typed: Bool?
+    let feedback: String?
     let english: String?
     let tiles: [Tile]
     let built: String
@@ -299,8 +301,12 @@ struct PlotSheet: View {
 struct GateSheet: View {
     @State var gate: RoadGate
     let lay: (Int?) async throws -> RoadGate
+    let write: (String) async throws -> RoadGate
+    let tilesInstead: () async throws -> RoadGate
     let walkOn: () -> Void
     @State private var error: String?
+    @State private var sentence = ""
+    @State private var grading = false
 
     var body: some View {
         SheetFrame(title: "语法关 Grammar gate") {
@@ -323,8 +329,11 @@ struct GateSheet: View {
             Divider()
             if gate.passed == true {
                 note
+                if let f = gate.feedback, !f.isEmpty { Text(f).font(.callout) }
                 Label("语法关已过！ The gate opens: the demon's lair lies ahead.", systemImage: "checkmark.seal").foregroundStyle(Theme.jade)
                 walkOnButton("gate.walkOn", action: walkOn)
+            } else if gate.typed == true {
+                typedRound
             } else {
                 if let en = gate.english { Text("Lay the tiles in order: \(en)").font(.headline) }
                 built
@@ -349,6 +358,51 @@ struct GateSheet: View {
             if let error { Text(error).foregroundStyle(Theme.cinnabar) }
         }
         .accessibilityIdentifier("gate")
+    }
+
+    /// The last round, signed in: a sentence of the learner's own with the
+    /// pattern, which Claude grades through the game's server.
+    @ViewBuilder private var typedRound: some View {
+        Text("Write a sentence of your own with \(gate.pattern).").font(.headline)
+        TextField("你的句子", text: $sentence, axis: .vertical)
+            .font(.title3)
+            .textFieldStyle(.roundedBorder)
+            .disabled(grading)
+            .accessibilityIdentifier("gate.sentence")
+        note
+        if let f = gate.feedback, !f.isEmpty {
+            Text(f).font(.callout).accessibilityIdentifier("gate.feedback")
+        }
+        HStack {
+            Button {
+                Task { await send() }
+            } label: {
+                if grading { ProgressView() } else { Text("Send to the guardian") }
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(grading || sentence.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .accessibilityIdentifier("gate.send")
+            Spacer()
+            Button("Lay tiles instead") { Task { await useTiles() } }
+                .disabled(grading)
+                .accessibilityIdentifier("gate.tilesInstead")
+        }
+        Button("Leave the gate", role: .cancel, action: walkOn).accessibilityIdentifier("gate.leave")
+    }
+
+    private func send() async {
+        grading = true
+        defer { grading = false }
+        do {
+            gate = try await write(sentence)
+            if gate.passed == true { Cue.right.play() }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func useTiles() async {
+        do { gate = try await tilesInstead() } catch { self.error = error.localizedDescription }
     }
 
     /// The sentence laid so far; tiles dropped on it are laid next.

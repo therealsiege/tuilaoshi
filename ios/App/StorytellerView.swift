@@ -62,6 +62,7 @@ struct StorytellerView: View {
     }
 
     private func tell(via claude: ClaudeSession) async {
+        guard !telling else { return }
         telling = true
         note = nil
         defer { telling = false }

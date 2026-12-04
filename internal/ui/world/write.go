@@ -7,11 +7,14 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/therealsiege/tuilaoshi/internal/journey"
 	"github.com/therealsiege/tuilaoshi/internal/town"
 	"github.com/therealsiege/tuilaoshi/internal/ui"
 )
 
 type gradeMsg struct {
+	call     int               // the visit it was sent from
+	quest    journey.SideQuest // the request it answers
 	score    int
 	feedback string
 	err      error
@@ -29,16 +32,20 @@ func (m Model) submitWriting() (Model, tea.Cmd) {
 	}
 	q := m.towns[m.town].Quests[m.quest]
 	m.grading, m.feedback, m.note = true, "", ""
-	grader := m.grader
+	grader, call := m.grader, m.calls
 	return m, func() tea.Msg {
 		score, fb, err := town.Grade(context.Background(), grader, q, text)
-		return gradeMsg{score, fb, err}
+		return gradeMsg{call, q, score, fb, err}
 	}
 }
 
 // onGrade pays a passing answer once; a failing one can be improved and
-// sent again.
+// sent again. An answer whose request was left while it was read is still
+// paid if it passes.
 func (m Model) onGrade(msg gradeMsg) Model {
+	if m.screen != screenQuest || msg.call != m.calls {
+		return m.paidLate(msg)
+	}
 	m.grading = false
 	if msg.err != nil {
 		m.note = "Couldn't reach Claude: " + msg.err.Error()
@@ -48,12 +55,27 @@ func (m Model) onGrade(msg gradeMsg) Model {
 	if msg.score == 0 {
 		return m
 	}
-	if err := town.PayWriting(m.store, m.towns[m.town].Quests[m.quest], msg.score); err != nil {
+	if err := town.PayWriting(m.store, msg.quest, msg.score); err != nil {
 		m.loadErr = err
 	}
 	m.answered = msg.score
 	m.input.Blur()
 	return m
+}
+
+// paidLate pays for an answer whose request was left, if it passes.
+func (m Model) paidLate(msg gradeMsg) Model {
+	if msg.err != nil || msg.score == 0 || msg.call < m.since {
+		return m
+	}
+	if err := town.PayWriting(m.store, msg.quest, msg.score); err != nil {
+		m.loadErr = err
+		return m
+	}
+	if m.screen == screenTown {
+		m.note = fmt.Sprintf("%s is pleased with what you wrote and pays you %d 铜钱.", msg.quest.Giver, msg.quest.Pay(msg.score))
+	}
+	return m.Refresh()
 }
 
 // updateWriting types the answer; enter sends it, or returns once passed.

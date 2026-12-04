@@ -143,6 +143,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		return m.resize(msg.Width, msg.Height), nil
 
+	case ui.Reply:
+		return m.deliver(msg)
 	case title.StartedMsg:
 		return m.startJourney()
 	case roam.EnterTownMsg:
@@ -250,6 +252,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.KeyMsg:
+		if msg.Type == tea.KeyCtrlC {
+			return m, tea.Quit // main saves what is under way (Leave)
+		}
 		// Dismiss celebration on any keypress
 		if m.celebration != nil {
 			m.celebrationTTL--
@@ -294,7 +299,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.battle = m.battle.Leave()
 					return m, ui.SwitchTo(ui.ViewMap)
 				}
-				m.review, m.drill = m.review.Leave(), m.drill.Leave() // keep answers given so far
+				m = m.Leave()
 				m.currentView = ui.ViewDashboard
 				m.dashboard = m.dashboard.Refresh()
 				return m, m.dashboard.Init()

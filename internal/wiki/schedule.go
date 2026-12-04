@@ -51,7 +51,12 @@ func (s *Store) DrillableCards() ([]model.Card, error) {
 	if err != nil {
 		return nil, err
 	}
+	return s.DrillableCardsOf(pages)
+}
 
+// DrillableCardsOf is DrillableCards over pages already listed, for a
+// caller that has the list and shouldn't walk the wiki for it again.
+func (s *Store) DrillableCardsOf(pages []model.Page) ([]model.Card, error) {
 	var drillable []model.Page
 	for _, p := range pages {
 		switch p.Type {

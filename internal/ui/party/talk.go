@@ -26,6 +26,7 @@ import (
 type Talker func(ctx context.Context, system string, history []claude.ChatMessage, msg string) (string, error)
 
 type talkReplyMsg struct {
+	of   *talk // the talk it answers
 	text string
 	err  error
 }
@@ -93,15 +94,15 @@ func (m *Model) send(msg string) tea.Cmd {
 	talker, system := m.talker, t.System
 	return func() tea.Msg {
 		reply, err := talker(context.Background(), system, history, msg)
-		return talkReplyMsg{reply, err}
+		return talkReplyMsg{t, reply, err}
 	}
 }
 
 // onReply shows the companion's answer and credits the learner's last message.
 func (m Model) onReply(msg talkReplyMsg) Model {
 	t := m.talk
-	if t == nil {
-		return m
+	if t == nil || msg.of != t {
+		return m // that talk was ended
 	}
 	t.waiting = false
 	if msg.err != nil {
