@@ -188,10 +188,7 @@ func (m Model) View() string {
 		head.WriteString(ui.WarningStyle.Render(ui.WrapIndent(fmt.Sprintf("Claude couldn't answer: %v. Press enter to send it again.", m.callErr), m.width)) + "\n\n")
 	}
 
-	contentWidth := m.width - 4
-	if contentWidth < 40 {
-		contentWidth = 60
-	}
+	contentWidth := fitWidth(m.width, 4, 60)
 	var tail strings.Builder
 	if m.state == stateWaiting {
 		tail.WriteString(ui.MutedStyle.Render("  Claude is thinking..."))
@@ -200,7 +197,7 @@ func (m Model) View() string {
 		tail.WriteString("  " + m.input.View())
 	}
 	tail.WriteString("\n")
-	tail.WriteString(ui.HelpStyle.Render("  enter send · ctrl+space toggle input · pgup/pgdn scroll · esc back"))
+	tail.WriteString(ui.HelpStyle.Width(max(m.width, 0)).Render("  enter send · ctrl+space toggle input · pgup/pgdn scroll · esc back"))
 
 	// The messages fill what the title, the box's border and the input
 	// leave of the window.
@@ -220,14 +217,7 @@ func (m Model) View() string {
 }
 
 func (m *Model) refreshViewport() {
-	contentWidth := m.width - 12
-	if contentWidth < 40 {
-		contentWidth = 56
-	}
-	bubbleWidth := contentWidth - 8
-	if bubbleWidth < 30 {
-		bubbleWidth = 30
-	}
+	bubbleWidth := fitWidth(m.width, 20, 48)
 
 	var lines []string
 	for _, msg := range m.messages {
@@ -235,14 +225,12 @@ func (m *Model) refreshViewport() {
 
 		if msg.Role == "user" {
 			// Right-aligned user bubble
-			wrapped := ui.WrapText(msg.Content, bubbleWidth)
-			bubble := ui.ChatBubbleUserStyle.Render(wrapped)
+			bubble := ui.ChatBubbleUserStyle.Width(bubbleWidth).Render(msg.Content)
 			lines = append(lines, fmt.Sprintf("%s  %s", timestamp, ui.SubtitleStyle.Render("You")))
 			lines = append(lines, "    "+bubble)
 		} else {
 			// Left-aligned assistant bubble
-			wrapped := ui.WrapText(msg.Content, bubbleWidth)
-			bubble := ui.ChatBubbleAssistStyle.Render(wrapped)
+			bubble := ui.ChatBubbleAssistStyle.Width(bubbleWidth).Render(msg.Content)
 			lines = append(lines, fmt.Sprintf("%s  %s", timestamp, ui.ChineseStyle.Render("Tutor 老师")))
 			lines = append(lines, "    "+bubble)
 		}
@@ -261,6 +249,15 @@ func (m Model) InputComposing() bool {
 }
 
 // SetSize updates terminal dimensions.
+// fitWidth is what's left of a window w columns wide after its margin, or
+// the width before the window's size is known; never under 10 columns.
+func fitWidth(w, margin, before int) int {
+	if w <= 0 {
+		return before
+	}
+	return max(w-margin, 10)
+}
+
 func (m Model) SetSize(w, h int) Model {
 	m.width = w
 	m.height = h
