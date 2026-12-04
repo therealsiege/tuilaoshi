@@ -92,7 +92,8 @@ func (c *Core) HaggleSay(server, token, id, said string) (string, error) {
 }
 
 // HaggleBuy buys the sack at the price on offer, as JSON: the haggle and
-// a note on what was bought, or that the purse is short.
+// a note on what was bought, or that the purse is short. A sack bought
+// whose gazette entry can't be saved is still bought; the note says so.
 func (c *Core) HaggleBuy(id string) (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -105,8 +106,11 @@ func (c *Core) HaggleBuy(id string) (string, error) {
 		return "", errors.New("no haggle is under way")
 	}
 	note, err := h.Buy(c.store, time.Now())
-	if err != nil {
+	switch {
+	case err != nil && !h.Bought:
 		return "", err
+	case err != nil: // paid for and in the pack; only the gazette's entry is lost
+		note += " The gazette couldn't record it: " + err.Error()
 	}
 	return marshal(toHaggle(h, note))
 }
