@@ -206,6 +206,29 @@ func TestANightmareBringsBackABeatenBoss(t *testing.T) {
 	}
 }
 
+// A nightmare asks the words being studied, as on the Mac, not words the
+// learner hasn't met yet (#438).
+func TestANightmareAsksOnlyWordsBeingStudied(t *testing.T) {
+	store := testWiki(t, 20, 8) // 20 studied words, the last four new
+	set := wiki.DefaultSettings()
+	set.NewWords = 0 // so none of the four joins today
+	if err := store.SaveSettings(set); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Nightmare(store, "", seeded())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.cards) == 0 {
+		t.Fatal("a nightmare with no words")
+	}
+	for _, c := range r.cards {
+		if i := int([]rune(c.Chinese)[0] - 0x4E00); i >= 20 {
+			t.Errorf("the nightmare asks %s, a word not yet studied", c.Chinese)
+		}
+	}
+}
+
 // A win over the White Bone Demon that can't be saved pays nothing, so
 // winning again (her stage is still open) pays her once, not twice.
 func TestAWinOverTheWhiteBoneDemonThatCantBeSavedPaysOnce(t *testing.T) {
