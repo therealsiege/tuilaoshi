@@ -58,6 +58,19 @@ func TestAssessmentUpdatesOverview(t *testing.T) {
 	}
 }
 
+// With no skill that has cards to ask about, enter doesn't run a check
+// that saves nothing but a date and marks the learner assessed.
+func TestNothingToAskIsNotAnAssessment(t *testing.T) {
+	m := New(uitest.Wiki(t, nil)).SetSize(80, 30).Refresh()
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if m.phase != phaseIntro || strings.Contains(m.View(), "enter start") {
+		t.Errorf("a check with nothing to ask: phase %v\n%s", m.phase, m.View())
+	}
+	if done, err := m.store.Assessed(); err != nil || done {
+		t.Errorf("marked assessed with nothing asked: %v %v", done, err)
+	}
+}
+
 func TestAssessmentFindsLowerLevelWhenWrong(t *testing.T) {
 	m := assessWiki(t)
 	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
