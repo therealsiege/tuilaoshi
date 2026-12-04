@@ -107,6 +107,24 @@ func TestASmallDayAheadDrawsABar(t *testing.T) {
 	}
 }
 
+// A day with nothing due draws an empty bar as wide as the rest, so the
+// counts stay in one column.
+func TestADayWithNothingDueKeepsTheCountsInLine(t *testing.T) {
+	now := time.Date(2026, 12, 4, 9, 0, 0, 0, time.Local)
+	m := Model{now: func() time.Time { return now }}
+	m.hist.forecast = []int{1, 0, 0, 0, 0, 0, 40}
+	widths := map[int]bool{}
+	for _, line := range strings.Split(m.renderAhead(), "\n")[2:9] {
+		widths[lipgloss.Width(strings.TrimRight(line, " "))] = true // where the count ends
+	}
+	if len(widths) != 1 {
+		t.Errorf("the week's lines have widths %v, want one:\n%s", widths, m.renderAhead())
+	}
+	if got := lipgloss.Width(miniBar(0, 15)); got != 15 {
+		t.Errorf("an empty bar is %d cells wide, want 15", got)
+	}
+}
+
 func TestTheNumbersScrollInASmallWindow(t *testing.T) {
 	m := New(uitest.Wiki(t, nil)).SetSize(80, 24).Refresh()
 	out := m.View()

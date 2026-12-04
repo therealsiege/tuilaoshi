@@ -404,13 +404,9 @@ func (m Model) renderStreak() string {
 
 // miniBar renders a small horizontal bar for distribution displays.
 func miniBar(count, maxWidth int) string {
-	if count == 0 {
-		return ui.MutedStyle.Render(strings.Repeat("░", 1))
-	}
-	// Scale: use log-ish scaling for visual clarity
-	width := count
-	if width > maxWidth {
-		width = maxWidth
+	width := min(count, maxWidth)
+	if width <= 0 {
+		return ui.MutedStyle.Render(strings.Repeat("░", maxWidth)) // as wide as the rest, so the counts line up
 	}
 	return ui.SuccessStyle.Render(strings.Repeat("█", width)) +
 		ui.MutedStyle.Render(strings.Repeat("░", maxWidth-width))
