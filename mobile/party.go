@@ -24,7 +24,7 @@ import (
 // learner is told plainly when it can't be reached.
 
 // errNotSignedIn: Claude on the phone comes only through the game's server.
-var errNotSignedIn = errors.New("sign in (Settings) first: Claude comes through the game's server")
+var errNotSignedIn = errors.New("sign in (Settings) first and turn on Claude there: Claude comes through the game's server")
 
 // viaServer is Claude through the game's server at server, signed in with
 // token. No API key is ever on the phone.

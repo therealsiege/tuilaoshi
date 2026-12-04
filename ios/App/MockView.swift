@@ -52,7 +52,7 @@ extension Engine {
 
     /// Sends the written sentence to Claude through the game's server.
     func gradeMock(_ answer: String) async throws -> MockTest {
-        let server = Account.server, token = Account.storedToken() ?? ""
+        let (server, token) = Self.session
         return try await decode(MockTest.self) { h, e in h.core.gradeMock(server, token: token, answer: answer, error: e) }
     }
 }
@@ -70,7 +70,7 @@ struct MockTestScreen: View {
     @State private var pinyin: Bool?
     @State private var failed: String?
 
-    private var signedIn: Bool { !Account.server.isEmpty && Account.storedToken() != nil }
+    private var graded: Bool { !Engine.session.server.isEmpty && !Engine.session.token.isEmpty }
     private var showPinyin: Bool { pinyin ?? (test?.early == true) }
 
     var body: some View {
@@ -108,14 +108,14 @@ struct MockTestScreen: View {
             if !SoundSettings.voices {
                 Text("Voices are off (Settings), so the listening section will be left out.").font(.footnote).foregroundStyle(Theme.ochre)
             }
-            if !signedIn {
-                Text("The written sentence is graded by Claude through the game's server. This iPhone isn't signed in (Settings), so writing is the three tile sentences only.")
+            if !graded {
+                Text("The written sentence is graded by Claude through the game's server, which needs signing in and Claude turned on (Settings). Without it, writing is the three tile sentences only.")
                     .font(.footnote).foregroundStyle(Theme.ochre)
                     .accessibilityIdentifier("mock.noServer")
             }
             HStack {
                 ForEach([4, 5], id: \.self) { level in
-                    Button { Task { await run { try await engine.startMock(level: level, audible: SoundSettings.voices, graded: signedIn) } } } label: {
+                    Button { Task { await run { try await engine.startMock(level: level, audible: SoundSettings.voices, graded: graded) } } } label: {
                         Text("HSK\(level)").frame(maxWidth: .infinity, minHeight: 36)
                     }
                     .buttonStyle(.borderedProminent).tint(level == 4 ? Theme.jade : Theme.slate)

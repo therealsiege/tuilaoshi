@@ -8,6 +8,17 @@ struct ClaudeSession: Sendable, Equatable {
     let token: String
 }
 
+/// The learner's leave to send what they write to Claude, given and taken
+/// back in Settings. Until it is given no Claude call leaves the phone.
+enum ClaudeConsent {
+    nonisolated static let key = "claude.agreed"
+    nonisolated static var given: Bool { UserDefaults.standard.bool(forKey: key) }
+    /// Signed in, but Claude isn't turned on.
+    nonisolated static var missing: Bool { !given && Account.storedToken() != nil }
+    nonisolated static let ask = "Features with Claude, Anthropic's AI model, send what you write there, and the study words that go with it, to Anthropic through the game's server. The server keeps neither your words nor the reply. Nothing is sent while this is off."
+    nonisolated static let turnOn = "turn on Claude in Settings, Account and sync, to let it read what you write."
+}
+
 /// What a diary entry came to, as the engine's WriteDiary() reports it.
 struct DiaryGrade: Decodable, Equatable, Sendable {
     let date: String
@@ -45,7 +56,8 @@ struct ClaudeGrade: Decodable, Equatable, Sendable {
 enum ClaudeTrouble {
     /// Signed out: what signing in would bring.
     static func signedOut(_ what: String) -> String {
-        Account.server.isEmpty
+        if ClaudeConsent.missing { return "\(what): \(ClaudeConsent.turnOn)" }
+        return Account.server.isEmpty
             ? "\(what) comes with the game's server, which isn't set up yet."
             : "\(what): sign in (Settings), and Claude reaches you through the game's server."
     }
@@ -69,6 +81,7 @@ enum ClaudeTrouble {
             return "You're offline, or the game's server can't be reached. Nothing was spent; try again once you're connected."
         }
         if message.contains("sign in (Settings) first") {
+            if ClaudeConsent.missing { return "Claude is off: \(ClaudeConsent.turnOn)" }
             return "Sign in (Settings) first: Claude comes through the game's server."
         }
         return "Couldn't reach Claude: \(message)"
@@ -76,9 +89,10 @@ enum ClaudeTrouble {
 }
 
 extension Account {
-    /// The server and session for Claude, or nil when signed out.
+    /// The server and session for Claude, or nil when signed out or when the
+    /// learner hasn't turned Claude on.
     var claude: ClaudeSession? {
-        guard !Self.server.isEmpty, let token else { return nil }
+        guard !Self.server.isEmpty, claudeAgreed, let token else { return nil }
         return ClaudeSession(server: Self.server, token: token)
     }
 }

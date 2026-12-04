@@ -99,8 +99,9 @@ struct Forge: Decodable, Equatable, Sendable {
 /// through the game's server with this iPhone's session, never a key on
 /// the phone; signed out, the engine says so plainly.
 extension Engine {
-    /// The server and this device's session token ("" when signed out).
-    nonisolated static var session: (server: String, token: String) { (Account.server, Account.storedToken() ?? "") }
+    /// The server and this device's session token ("" when signed out, or
+    /// when the learner hasn't turned Claude on).
+    nonisolated static var session: (server: String, token: String) { (Account.server, ClaudeConsent.given ? Account.storedToken() ?? "" : "") }
 
     func party() async throws -> Party { try await decode(Party.self) { h, e in h.core.party(e) } }
 
