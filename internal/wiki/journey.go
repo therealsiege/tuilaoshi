@@ -45,6 +45,7 @@ type journeyRecord struct {
 	Diary        []DiaryEntry      `yaml:"diary,omitempty"`         // the travel diary, oldest first
 	Offered      map[string]string `yaml:"offered,omitempty"`       // town id -> the day an offering was last made there
 	Riddles      map[string]int    `yaml:"riddles,omitempty"`       // town@day -> lantern riddles finished there today
+	RiddleMisses map[string]int    `yaml:"riddle_misses,omitempty"` // town@day -> wrong guesses at the riddle open there today
 	Stamps       []string          `yaml:"stamps,omitempty"`        // kingdoms (by town) that stamped the travel rescript
 	Mysteries    map[string]string `yaml:"eyes,omitempty"`          // town id -> the day its Fiery Eyes mystery was settled
 	Errands      map[string]string `yaml:"errands,omitempty"`       // town id -> the day its errand was taken

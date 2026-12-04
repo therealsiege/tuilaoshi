@@ -437,3 +437,36 @@ func TestAWrongMeasureWordCostsMore(t *testing.T) {
 		t.Errorf("wrong measure word: purse %d, want %d\n%s", w.Tongqian, 100-price, m.View())
 	}
 }
+
+// Leaving a riddle and opening it again, or relaunching, keeps its misses:
+// three wrong guesses in all and the answer is shown (#481).
+func TestARiddleReopenedKeepsItsMisses(t *testing.T) {
+	m := worldAt(t, 11)
+	m, _ = m.Update(press("l"))
+	for range journey.RiddleTries - 1 {
+		m.input.SetValue("错")
+		m, _ = m.Update(enter)
+	}
+	m, _ = m.Update(esc)
+	m, _ = m.Update(press("l"))
+	if m.screen != screenRiddle || !strings.Contains(m.View(), "1 more try") {
+		t.Fatalf("reopened riddle forgot its misses (%d):\n%s", m.tries, m.View())
+	}
+	again := New(m.store, nil, nil)
+	again.now = m.now
+	again = again.OpenTown(m.towns[m.town].ID)
+	again, _ = again.Update(press("l"))
+	if again.tries != journey.RiddleTries-1 {
+		t.Fatalf("after a relaunch the riddle has %d misses", again.tries)
+	}
+	again.input.SetValue(again.riddle.Answer)
+	again, _ = again.Update(enter)
+	if again.answered != 1 {
+		t.Fatalf("the last try didn't solve it:\n%s", again.View())
+	}
+	m, _ = m.Update(esc)
+	m, _ = m.Update(press("l"))
+	if m.screen != screenTown || !strings.Contains(m.note, "tomorrow") {
+		t.Errorf("the riddle could be opened again: %q", m.note)
+	}
+}
