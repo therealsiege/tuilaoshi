@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/therealsiege/tuilaoshi/internal/journey"
 	"github.com/therealsiege/tuilaoshi/internal/ui"
 	"github.com/therealsiege/tuilaoshi/internal/ui/imgview"
@@ -146,4 +149,12 @@ func (m Model) renderStageWords() string {
 	}
 	w := m.state.StageWords
 	return ui.MutedStyle.Render(fmt.Sprintf("  Words: %s · %d/%d learned", s.Words.Name, w.Learned, w.Total)) + "\n"
+}
+
+// padToWidth pads styled s with spaces to take width columns, cutting it
+// with an ellipsis when it is wider: escapes take none, and a Chinese
+// character two.
+func padToWidth(s string, width int) string {
+	s = ansi.Truncate(s, width, "…")
+	return s + strings.Repeat(" ", max(width-lipgloss.Width(s), 0))
 }

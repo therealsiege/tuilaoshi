@@ -70,6 +70,3 @@ func (m Model) renderLore() string {
 
 	return b.String()
 }
-
-// padToWidth pads a string with spaces to reach the target visible width.
-// It counts runes rather than bytes so CJK characters are handled reasonably.

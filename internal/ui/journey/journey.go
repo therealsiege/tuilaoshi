@@ -568,11 +568,3 @@ func (m Model) textWidth() int {
 	}
 	return max(m.width-6, 30)
 }
-
-func padToWidth(s string, width int) string {
-	runes := []rune(s)
-	if len(runes) >= width {
-		return s
-	}
-	return s + strings.Repeat(" ", width-len(runes))
-}
