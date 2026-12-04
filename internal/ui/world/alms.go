@@ -114,7 +114,7 @@ func (m Model) Hear() string {
 	case screenRiddle:
 		return m.riddle.Riddle
 	case screenHaggle:
-		return m.haggle.Lines[len(m.haggle.Lines)-1].Zh
+		return m.haggle.LastWords()
 	case screenErrand:
 		return m.errand.LastWords()
 	case screenGate:
