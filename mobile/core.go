@@ -39,11 +39,12 @@ type Core struct {
 	graded bool       // signed in: gates end with a typed round Claude grades (SetGrading)
 	tests  checks     // the level check and mock test (see assess.go)
 
-	talk        *bonds.Talk  // a conversation with a companion (see party.go)
-	talkWaits   *bonds.Talk  // the conversation waiting for Claude's answer
-	duel        *bonds.Duel  // an idiom-chain duel (see duel.go)
-	forge       *forge.Round // a round of the forge (see forge.go)
-	forgeSample bool         // the forge works the sample's characters (UI tests)
+	talk        *bonds.Talk     // a conversation with a companion (see party.go)
+	talkWaits   *bonds.Talk     // the conversation waiting for Claude's answer
+	duel        *bonds.Duel     // an idiom-chain duel (see duel.go)
+	sparsEnded  map[string]bool // spars saved, left or finished, by sparKey (see spar.go)
+	forge       *forge.Round    // a round of the forge (see forge.go)
+	forgeSample bool            // the forge works the sample's characters (UI tests)
 }
 
 // Open opens the wiki in wikiDir (the app bundle's copy, read-only) with
