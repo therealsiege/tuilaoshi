@@ -295,7 +295,7 @@ func (s *Store) importFiles(db *sql.DB) error {
 
 // moveGeneratedPages moves the word lists the app writes (idiom duels,
 // festivals) from the tracked vocabulary folder into private/, carrying
-// their words' schedules to the new card ids.
+// their words' schedules and answers to the new card ids.
 func (s *Store) moveGeneratedPages(db *sql.DB) error {
 	for _, p := range []struct{ old, now string }{
 		{"vocabulary/chengyu-duels.md", idiomPage},
@@ -309,8 +309,7 @@ func (s *Store) moveGeneratedPages(db *sql.DB) error {
 		if err := os.MkdirAll(filepath.Dir(to), 0755); err != nil {
 			return err
 		}
-		if _, err := db.Exec(`UPDATE schedules SET card_id = ? || substr(card_id, ?) WHERE substr(card_id, 1, ?) = ?`,
-			p.now, len(p.old)+1, len(p.old)+1, p.old+"#"); err != nil {
+		if err := moveCards(db, p.old, p.now); err != nil {
 			return err
 		}
 		// The page moves last: while it is in the old place, a failure here
@@ -320,4 +319,21 @@ func (s *Store) moveGeneratedPages(db *sql.DB) error {
 		}
 	}
 	return nil
+}
+
+// moveCards gives the words of page old the card ids of page now, in their
+// schedules and their answers together, so a card's history stays with it.
+func moveCards(db *sql.DB, old, now string) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	for _, table := range []string{"schedules", "reviews"} {
+		if _, err := tx.Exec(`UPDATE `+table+` SET card_id = ? || substr(card_id, ?) WHERE substr(card_id, 1, ?) = ?`,
+			now, len(old)+1, len(old)+1, old+"#"); err != nil {
+			_ = tx.Rollback() //nolint:errcheck // the update error is the one to report
+			return err
+		}
+	}
+	return tx.Commit()
 }
