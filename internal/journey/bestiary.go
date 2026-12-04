@@ -28,3 +28,15 @@ func BestiaryLookup(name string) *BestiaryEntry {
 	}
 	return nil
 }
+
+// Defeated is the bosses beaten, by Chinese name: the bestiary's demons
+// met and vanquished.
+func (s State) Defeated() map[string]bool {
+	out := map[string]bool{}
+	for _, b := range s.Bosses {
+		if b.Defeated {
+			out[b.Name] = true
+		}
+	}
+	return out
+}

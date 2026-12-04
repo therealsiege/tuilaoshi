@@ -24,3 +24,14 @@ func buildLore(tribulation int) []LoreEntry {
 func loreData() []LoreEntry {
 	return append([]LoreEntry{}, content.Lore...)
 }
+
+// LoreUnlocked counts the passages the journey has unlocked.
+func (s State) LoreUnlocked() int {
+	n := 0
+	for _, e := range s.Lore {
+		if e.Unlocked {
+			n++
+		}
+	}
+	return n
+}

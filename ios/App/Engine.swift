@@ -132,6 +132,10 @@ final class Engine {
             }
             // UI tests meet a soldier on every step onto wild ground.
             if args.contains("-force-encounter") { handle?.core.forceEncounters(true) }
+            // UI tests visit a festival on its day (-festival-day 2026-12-22).
+            if let i = args.firstIndex(of: "-festival-day"), i + 1 < args.count {
+                try await call { try $0.core.festivalDay(args[i + 1]) }
+            }
             _ = try? await settings()
             await syncNow()
             await refresh()
