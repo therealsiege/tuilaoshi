@@ -12,7 +12,7 @@ import (
 // celebrate what it had already reached.
 func (m Model) startJourney() (tea.Model, tea.Cmd) {
 	if st, err := journey.Calculate(m.store); err == nil {
-		m.prevRankName, m.prevLevel, m.prevOpenStage = st.Rank.Name, st.Level.N, openStage(st)
+		m.prevRank, m.prevLevel, m.prevOpenStage = st.Rank.Level, st.Level.N, openStage(st)
 		m.prevBossCount = 0
 		for _, b := range st.Bosses {
 			if b.Defeated {
