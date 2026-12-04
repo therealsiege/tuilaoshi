@@ -69,7 +69,7 @@ type Model struct {
 
 	// Results of this battle, saved to the wiki when it ends or the player flees.
 	session  model.Session
-	reviewed map[string]bool // cards whose correct answer has counted this battle
+	reviewed fight.Reviewed // cards this battle has rescheduled
 	saved    bool
 	saveErr  error
 	loadErr  error // why the wiki could not be read for this battle
