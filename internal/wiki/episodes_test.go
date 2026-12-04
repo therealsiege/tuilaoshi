@@ -5,6 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+	"unicode/utf16"
+
+	"golang.org/x/text/encoding/simplifiedchinese"
 
 	"github.com/therealsiege/tuilaoshi/internal/model"
 )
@@ -80,5 +83,50 @@ func TestEpisodeFolderMatchesEnglishByTimeAndFindsAudio(t *testing.T) {
 	}
 	if ep.Lines[0].Chinese != "猴王出世" || ep.Lines[1].Start != 9670*time.Millisecond {
 		t.Errorf("watermark or timing wrong: %+v", ep.Lines[:2])
+	}
+}
+
+// encodings writes srt as each encoding Chinese subtitles are often saved in.
+func encodings(t *testing.T, srt string) map[string][]byte {
+	t.Helper()
+	gbk, err := simplifiedchinese.GBK.NewEncoder().String(srt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	le, be := []byte{0xFF, 0xFE}, []byte{0xFE, 0xFF}
+	for _, u := range utf16.Encode([]rune(srt)) {
+		le, be = append(le, byte(u), byte(u>>8)), append(be, byte(u>>8), byte(u))
+	}
+	return map[string][]byte{"utf8": []byte(srt), "gbk": []byte(gbk), "utf16le": le, "utf16be": be}
+}
+
+func TestSubtitlesInAnyEncodingAreRead(t *testing.T) {
+	const srt = "1\r\n00:00:01,000 --> 00:00:02,000\r\n悟空：师父，快走！\r\nMaster, hurry!\r\n\r\n"
+	want := model.DialogueLine{Speaker: "悟空", Chinese: "师父，快走！", English: "Master, hurry!", Start: time.Second, End: 2 * time.Second}
+	store := NewStore(t.TempDir())
+	dir := filepath.Join(store.Dir, PrivateEpisodesDir)
+	for name, data := range encodings(t, srt) {
+		folder := filepath.Join(dir, "folder-"+name) // an episode folder, with its title in the same encoding
+		if err := os.MkdirAll(folder, 0755); err != nil {
+			t.Fatal(err)
+		}
+		title := encodings(t, "西游记\n")[name]
+		for path, body := range map[string][]byte{filepath.Join(dir, name+".srt"): data, filepath.Join(folder, "zh.srt"): data, filepath.Join(folder, titleFile): title} {
+			if err := os.WriteFile(path, body, 0644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	eps, err := store.PrivateEpisodes()
+	if err != nil || len(eps) != 8 {
+		t.Fatalf("%d episodes, %v", len(eps), err)
+	}
+	for _, ep := range eps {
+		if len(ep.Lines) != 1 || ep.Lines[0] != want {
+			t.Errorf("%s: %+v", ep.Source, ep.Lines)
+		}
+		if filepath.Ext(ep.Source) == "" && ep.Title != "西游记" {
+			t.Errorf("%s: title %q", ep.Source, ep.Title)
+		}
 	}
 }
