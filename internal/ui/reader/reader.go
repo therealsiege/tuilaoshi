@@ -71,6 +71,7 @@ type Model struct {
 	decks       map[string][]model.Card // drillable cards by Chinese, for glosses and scheduling
 	vocab       map[string][]model.Card // the open reading's own vocabulary table
 	marked      map[string]bool         // words marked as not known this visit
+	forgotten   map[string]bool         // cards sent to the reviews this visit, by ID
 	english     []string                // each line's translation, when known
 	showEnglish bool                    // show the current line's translation
 	pinyin      []string                // each line's pinyin, when known
@@ -195,7 +196,7 @@ func (m Model) OpenText(title string, lines []string, vocab []model.Card) Model 
 		m.lines = append(m.lines, toks)
 		m.pinyin = append(m.pinyin, strings.Join(py, " "))
 	}
-	m.open, m.cursor, m.marked, m.status = true, 0, map[string]bool{}, ""
+	m.open, m.cursor, m.marked, m.forgotten, m.status = true, 0, map[string]bool{}, map[string]bool{}, ""
 	return m
 }
 
@@ -264,12 +265,16 @@ func (m Model) mark() Model {
 	}
 	for _, c := range cards {
 		card := c
+		if m.forgotten[card.ID] {
+			continue // saved before a later card failed
+		}
 		if err := m.store.RecordForgotten(&card, time.Now()); err != nil {
 			m.saveErr = err
 			return m
 		}
+		m.forgotten[card.ID] = true
 	}
-	m.marked[w] = true
+	m.marked[w], m.saveErr = true, nil
 	m.status = w + " will come back for review tomorrow"
 	return m
 }
