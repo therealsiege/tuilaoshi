@@ -155,3 +155,38 @@ func TestHearingAChapterFirst(t *testing.T) {
 		t.Errorf("the text should open after the questions:\n%s", m.View())
 	}
 }
+
+// A chapter told after the learner left the storyteller for a reading is
+// kept on the shelf, and the reading stays open.
+func TestAChapterToldAfterLeavingTheShelfKeepsTheReading(t *testing.T) {
+	store := uitest.Wiki(t, map[string]string{"readings/restaurant.md": restaurant, "vocabulary/food.md": food})
+	m := New(store).SetSize(80, 30)
+	m.now = func() time.Time { return time.Date(2026, 11, 25, 9, 0, 0, 0, time.Local) }
+	m.teller = func(context.Context, int, []string) (claude.Chapter, error) {
+		return claude.Chapter{Title: "石猴出世", Text: chapterOne, English: "A stone monkey is born."}, nil
+	}
+	m = m.Refresh()
+	m, _ = typeKey(m, "s")
+	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if cmd == nil {
+		t.Fatal("enter didn't ask for a chapter")
+	}
+	m = press(m, tea.KeyEsc)   // leave the shelf while he tells it
+	m = press(m, tea.KeyEnter) // and open the reading
+	if !m.open || m.current() != "服务员" {
+		t.Fatalf("the reading didn't open: %q", m.current())
+	}
+	m, _ = m.Update(cmd())
+	if !m.open || m.chapterOpen || m.current() != "服务员" {
+		t.Errorf("the late chapter replaced the reading:\n%s", m.View())
+	}
+	if !strings.Contains(m.status, "第1回 is told") {
+		t.Errorf("status %q doesn't say the chapter is told", m.status)
+	}
+	if m = press(m, tea.KeyEsc); m.story {
+		t.Error("esc from the reading went to the storyteller's shelf")
+	}
+	if m = m.openShelf(); len(m.chapters) != 1 || m.telling {
+		t.Errorf("the chapter isn't on the shelf: %d told, telling %v", len(m.chapters), m.telling)
+	}
+}

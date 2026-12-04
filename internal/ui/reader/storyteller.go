@@ -91,7 +91,8 @@ func (m Model) tell() (Model, tea.Cmd) {
 	}
 }
 
-// onTold opens a freshly told chapter.
+// onTold opens a freshly told chapter, if the learner is still at the
+// shelf; one who has gone on finds it there, as it was saved when told.
 func (m Model) onTold(msg toldMsg) Model {
 	m.telling = false
 	if msg.err != nil {
@@ -103,7 +104,10 @@ func (m Model) onTold(msg toldMsg) Model {
 		m.loadErr = err
 	}
 	m.chapters = told
-	m.story = true
+	if !m.story || m.open || m.listening != nil {
+		m.status = fmt.Sprintf("第%d回 is told: s for the storyteller's chapters.", msg.chapter.Number)
+		return m
+	}
 	return m.openChapter(msg.chapter)
 }
 
