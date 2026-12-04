@@ -181,7 +181,7 @@ func (r *Run) beginBaigu() error {
 	bg.Ask()
 	r.Baigu = &bg
 	r.session = model.Session{StartedAt: time.Now(), Type: "battle"}
-	r.reviewed = map[string]bool{}
+	r.reviewed = Reviewed{}
 	return ApplyWounds(r.Store, r.Battle)
 }
 
