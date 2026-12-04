@@ -27,6 +27,8 @@ func (s *Store) Gazettes() ([]Gazette, error) {
 
 // SaveGazette adds an issue, or replaces the one for the same week.
 func (s *Store) SaveGazette(g Gazette) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	issues, err := s.Gazettes()
 	if err != nil {
 		return err

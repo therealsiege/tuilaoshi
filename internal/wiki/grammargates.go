@@ -11,6 +11,8 @@ func (s *Store) GrammarGates() ([]string, error) {
 
 // PassGrammarGate records that a region's grammar gate is passed, once.
 func (s *Store) PassGrammarGate(region string) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil || slices.Contains(rec.GrammarGates, region) {
 		return err

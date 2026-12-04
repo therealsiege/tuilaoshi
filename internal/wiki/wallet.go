@@ -32,6 +32,8 @@ func (s *Store) Wallet() (Wallet, error) {
 
 // Earn adds coins to the wallet.
 func (s *Store) Earn(w Wallet) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	if w == (Wallet{}) {
 		return nil
 	}
@@ -96,6 +98,8 @@ func (s *Store) payForSession(sess model.Session) error {
 
 // Spend takes coins from the purse, or returns ErrCantAfford.
 func (s *Store) Spend(w Wallet) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return err

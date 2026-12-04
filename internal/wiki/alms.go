@@ -8,6 +8,8 @@ import (
 // AskAlms records asking for alms in a town today; it reports false when
 // alms were already asked there today (a town gives once a day).
 func (s *Store) AskAlms(town string, now time.Time) (bool, error) {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return false, err
@@ -31,6 +33,8 @@ func (s *Store) AlmsAsked(town string, now time.Time) (bool, error) {
 
 // TakeMaterial removes one of a material from the pack, for trading.
 func (s *Store) TakeMaterial(id string) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return err
@@ -76,6 +80,8 @@ func DiaryWritten(entries []DiaryEntry, now time.Time) bool {
 
 // WriteDiary adds an entry to the travel diary.
 func (s *Store) WriteDiary(e DiaryEntry) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return err
@@ -106,6 +112,8 @@ func (s *Store) Offered(town string, now time.Time) (bool, error) {
 
 // MarkOffered records today's offering at a town's temple.
 func (s *Store) MarkOffered(town string, now time.Time) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return err

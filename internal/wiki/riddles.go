@@ -36,6 +36,8 @@ func (s *Store) MissRiddle(town string, now time.Time) (int, error) {
 // it; its misses are cleared for the next riddle, and earlier days' counts
 // are dropped.
 func (s *Store) FinishRiddle(town string, now time.Time, pay Wallet) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return err

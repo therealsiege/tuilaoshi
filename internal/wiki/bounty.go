@@ -71,6 +71,8 @@ func (s *Store) Bounties(now time.Time) ([]BountyStatus, int, error) {
 
 // Tally counts fresh progress toward today's bounties and pays any met.
 func (s *Store) Tally(id string, n int) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	study, err := s.readStudy()
 	if err != nil {
 		return err

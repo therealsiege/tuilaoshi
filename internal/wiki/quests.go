@@ -32,6 +32,8 @@ func (s *Store) Quests(now time.Time) (map[string]QuestState, error) {
 
 // FinishQuest records a quest done and pays its reward, once.
 func (s *Store) FinishQuest(id string, reward Wallet) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil || slices.Contains(rec.QuestsDone, id) {
 		return err
@@ -45,6 +47,8 @@ func (s *Store) FinishQuest(id string, reward Wallet) error {
 
 // FailQuest locks a quest for the rest of now's day.
 func (s *Store) FailQuest(id string, now time.Time) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return err
@@ -64,6 +68,8 @@ func (s *Store) StonesOpened() ([]string, error) {
 
 // OpenStone records a town's stone opened and pays its reward, once.
 func (s *Store) OpenStone(town string, reward Wallet) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil || slices.Contains(rec.Stones, town) {
 		return err
@@ -86,6 +92,8 @@ func (s *Store) Hunts() (map[string]int, error) {
 
 // AcceptHunt takes on a hunt quest.
 func (s *Store) AcceptHunt(id string) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return err
@@ -101,6 +109,8 @@ func (s *Store) AcceptHunt(id string) error {
 
 // AddKill counts a soldier beaten toward a hunt, up to need.
 func (s *Store) AddKill(id string, need int) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return err

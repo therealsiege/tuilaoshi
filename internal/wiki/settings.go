@@ -43,5 +43,7 @@ func (s *Store) Settings() (Settings, error) {
 
 // SaveSettings writes the learner's settings.
 func (s *Store) SaveSettings(set Settings) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	return s.writeYAML(settingsFile, set)
 }

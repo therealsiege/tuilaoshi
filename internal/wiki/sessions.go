@@ -42,6 +42,8 @@ type sessionRecord struct {
 // WriteSession saves a drill, review, or battle session as a markdown file in
 // wiki/sessions/, and pays its coins (see payForSession).
 func (s *Store) WriteSession(sess model.Session) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	sessDir := filepath.Join(s.pagesDir(), sessionsDir)
 	if err := os.MkdirAll(sessDir, 0755); err != nil {
 		return fmt.Errorf("create sessions dir: %w", err)

@@ -16,6 +16,8 @@ func (s *Store) Collection() (Collection, error) {
 
 // RecordDefeat adds an enemy to the collection the first time it is beaten.
 func (s *Store) RecordDefeat(name string) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil || slices.Contains(rec.Defeated, name) {
 		return err
@@ -27,6 +29,8 @@ func (s *Store) RecordDefeat(name string) error {
 // Claim pays a completed set's reward once; claiming again pays nothing.
 // It reports whether it paid.
 func (s *Store) Claim(set string, reward Wallet) (bool, error) {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil || slices.Contains(rec.Claimed, set) {
 		return false, err
@@ -40,6 +44,8 @@ func (s *Store) Claim(set string, reward Wallet) (bool, error) {
 // RecordNightmare records a boss beaten in a nightmare rematch, and reports
 // whether it was the first time.
 func (s *Store) RecordNightmare(boss string) (bool, error) {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil || slices.Contains(rec.Nightmares, boss) {
 		return false, err

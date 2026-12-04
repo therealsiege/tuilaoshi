@@ -21,6 +21,8 @@ func (s *Store) Components() (map[string][]string, error) {
 
 // SaveComponents adds decompositions to the cache.
 func (s *Store) SaveComponents(add map[string][]string) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	comps, err := s.Components()
 	if err != nil {
 		return err

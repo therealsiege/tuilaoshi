@@ -22,6 +22,8 @@ func (s *Store) Place() (Place, error) {
 
 // SetPlace saves where the pilgrim stands; wounds are kept (see SetWounds).
 func (s *Store) SetPlace(p Place) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return err
@@ -32,6 +34,8 @@ func (s *Store) SetPlace(p Place) error {
 
 // SetWounds saves the HP lost, leaving the place as it is.
 func (s *Store) SetWounds(wounds int) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return err
@@ -43,6 +47,8 @@ func (s *Store) SetWounds(wounds int) error {
 // RestAtInn spends a night at an inn for price copper, healing every
 // wound. It reports false when the purse is short.
 func (s *Store) RestAtInn(price int) (bool, error) {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil || rec.Coins.Tongqian < price {
 		return false, err
@@ -64,6 +70,8 @@ func (s *Store) Trail(out any) (ok bool, err error) {
 
 // SaveTrail stores the journey's trail state.
 func (s *Store) SaveTrail(v any) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return err

@@ -25,6 +25,13 @@ type Store struct {
 	mu    sync.Mutex
 	pages map[string]cachedPage
 
+	// editMu makes each read-modify-write of the progress documents (the
+	// purse, the study bookkeeping, the trail...) happen alone: the app calls
+	// the engine from many tasks at once, and two overlapping edits would
+	// each read the old document and the second write lose the first's
+	// change. Every exported method that writes progress takes it first.
+	editMu sync.Mutex
+
 	// Progress is the folder for the progress file and its backups; empty
 	// means Dir. Tests reading the real wiki point it elsewhere.
 	Progress string
