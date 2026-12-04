@@ -45,3 +45,20 @@ func TestPadToWidthCutsWhatIsTooWide(t *testing.T) {
 		t.Errorf("cut to %d columns: %q", lipgloss.Width(got), got)
 	}
 }
+
+// The selected demon is marked ▸, the mark the app follows to keep the
+// selection in view when the screen is taller than the window (fitToWindow).
+func TestTheBestiaryMarksTheSelectionForScrolling(t *testing.T) {
+	m := New(wiki.NewStore(t.TempDir()))
+	entries := journey.Bestiary()
+	m.bestiaryCursor = 15
+	var marked []string
+	for _, l := range strings.Split(m.renderBestiary(), "\n") {
+		if strings.Contains(l, "▸") {
+			marked = append(marked, l)
+		}
+	}
+	if len(marked) != 1 || !strings.Contains(marked[0], entries[15].Name) {
+		t.Errorf("lines marked ▸: %q, want only %s's", marked, entries[15].Name)
+	}
+}

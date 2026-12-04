@@ -52,8 +52,8 @@ func (m Model) renderBestiary() string {
 		}
 
 		name := fmt.Sprintf("%s %s  %s", mark, entry.Name, entry.English)
-		if i == cursor {
-			left.WriteString(ui.SelectedStyle.Render(" > " + name))
+		if i == cursor { // marked ▸, which the app keeps in view in a short window
+			left.WriteString(ui.SelectedStyle.Render(" ▸ " + name))
 		} else {
 			left.WriteString("   " + name)
 		}
