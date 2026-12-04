@@ -164,3 +164,30 @@ func TestCompareSchedulersReplaysTheLog(t *testing.T) {
 		t.Errorf("due in 2 days: classic %d, fsrs %d; want 1 and 0", classic, fsrs)
 	}
 }
+
+func TestFSRSSpacesAKnownWordFromTheDayItWasMarked(t *testing.T) {
+	store := newTestStore(t)
+	store.Scheduler = SchedulerFSRS
+	now := time.Date(2026, 11, 25, 9, 0, 0, 0, time.Local)
+	cards, err := store.DrillableCards()
+	if err != nil || len(cards) == 0 {
+		t.Fatalf("%d cards %v", len(cards), err)
+	}
+	if _, err := store.MarkKnown(cards[:1], now); err != nil {
+		t.Fatal(err)
+	}
+	cards, err = store.DrillableCards()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := findCard(t, cards, cards[0].ID)
+	was := c.ReviewInterval
+	if err := store.RecordReview(&c, model.DiffEasy, c.NextReview); err != nil {
+		t.Fatal(err)
+	}
+	// Answered easily after a full interval, a known word's spacing grows a
+	// lot; measured from no day at all it grew by one day at most.
+	if c.ReviewInterval < 2*was {
+		t.Errorf("known word, interval %d, rated Easy when due: interval %d, want at least %d", was, c.ReviewInterval, 2*was)
+	}
+}
