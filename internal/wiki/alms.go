@@ -1,6 +1,9 @@
 package wiki
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 // AskAlms records asking for alms in a town today; it reports false when
 // alms were already asked there today (a town gives once a day).
@@ -78,6 +81,20 @@ func (s *Store) WriteDiary(e DiaryEntry) error {
 		return err
 	}
 	rec.Diary = append(rec.Diary, e)
+	return s.writeJourney(rec)
+}
+
+// WriteDiaryWithTrail adds an entry to the travel diary and stores the
+// journey's trail state in one write, so neither is kept without the other.
+func (s *Store) WriteDiaryWithTrail(e DiaryEntry, trail any) error {
+	rec, err := s.readJourney()
+	if err != nil {
+		return err
+	}
+	rec.Diary = append(rec.Diary, e)
+	if err := rec.Trail.Encode(trail); err != nil {
+		return fmt.Errorf("encode trail: %w", err)
+	}
 	return s.writeJourney(rec)
 }
 
