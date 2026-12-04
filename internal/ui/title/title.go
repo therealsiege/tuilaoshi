@@ -51,6 +51,7 @@ type Model struct {
 	confirm bool // d pressed once on the load list: d again deletes
 	name    input.Model
 	now     func() time.Time
+	started bool // a journey was chosen: keys wait for the app to switch, and Refresh
 
 	width, height int
 	loadErr       error
@@ -100,13 +101,13 @@ func (m Model) Refresh() Model {
 		m.cursor = slices.Index(m.menu, choiceNew)
 	}
 	m.pick = min(m.pick, max(len(m.saves)-1, 0))
-	m.screen, m.confirm = screenMenu, false
+	m.screen, m.confirm, m.started = screenMenu, false, false
 	return m
 }
 
 func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	k, ok := msg.(tea.KeyMsg)
-	if !ok {
+	if !ok || m.started { // a key pressed before the app switches doesn't choose again
 		return m, nil
 	}
 	switch m.screen {
@@ -150,6 +151,7 @@ func (m Model) use(id string) (Model, tea.Cmd) {
 		m.loadErr = err
 		return m, nil
 	}
+	m.started = true
 	return m, started
 }
 
@@ -167,6 +169,7 @@ func (m Model) updateName(k tea.KeyMsg) (Model, tea.Cmd) {
 			m.loadErr = err
 			return m, nil
 		}
+		m.started = true
 		return m, started
 	}
 	var cmd tea.Cmd

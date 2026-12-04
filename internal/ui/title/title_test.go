@@ -107,3 +107,24 @@ func TestDeletingTheLastJourneyLeavesTheCursorOnNew(t *testing.T) {
 		}
 	}
 }
+
+// A second enter on the name, arriving before the app has switched to the
+// started journey (a double press, or key repeat), doesn't start another.
+func TestADoubleEnterOnTheNameStartsOneJourney(t *testing.T) {
+	m := titleFor(t, uitest.Wiki(t, nil))
+	m, _ = m.Update(enter)
+	m, first := m.Update(enter)
+	m, second := m.Update(enter)
+	if !isStarted(first) || isStarted(second) {
+		t.Errorf("started on the first enter %v, again on the second %v", isStarted(first), isStarted(second))
+	}
+	if saves, err := m.store.Saves(); err != nil || len(saves) != 1 {
+		t.Fatalf("a double enter made %d journeys (%v), want 1", len(saves), err)
+	}
+	// Back on the title later, it works again (the cursor stays on New).
+	m = m.Refresh()
+	m, _ = m.Update(enter)
+	if m.screen != screenName {
+		t.Errorf("the title after a refresh doesn't take keys: screen %d", m.screen)
+	}
+}
