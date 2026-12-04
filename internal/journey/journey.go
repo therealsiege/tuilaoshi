@@ -190,7 +190,7 @@ func Calculate(store *wiki.Store) (State, error) {
 		Bosses:       bosses,
 		NextBoss:     nextBoss,
 		Artifacts:    buildArtifacts(mastered, streak),
-		Quests:       buildQuests(mastered, streak, nextBoss),
+		Quests:       buildQuests(counts, streak, nextBoss),
 		Achievements: buildAchievements(studyStats{mastered, totalReviewed, streak, noLeech, habits, readCharSets(pages), cleared}),
 		Lore:         buildLore(progress.Tribulation),
 	}, nil
@@ -339,7 +339,7 @@ func buildArtifacts(mastered, streak int) []Artifact {
 	return artifacts
 }
 
-func buildQuests(mastered, streak int, nextBoss *Boss) []Quest {
+func buildQuests(counts Counts, streak int, nextBoss *Boss) []Quest {
 	quests := []Quest{
 		{
 			Name:    "Diligent Scholar",
@@ -360,13 +360,18 @@ func buildQuests(mastered, streak int, nextBoss *Boss) []Quest {
 	}
 
 	if nextBoss != nil {
+		// The boss's stage counts characters learned or mastered, as it opens.
+		verb, have := "master", counts.Have(nextBoss.Stage)
+		if CountsLearning(nextBoss.Stage) {
+			verb = "learn"
+		}
 		quests = append(quests, Quest{
 			Name:    "Demon Slayer",
 			Chinese: "击败妖怪",
-			Desc:    fmt.Sprintf("Unlock %s %s: master %d characters, then win the fight", nextBoss.Name, nextBoss.English, nextBoss.Required),
+			Desc:    fmt.Sprintf("Unlock %s %s: %s %d characters, then win the fight", nextBoss.Name, nextBoss.English, verb, nextBoss.Required),
 			Target:  nextBoss.Required,
-			Current: mastered,
-			Done:    mastered >= nextBoss.Required,
+			Current: have,
+			Done:    have >= nextBoss.Required,
 		})
 	}
 

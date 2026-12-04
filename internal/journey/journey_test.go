@@ -2,6 +2,7 @@ package journey
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -454,4 +455,24 @@ func TestRankBarIsOneShortBelowTheNextRank(t *testing.T) {
 			t.Errorf("%d mastered: bar starts at %d, want 0", next, r.Current)
 		}
 	}
+}
+
+// The first boss's stage counts characters learned, so the Demon Slayer
+// quest counts them too, and says learn (#548).
+func TestDemonSlayerCountsWhatTheBossStageCounts(t *testing.T) {
+	counts := Counts{Learned: 120}
+	boss := &Bosses(counts, nil)[0]
+	if !CountsLearning(boss.Stage) || !boss.Unlocked {
+		t.Fatalf("boss at stage %d not open on %d learned", boss.Stage, counts.Learned)
+	}
+	for _, q := range buildQuests(counts, 0, boss) {
+		if q.Name != "Demon Slayer" {
+			continue
+		}
+		if !q.Done || q.Current != 120 || strings.Contains(q.Desc, "master") {
+			t.Errorf("quest %+v: the boss is open on 120 learned", q)
+		}
+		return
+	}
+	t.Error("no Demon Slayer quest")
 }
