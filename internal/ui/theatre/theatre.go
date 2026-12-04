@@ -109,7 +109,7 @@ func (m Model) Refresh() Model {
 	if s := journey.CurrentStage(journey.Stages(journey.CountProgress(pages), cleared)); s != nil {
 		m.current = s.Number
 	}
-	m.cursor = min(m.cursor, max(len(m.eps)-1, 0))
+	m.cursor = max(min(m.cursor, len(m.eps)-1), 0)
 	return m
 }
 
@@ -148,7 +148,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	case key.Matches(k, m.gkeys.Up):
 		m.cursor, m.note = max(m.cursor-1, 0), ""
 	case key.Matches(k, m.gkeys.Down):
-		m.cursor, m.note = min(m.cursor+1, len(m.eps)-1), ""
+		m.cursor, m.note = max(min(m.cursor+1, len(m.eps)-1), 0), ""
 	case key.Matches(k, m.gkeys.Enter):
 		if len(m.eps) == 0 {
 			return m, nil
