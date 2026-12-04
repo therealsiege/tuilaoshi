@@ -50,7 +50,11 @@ func (c *Client) TellChapter(ctx context.Context, n int, known []string) (Chapte
 	if err != nil {
 		return Chapter{}, fmt.Errorf("claude storyteller: %w", err)
 	}
-	return ParseChapter(extractText(msg))
+	text, err := wholeText(msg)
+	if err != nil {
+		return Chapter{}, fmt.Errorf("claude storyteller: %w", err)
+	}
+	return ParseChapter(text)
 }
 
 // ParseChapter reads the TITLE, TEXT and ENGLISH of a told chapter. TEXT
