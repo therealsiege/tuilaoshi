@@ -295,9 +295,9 @@ func (m Model) sentenceCard() Model {
 		line.WriteString(t.Text)
 	}
 	added, err := m.store.AddSentenceCard(wiki.Word{Chinese: w, Pinyin: gl[0].Pinyin, Meaning: gl[0].English}, line.String(), time.Now())
+	m.saveErr = err // a card that saves clears an earlier failure
 	switch {
-	case err != nil:
-		m.saveErr = err
+	case err != nil: // the error is shown
 	case added:
 		m.status = w + " joins your reviews with this sentence"
 	default:

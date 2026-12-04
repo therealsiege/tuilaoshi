@@ -28,6 +28,7 @@ type Model struct {
 	shields      int                // streak shields held
 	missed       int                // words missed this week, which wake the Inner Demon
 	note         string             // what the last key did, when it did nothing
+	unsaved      error              // what the screen just left couldn't save; shown until a key
 	newWords     int                // frequency words that joined the reviews today
 	refreshedOn  string             // the day of the last Refresh, so a new day starts its own count
 	paused       string             // why new frequency words are waiting, or ""
@@ -61,6 +62,13 @@ func New(store *wiki.Store, tts *audio.Client) Model {
 	}
 }
 
+// Unsaved tells, at camp, what the screen just left couldn't save, until
+// the next key.
+func (m Model) Unsaved(err error) Model {
+	m.unsaved = err
+	return m
+}
+
 func (m Model) Init() tea.Cmd {
 	return func() tea.Msg {
 		return refreshMsg{}
@@ -78,6 +86,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		return m.onGazette(msg), nil
 
 	case tea.KeyMsg:
+		m.unsaved = nil
 		if m.gazetteOpen {
 			return m.updateGazette(msg), nil
 		}

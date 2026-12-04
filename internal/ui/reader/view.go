@@ -186,7 +186,7 @@ func (m Model) viewGloss() string {
 	b.WriteString("\n")
 	if en := m.currentEnglish(); en != "" {
 		if m.showEnglish {
-			b.WriteString(ui.MutedStyle.Render("  "+en) + "\n")
+			b.WriteString(ui.MutedStyle.Render(ui.WrapIndent(en, m.width)) + "\n")
 		} else {
 			hint := "  e: show this line in English"
 			if m.chapterOpen {
@@ -202,7 +202,7 @@ func (m Model) viewGloss() string {
 		b.WriteString(ui.MutedStyle.Render("  y: pinyin under every line") + "\n")
 	}
 	if m.status != "" {
-		b.WriteString(ui.MutedStyle.Render("  " + m.status))
+		b.WriteString(ui.MutedStyle.Render(ui.WrapIndent(m.status, m.width)))
 		b.WriteString("\n")
 	}
 	return b.String()

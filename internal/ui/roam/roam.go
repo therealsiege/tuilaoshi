@@ -70,6 +70,7 @@ type Model struct {
 
 	width, height int
 	loadErr       error
+	unsaved       error // what the battle just fled couldn't save; shown until a key
 }
 
 // New creates the walking map; tts (nil for none) voices overheard demons.
@@ -78,6 +79,13 @@ func New(store *wiki.Store, tts *audio.Client) Model {
 }
 
 func (m Model) Init() tea.Cmd { return nil }
+
+// Unsaved tells, on the map, what the battle just fled couldn't save,
+// until the next key.
+func (m Model) Unsaved(err error) Model {
+	m.unsaved = err
+	return m
+}
 
 // SetSize updates the terminal dimensions.
 func (m Model) SetSize(w, h int) Model {
@@ -153,6 +161,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		}
 		return m, nil
 	}
+	m.unsaved = nil
 	if m.gate != nil {
 		return m.updateGate(k)
 	}

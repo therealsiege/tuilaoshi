@@ -62,3 +62,27 @@ func TestALongGlossFitsTheWindow(t *testing.T) {
 		t.Errorf("no status:\n%s", out)
 	}
 }
+
+// A long English line and a long status wrap to the window too, on the
+// text and on the storyteller's shelf (#557).
+func TestEnglishAndTheStatusWrapToTheWindow(t *testing.T) {
+	store := uitest.Wiki(t, map[string]string{"vocabulary/food.md": food})
+	m := New(store).SetSize(80, 30).Refresh().OpenText("Long", []string{"小张：谢谢。"}, nil)
+	long := strings.Repeat("The monk thanks the cook for the rice and walks on west, ", 3) + "toward the mountain."
+	m.english = []string{long}
+	m.status = "The storyteller lost his voice: " + strings.Repeat("a long reason why the call failed, ", 3) + "and that is all."
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("e")})
+	for name, out := range map[string]string{"text": m.View(), "shelf": m.viewShelf()} {
+		for _, l := range strings.Split(out, "\n") {
+			if w := lipgloss.Width(l); w > 80 {
+				t.Errorf("%s: a row %d columns wide: %s", name, w, l)
+			}
+		}
+		if !strings.Contains(out, "all.") {
+			t.Errorf("%s: the end of the status is missing:\n%s", name, out)
+		}
+	}
+	if !strings.Contains(m.View(), "toward the mountain.") {
+		t.Errorf("the end of the English is missing:\n%s", m.View())
+	}
+}
