@@ -106,6 +106,8 @@ func TestASoldierMetOnWildGroundIsFought(t *testing.T) {
 	if b.Last == nil || b.Last.Correct || b.Last.Damage <= 0 || b.Last.Right == "" || b.Player.HP >= b.Player.MaxHP || b.Combo != 0 {
 		t.Errorf("a miss: %+v, HP %d", b.Last, b.Player.HP)
 	}
+	// Deep wounds: the miss alone can be as little as the answers heal back.
+	c.battle.Battle.Player.HP = c.battle.Battle.Player.MaxHP / 2
 	b = answerRight(t, c)
 	if !b.Last.Correct || b.Foe.HP >= b.Foe.MaxHP || b.Combo != 1 {
 		t.Errorf("a hit: %+v, foe %d", b.Last, b.Foe.HP)
@@ -267,5 +269,32 @@ func TestAWrittenAnswerTakesTheReadingThatFits(t *testing.T) {
 	}
 	if _, err := c.BattleWrite(`[]`); err == nil {
 		t.Error("nothing read was answered")
+	}
+}
+
+// The phone clears the answer and restarts the timer on a new question, and
+// a word may be asked twice running.
+func TestEachQuestionHasItsOwnNumber(t *testing.T) {
+	fixFight(t)
+	c, _ := openRoadIn(t, wordsWiki(t, 0), t.TempDir())
+	before := must[battleState](t)(c.StartEncounter(journey.Soldiers()[0].Name))
+	repeated := false
+	for range 200 {
+		c.battle.Battle.Player.HP, c.battle.Battle.Enemy.HP = c.battle.Battle.Player.MaxHP, 1_000_000 // neither falls
+		if same := must[battleState](t)(c.BattleState()); same.Question.Number != before.Question.Number {
+			t.Fatal("looking at a question changed its number")
+		}
+		b := answerRight(t, c)
+		if b.Question == nil {
+			t.Fatalf("the battle ended: %+v", b.Result)
+		}
+		if b.Question.Number <= before.Question.Number {
+			t.Fatalf("question %d came after %d", b.Question.Number, before.Question.Number)
+		}
+		repeated = repeated || b.Question.Prompt == before.Question.Prompt
+		before = b
+	}
+	if !repeated {
+		t.Error("no word was asked twice running: the test shows nothing")
 	}
 }

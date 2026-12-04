@@ -1,5 +1,7 @@
 package journey
 
+import "github.com/therealsiege/tuilaoshi/internal/wiki"
+
 // Achievement is a milestone the learner has reached.
 type Achievement struct {
 	Name     string // English name
@@ -15,13 +17,15 @@ type Achievement struct {
 const (
 	NoLeechMastered   = 50 // characters mastered, none ever answered "again"
 	PerfectDayReviews = 20 // reviews in a day, none answered "again"
+	IronRodReviews    = 50 // reviews of one character
 )
 
 // studyStats is what the achievements are earned from.
 type studyStats struct {
 	mastered, totalReviewed, streak int
-	noLeech                         int  // characters mastered never answered "again"
-	perfectDay                      bool // a day of PerfectDayReviews or more, none missed
+	noLeech                         int         // characters mastered never answered "again"
+	habits                          wiki.Habits // when and how the reviews were given
+	chars                           charSets    // what the character pages say
 }
 
 // buildAchievements computes all achievements from study metrics.
@@ -171,7 +175,7 @@ func buildAchievements(st studyStats) []Achievement {
 			Chinese:  "完美日",
 			Desc:     "A day of 20 or more reviews, none forgotten",
 			Icon:     "*",
-			Earned:   st.perfectDay,
+			Earned:   st.habits.PerfectDay,
 			Category: "mastery",
 		},
 		{
@@ -187,7 +191,7 @@ func buildAchievements(st studyStats) []Achievement {
 			Chinese:  "部首通",
 			Desc:     "Learned characters spanning 20+ different radicals",
 			Icon:     "B",
-			Earned:   false, // requires radical diversity tracking
+			Earned:   st.chars.radicals >= RadicalMasterRadicals,
 			Category: "mastery",
 		},
 		{
@@ -195,7 +199,7 @@ func buildAchievements(st studyStats) []Achievement {
 			Chinese:  "四声圣",
 			Desc:     "Mastered characters in all four tones plus neutral",
 			Icon:     "~",
-			Earned:   false, // requires tone diversity tracking
+			Earned:   st.chars.allTones(),
 			Category: "mastery",
 		},
 
@@ -269,13 +273,13 @@ func buildAchievements(st studyStats) []Achievement {
 		// ── Hidden achievements ─────────────────────────────────────
 		// Surprises that reveal themselves only when earned.
 
-		// Study habits (need future time-of-day tracking)
+		// Study habits, from the review log's times
 		{
 			Name:     "Night Owl",
 			Chinese:  "夜猫子",
 			Desc:     "Study after midnight -- the quiet hours belong to scholars",
 			Icon:     "N",
-			Earned:   false,
+			Earned:   st.habits.NightOwl,
 			Hidden:   true,
 			Category: "dedication",
 		},
@@ -284,7 +288,7 @@ func buildAchievements(st studyStats) []Achievement {
 			Chinese:  "早起鸟",
 			Desc:     "Study before 6am -- catch the worm of knowledge",
 			Icon:     "E",
-			Earned:   false,
+			Earned:   st.habits.EarlyBird,
 			Hidden:   true,
 			Category: "dedication",
 		},
@@ -293,7 +297,7 @@ func buildAchievements(st studyStats) []Achievement {
 			Chinese:  "周末勇士",
 			Desc:     "Study every day of a weekend -- no rest for the devoted",
 			Icon:     "W",
-			Earned:   false,
+			Earned:   st.habits.WeekendWarrior,
 			Hidden:   true,
 			Category: "dedication",
 		},
@@ -327,13 +331,13 @@ func buildAchievements(st studyStats) []Achievement {
 			Category: "journey",
 		},
 
-		// Character discoveries (need character-specific tracking)
+		// Character discoveries, from the character pages mastered
 		{
 			Name:     "Four Great Novels",
 			Chinese:  "四大名著",
-			Desc:     "Master the characters for all four classic novels",
+			Desc:     "Master every character of 西游记, 水浒传, 三国演义 and 红楼梦",
 			Icon:     "4",
-			Earned:   false,
+			Earned:   st.chars.masteredAll(fourNovels),
 			Hidden:   true,
 			Category: "mastery",
 		},
@@ -342,7 +346,7 @@ func buildAchievements(st studyStats) []Achievement {
 			Chinese:  "五行齐全",
 			Desc:     "Master the five elements: metal, wood, water, fire, earth",
 			Icon:     "5",
-			Earned:   false,
+			Earned:   st.chars.masteredAll(fiveElements),
 			Hidden:   true,
 			Category: "mastery",
 		},
@@ -351,7 +355,7 @@ func buildAchievements(st studyStats) []Achievement {
 			Chinese:  "十二生肖",
 			Desc:     "Master all twelve zodiac animal characters",
 			Icon:     "Z",
-			Earned:   false,
+			Earned:   st.chars.masteredAll(zodiacAnimals),
 			Hidden:   true,
 			Category: "mastery",
 		},
@@ -391,7 +395,7 @@ func buildAchievements(st studyStats) []Achievement {
 			Chinese:  "铁杵磨针",
 			Desc:     "Review the same character 50 times -- persistence grinds iron to a needle",
 			Icon:     "I",
-			Earned:   false,
+			Earned:   st.habits.MostOneChar >= IronRodReviews,
 			Hidden:   true,
 			Category: "dedication",
 		},

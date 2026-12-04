@@ -40,10 +40,13 @@ final class Account {
         didSet { UserDefaults.standard.set(claudeAgreed, forKey: ClaudeConsent.key) }
     }
 
-    /// This device's session token, or nil when signed out. -signed-out (UI
-    /// tests) is signed out whatever the Keychain holds.
-    nonisolated static func storedToken() -> String? {
-        ProcessInfo.processInfo.arguments.contains("-signed-out") ? nil : Keychain.read()
+    /// This device's session token, or nil when signed out. Under -signed-out
+    /// (UI tests) it is nil whatever the Keychain holds, here and everywhere a
+    /// session is used: Engine.session, sync, the course and the mock test.
+    nonisolated static func storedToken(
+        arguments: [String] = ProcessInfo.processInfo.arguments, read: () -> String? = Keychain.read
+    ) -> String? {
+        arguments.contains("-signed-out") ? nil : read()
     }
 
     /// Tests pass a remover that doesn't call the server.

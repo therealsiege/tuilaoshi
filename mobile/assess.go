@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/therealsiege/tuilaoshi/internal/assess"
+	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
 
 // The level check (测) on the phone, by the Mac's rules (assess.Check):
@@ -20,7 +21,9 @@ type checks struct {
 	marked   int // known words marked after the check; -1 before
 	saveErr  error
 	sitting  *assess.Sitting
-	finished bool // the sitting has been totalled and saved
+	finished bool // the sitting has been totalled
+
+	unsaved []wiki.MockSitting // finished sittings not saved yet
 }
 
 var errNoCheck = errors.New("no level check is being taken")
@@ -95,6 +98,20 @@ func (c *Core) CheckAnswer(i int) (string, error) {
 	}
 	c.tests.check.Answer(i)
 	c.saveCheck()
+	return c.checkJSON()
+}
+
+// SaveCheckAgain saves a finished check whose save failed and returns the
+// results again, with why when it still can't be saved.
+func (c *Core) SaveCheckAgain() (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if ch := c.tests.check; ch == nil || !ch.Done() {
+		return "", errNoCheck
+	}
+	if c.tests.saveErr != nil {
+		c.saveCheck()
+	}
 	return c.checkJSON()
 }
 

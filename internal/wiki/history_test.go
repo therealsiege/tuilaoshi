@@ -121,3 +121,54 @@ func TestUsageIsCountedByDay(t *testing.T) {
 		t.Errorf("today's usage %+v %v", u, err)
 	}
 }
+
+// habitsOf is the review habits of reviews of 书 at the given times, read
+// in loc.
+func habitsOf(t *testing.T, loc *time.Location, times ...time.Time) Habits {
+	t.Helper()
+	store := newTestStore(t)
+	for _, at := range times {
+		review(t, store, "characters/shu1.md", model.DiffGood, at)
+	}
+	h, err := store.ReviewHabits(20, loc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+func TestReviewHabitsReadTheLearnersClock(t *testing.T) {
+	loc := time.FixedZone("CST", 8*3600) // stamps are kept in UTC; the hours are the learner's
+	at := func(day, hour, minute int) time.Time { return time.Date(2026, 11, day, hour, minute, 0, 0, loc) }
+	for _, c := range []struct {
+		name         string
+		at           time.Time
+		owl, earlier bool
+	}{
+		{"03:59", at(25, 3, 59), true, false},
+		{"04:00", at(25, 4, 0), false, true},
+		{"05:59", at(25, 5, 59), false, true},
+		{"06:00", at(25, 6, 0), false, false},
+	} {
+		if h := habitsOf(t, loc, c.at); h.NightOwl != c.owl || h.EarlyBird != c.earlier {
+			t.Errorf("%s: night owl %v, early bird %v", c.name, h.NightOwl, h.EarlyBird)
+		}
+	}
+	// 2026-11-28 is a Saturday.
+	if h := habitsOf(t, loc, at(28, 10, 0), at(30, 10, 0)); h.WeekendWarrior {
+		t.Error("Saturday and Monday made a weekend")
+	}
+	if h := habitsOf(t, loc, at(28, 23, 30), at(29, 0, 30)); !h.WeekendWarrior {
+		t.Error("late Saturday and just after midnight Sunday didn't")
+	}
+	many := make([]time.Time, 50)
+	for i := range many {
+		many[i] = at(25, 10, i)
+	}
+	if h := habitsOf(t, loc, many[:49]...); h.MostOneChar != 49 {
+		t.Errorf("49 reviews of 书 counted %d", h.MostOneChar)
+	}
+	if h := habitsOf(t, loc, many...); h.MostOneChar != 50 {
+		t.Errorf("50 reviews of 书 counted %d", h.MostOneChar)
+	}
+}

@@ -115,6 +115,8 @@ type Model struct {
 	nightmare *journey.Boss
 	// road is set for battles fought on the road (see road.go).
 	road bool
+	// fell is set once a lost road battle has carried the pilgrim to town.
+	fell bool
 	// inner is set when fighting the week's Inner Demon (see innerdemon.go).
 	inner bool
 	// loot is the materials the last fight earned (see road.go).
@@ -215,10 +217,17 @@ func (m Model) Refresh() Model {
 	return m.openScene()
 }
 
-// Leave saves the battle's results when the player flees mid-fight.
+// Leave saves the battle's results when the player flees mid-fight. A lost
+// fight is lost all the same: on the road it carries the pilgrim to town.
 func (m Model) Leave() Model {
-	m.keepWounds()
+	lost := m.battle != nil && m.battle.IsOver() && !m.battle.PlayerWon()
+	if m.state != stateVictory && !lost { // a win kept them, and its answers healed since
+		m.keepWounds()
+	}
 	m.saveSession()
+	if lost {
+		m.carry()
+	}
 	return m
 }
 
@@ -464,6 +473,9 @@ func (m Model) nextTurn() (Model, tea.Cmd) {
 			m.state = stateDefeat
 		}
 		m.saveSession()
+		if m.state == stateDefeat {
+			m.carry() // at once, as on the phone: leaving now can't dodge it
+		}
 		return m, nil
 	}
 	// Back to player turn with a new question.

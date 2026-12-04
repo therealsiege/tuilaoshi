@@ -73,3 +73,21 @@ func (s *Store) SaveTrail(v any) error {
 	}
 	return s.writeJourney(rec)
 }
+
+// SaveTrailPaying stores the journey's trail state and puts coins 铜钱 in
+// the purse (takes them, when negative) in one write, so neither is saved
+// without the other; or returns ErrCantAfford.
+func (s *Store) SaveTrailPaying(v any, coins int) error {
+	rec, err := s.readJourney()
+	if err != nil {
+		return err
+	}
+	if coins < 0 && rec.Coins.Tongqian < -coins {
+		return ErrCantAfford
+	}
+	rec.Coins.Tongqian += coins
+	if err := rec.Trail.Encode(v); err != nil {
+		return fmt.Errorf("encode trail: %w", err)
+	}
+	return s.writeJourney(rec)
+}

@@ -88,3 +88,37 @@ func TestKnownWordsCanBeMarkedAfterTheCheck(t *testing.T) {
 		t.Errorf("assessed %v %v", ok, err)
 	}
 }
+
+func TestACheckThatFailedToSaveIsSavedAgain(t *testing.T) {
+	m := assessWiki(t)
+	page := filepath.Join(m.store.Dir, "overview.md")
+	good, err := os.ReadFile(page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(page); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	for i := 0; m.phase == phaseAsking && i < 50; i++ {
+		m.selected = m.check.Question.Correct
+		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	}
+	if m.saveErr == nil || !strings.Contains(m.View(), "s save again") {
+		t.Fatalf("a failed save offers another: %v\n%s", m.saveErr, m.View())
+	}
+	again := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("s")}
+	if m, _ = m.Update(again); m.saveErr == nil {
+		t.Fatal("it still can't be saved")
+	}
+	if err := os.WriteFile(page, good, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = m.Update(again)
+	if m.saveErr != nil || strings.Contains(m.View(), "save again") {
+		t.Fatalf("saved: %v\n%s", m.saveErr, m.View())
+	}
+	if data, err := os.ReadFile(page); err != nil || !strings.Contains(string(data), "3/3 right at HSK4") {
+		t.Errorf("overview.md: %v\n%s", err, data)
+	}
+}

@@ -53,6 +53,14 @@ final class AccountTests: XCTestCase {
         XCTAssertFalse(ClaudeConsent.given)
     }
 
+    /// -signed-out hides the stored token from the account and from the
+    /// session the engine is handed alike.
+    func testSignedOutHidesTheStoredToken() {
+        XCTAssertNil(Account.storedToken(arguments: ["-signed-out"], read: { "tok" }))
+        XCTAssertEqual(Account.storedToken(arguments: [], read: { "tok" }), "tok")
+        XCTAssertNil(Account.storedToken(arguments: [], read: { nil }))
+    }
+
     func testDeletingForgetsTheTokenAndSaysSo() async throws {
         let calls = Calls()
         let account = Account { server, token in await calls.add("\(server) \(token)") }

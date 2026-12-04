@@ -127,7 +127,12 @@ struct MockTestScreen: View {
     }
 
     @ViewBuilder private func past(_ t: MockTest) -> some View {
-        if let e = t.saveError { Text("Couldn't save the sitting: \(e)").font(.footnote).foregroundStyle(Theme.cinnabar) }
+        if let e = t.saveError {
+            Text("Couldn't save the sitting: \(e)").font(.footnote).foregroundStyle(Theme.cinnabar)
+            // Reading the mock test again saves what wasn't.
+            Button("Try again") { Task { await run { try await engine.mockTest() } } }
+                .font(.footnote).accessibilityIdentifier("mock.save")
+        }
         if t.past.isEmpty {
             Text("No sittings yet.").font(.footnote).foregroundStyle(.secondary)
         } else {

@@ -148,14 +148,25 @@ struct WritingView: View {
 struct DiaryView: View {
     @Environment(Engine.self) private var engine
     @Environment(Account.self) private var account
-    @State private var entries: [DiaryEntry] = []
+    @State private var entries: [DiaryEntry]? // nil until the diary has loaded
+    @State private var failed: String?
     @State private var text = ""
     @State private var sending = false
     @State private var grade: DiaryGrade?
     @State private var note: String?
 
-    /// Today's entry is in the diary.
-    private var written: Bool { entries.first?.date == DiaryView.today() }
+    /// Today's entry is in the diary, or was just kept (the list can fail to
+    /// load after).
+    private var written: Bool {
+        DiaryView.written(last: entries?.first?.date) || grade.map { $0.kept && DiaryView.written(last: $0.date) } == true
+    }
+
+    /// Whether an entry dated last is now's, by the engine's rule
+    /// (wiki.DiaryWritten): a date up to two days ahead counts too.
+    nonisolated static func written(last: String?, now: Date = .now) -> Bool {
+        guard let last, let ahead = Calendar.current.date(byAdding: .day, value: 2, to: now) else { return false }
+        return last >= today(now) && last <= today(ahead)
+    }
 
     nonisolated static func today(_ now: Date = .now) -> String {
         let f = DateFormatter()
@@ -168,7 +179,13 @@ struct DiaryView: View {
     var body: some View {
         List {
             Section {
-                if let claude = account.claude, !written {
+                if let failed {
+                    LoadNote(what: "The diary", message: failed) { await load() }
+                }
+                if entries == nil {
+                    // Until it loads, there's no telling whether today's is written.
+                    if failed == nil { ProgressView() }
+                } else if let claude = account.claude, !written {
                     TextField("今天走到了哪里？遇到了什么？心情怎么样？", text: $text, axis: .vertical)
                         .lineLimit(3...8)
                         .font(.title3)
@@ -197,7 +214,7 @@ struct DiaryView: View {
                 }
                 if let note { Text(note).font(.footnote).foregroundStyle(Theme.cinnabar) }
             }
-            ForEach(entries) { e in
+            ForEach(entries ?? []) { e in
                 VStack(alignment: .leading, spacing: 4) {
                     Text("第\(e.day)天 · \(e.date)").font(.caption).foregroundStyle(.secondary)
                     Text(e.text)
@@ -206,10 +223,20 @@ struct DiaryView: View {
             }
         }
         .navigationTitle("日记 Travel diary")
-        .task { entries = (try? await engine.diary()) ?? [] }
+        .task { await load() }
+    }
+
+    private func load() async {
+        do {
+            entries = try await engine.diary()
+            failed = nil
+        } catch {
+            failed = error.localizedDescription
+        }
     }
 
     private func send(via claude: ClaudeSession) async {
+        guard !sending else { return }
         sending = true
         note = nil
         defer { sending = false }
@@ -218,7 +245,7 @@ struct DiaryView: View {
             grade = g
             if g.kept {
                 text = ""
-                entries = (try? await engine.diary()) ?? entries
+                await load()
             }
         } catch {
             note = ClaudeTrouble.explain(error)

@@ -29,6 +29,7 @@ extension Engine {
     func levelCheck() async throws -> LevelCheck { try await decode(LevelCheck.self) { h, e in h.core.levelCheck(e) } }
     func startCheck() async throws -> LevelCheck { try await decode(LevelCheck.self) { h, e in h.core.startCheck(e) } }
     func checkAnswer(_ i: Int) async throws -> LevelCheck { try await decode(LevelCheck.self) { h, e in h.core.checkAnswer(i, error: e) } }
+    func saveCheckAgain() async throws -> LevelCheck { try await decode(LevelCheck.self) { h, e in h.core.saveCheckAgain(e) } }
     func markKnown() async throws -> LevelCheck { try await decode(LevelCheck.self) { h, e in h.core.markKnown(e) } }
     func leaveCheck() async { try? await call { h in h.core.leaveCheck() } }
 }
@@ -138,6 +139,9 @@ struct LevelCheckScreen: View {
             .accessibilityIdentifier("check.results")
             if let e = c.saveError {
                 Text("Couldn't update the overview: \(e)").font(.footnote).foregroundStyle(Theme.cinnabar)
+                Button("Save again") { Task { await run { try await engine.saveCheckAgain() } } }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("check.saveAgain")
             } else {
                 Text("Saved to the wiki's overview (Current Level Assessment).").font(.footnote).foregroundStyle(.secondary)
             }

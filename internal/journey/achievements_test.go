@@ -149,3 +149,83 @@ func TestPerfectDayIsTwentyReviewsNoneForgotten(t *testing.T) {
 		t.Errorf("twenty right in a day: not earned (%v)", err)
 	}
 }
+
+// Iron Rod to Needle: fifty reviews of one character.
+func TestIronRodIsFiftyReviewsOfOneCharacter(t *testing.T) {
+	store := charWiki(t, 1)
+	cards, err := store.DrillableCards()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := cards[0]
+	for i := 1; i <= IronRodReviews; i++ {
+		if err := store.RecordReview(&c, model.DiffGood, time.Date(2026, 11, 1+i%20, 10, 0, 0, 0, time.Local)); err != nil {
+			t.Fatal(err)
+		}
+		if i == IronRodReviews-1 || i == IronRodReviews {
+			s, err := Calculate(store)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := earned(t, s, "Iron Rod to Needle"); got != (i == IronRodReviews) {
+				t.Errorf("after %d reviews earned = %v", i, got)
+			}
+		}
+	}
+}
+
+// char is a character page at a review interval, with its pinyin and radical.
+func char(c, py, radical string, interval int) model.Page {
+	return model.Page{Path: "characters/" + c + ".md", Type: "character", Character: c, Pinyin: py, Radical: radical, ReviewInterval: interval}
+}
+
+func earnedBy(t *testing.T, pages []model.Page, name string) bool {
+	t.Helper()
+	return earned(t, State{Achievements: buildAchievements(studyStats{chars: readCharSets(pages)})}, name)
+}
+
+func TestRadicalMasterSpansTwentyRadicals(t *testing.T) {
+	learning := content.Progression.LearningInterval
+	var pages []model.Page
+	for i := range RadicalMasterRadicals - 1 {
+		pages = append(pages, char(string(rune(0x4e00+i)), "yī", string(rune(0x2f00+i))+"(gloss)", learning))
+	}
+	pages = append(pages, char("另", "lìng", "口(mouth)", 0)) // not learned yet: its radical doesn't count
+	if earnedBy(t, pages, "Radical Master") {
+		t.Error("earned on nineteen radicals")
+	}
+	pages[len(pages)-1].ReviewInterval = learning
+	if !earnedBy(t, pages, "Radical Master") {
+		t.Error("twenty radicals learned: not earned")
+	}
+}
+
+func TestToneSageNeedsFourTonesAndTheNeutral(t *testing.T) {
+	pages := []model.Page{char("妈", "mā", "女", 7), char("麻", "má", "麻", 7), char("马", "mǎ", "马", 7), char("骂", "mà", "口", 7), char("吗", "ma", "口", 3)}
+	if earnedBy(t, pages, "Tone Sage") {
+		t.Error("earned with the neutral tone not mastered")
+	}
+	pages[4].ReviewInterval = 7
+	if !earnedBy(t, pages, "Tone Sage") {
+		t.Error("all five mastered: not earned")
+	}
+}
+
+func TestCharacterSetsAreEveryCharacterMastered(t *testing.T) {
+	for name, set := range map[string][]string{"Five Elements Complete": fiveElements, "Twelve Zodiac Animals": zodiacAnimals, "Four Great Novels": fourNovels} {
+		var pages []model.Page
+		for _, c := range set {
+			pages = append(pages, char(c, "", "", 7))
+		}
+		if !earnedBy(t, pages, name) {
+			t.Errorf("%s: every character mastered, not earned", name)
+		}
+		pages[len(pages)-1].ReviewInterval = 6
+		if earnedBy(t, pages, name) {
+			t.Errorf("%s: earned with %s not yet mastered", name, pages[len(pages)-1].Character)
+		}
+	}
+	if len(fourNovels) != 13 { // 西游记 水浒传 三国演义 红楼梦
+		t.Errorf("the four titles have %d characters, want 13", len(fourNovels))
+	}
+}

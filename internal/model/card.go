@@ -53,8 +53,10 @@ func (c Card) IsDue(now time.Time) bool {
 	if c.NextReview.IsZero() {
 		return true
 	}
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	due := time.Date(c.NextReview.Year(), c.NextReview.Month(), c.NextReview.Day(), 0, 0, 0, 0, c.NextReview.Location())
+	// Calendar days, not instants: a stored date reads as midnight UTC, and
+	// it is due on that day wherever the learner is.
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	due := time.Date(c.NextReview.Year(), c.NextReview.Month(), c.NextReview.Day(), 0, 0, 0, 0, time.UTC)
 	return !due.After(today)
 }
 
