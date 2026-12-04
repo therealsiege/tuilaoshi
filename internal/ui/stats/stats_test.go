@@ -161,3 +161,17 @@ func TestTheWeekIsLabelledByWeekday(t *testing.T) {
 		t.Errorf("week activity:\n%s", out)
 	}
 }
+
+// A window only a line or two tall shows what fits and doesn't crash.
+func TestTheNumbersInAWindowOneOrTwoLinesTall(t *testing.T) {
+	for h := 1; h <= 3; h++ {
+		m := New(uitest.Wiki(t, nil)).SetSize(80, h).Refresh()
+		for range 3 {
+			out := m.View()
+			if n := strings.Count(out, "\n") + 1; n > h {
+				t.Errorf("height %d: %d lines:\n%s", h, n, out)
+			}
+			m, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
+		}
+	}
+}
