@@ -11,9 +11,11 @@ import (
 	"github.com/therealsiege/tuilaoshi/internal/ui"
 )
 
-// shows reports whether the view has the note in style's colour.
+// shows reports whether the view has the note, wrapped, in style's colour.
 func shows(m Model, style lipgloss.Style) bool {
-	return m.note != "" && strings.Contains(m.View(), style.Render("  "+m.note))
+	var note strings.Builder
+	m.para(&note, style, m.note)
+	return m.note != "" && strings.Contains(m.View(), strings.TrimSuffix(note.String(), "\n"))
 }
 
 // A save that fails is shown as a warning, not in the colour of good news;
