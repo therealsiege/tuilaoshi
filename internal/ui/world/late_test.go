@@ -158,3 +158,32 @@ func TestALatePassShowsOnTheReopenedRequest(t *testing.T) {
 		t.Errorf("purse %+v %v", w, err)
 	}
 }
+
+// Two sends of a request left before either was read: the first late pass
+// pays and says so; the second finds it paid and claims no pay it didn't
+// make.
+func TestASecondLatePassDoesNotClaimToPay(t *testing.T) {
+	m, first, at := sentRequest(t, 3)
+	m, _ = m.Update(esc)
+	m.quest = at
+	m, _ = m.Update(enter)
+	m.input.SetValue("大便宜！")
+	m, second := m.Update(enter)
+	if second == nil {
+		t.Fatal("the reopened request wasn't sent")
+	}
+	m, _ = m.Update(esc)
+	q := m.towns[m.town].Quests[at]
+	m, _ = m.Update(first())
+	if !strings.Contains(m.View(), fmt.Sprintf("pays you %d 铜钱", q.Pay(3))) {
+		t.Fatalf("the first late pass isn't told:\n%s", m.View())
+	}
+	m.note = ""
+	m, _ = m.Update(second())
+	if strings.Contains(m.View(), "pays you") {
+		t.Errorf("the second late pass claims a pay it didn't make:\n%s", m.View())
+	}
+	if w, err := m.store.Wallet(); err != nil || w.Tongqian != q.Pay(3) {
+		t.Errorf("purse %+v %v", w, err)
+	}
+}

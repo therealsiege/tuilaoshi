@@ -10,6 +10,7 @@ import (
 	"github.com/therealsiege/tuilaoshi/internal/journey"
 	"github.com/therealsiege/tuilaoshi/internal/town"
 	"github.com/therealsiege/tuilaoshi/internal/ui"
+	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
 
 type gradeMsg struct {
@@ -69,9 +70,18 @@ func (m Model) onGrade(msg gradeMsg) Model {
 }
 
 // paidLate pays for an answer whose request was left, if it passes; if
-// that request is open again, it shows as paid.
+// that request is open again, it shows as paid. One already paid by an
+// earlier send says nothing: it pays nothing.
 func (m Model) paidLate(msg gradeMsg) Model {
 	if msg.err != nil || msg.score == 0 || msg.call < m.since {
+		return m
+	}
+	states, err := m.store.Quests(m.now())
+	if err != nil {
+		m.loadErr = err
+		return m
+	}
+	if states[msg.quest.ID] == wiki.QuestDone {
 		return m
 	}
 	if err := town.PayWriting(m.store, msg.quest, msg.score); err != nil {
