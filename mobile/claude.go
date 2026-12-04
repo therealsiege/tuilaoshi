@@ -83,6 +83,8 @@ type toldChapter struct {
 	Number int    `json:"number"`
 	Title  string `json:"title"`
 	Date   string `json:"date"`
+
+	Questions int `json:"questions"` // how many, to hear it first or answer after reading
 }
 
 // Storyteller is the teahouse storyteller's shelf as JSON: the next
@@ -102,7 +104,7 @@ func (c *Core) Storyteller() (string, error) {
 	}{Next: next, CanTell: ok, Done: next > wiki.StoryChapters, Chapters: []toldChapter{}}
 	for i := len(told) - 1; i >= 0; i-- {
 		ch := told[i]
-		out.Chapters = append(out.Chapters, toldChapter{storyID(ch.Number), ch.Number, ch.Title, ch.Date})
+		out.Chapters = append(out.Chapters, toldChapter{storyID(ch.Number), ch.Number, ch.Title, ch.Date, storyQuestions(ch)})
 	}
 	data, err := json.Marshal(out)
 	return string(data), err
@@ -123,7 +125,7 @@ func (c *Core) TellChapter(server, token string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	data, err := json.Marshal(toldChapter{storyID(ch.Number), ch.Number, ch.Title, ch.Date})
+	data, err := json.Marshal(toldChapter{storyID(ch.Number), ch.Number, ch.Title, ch.Date, storyQuestions(ch)})
 	return string(data), err
 }
 

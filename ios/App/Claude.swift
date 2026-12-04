@@ -36,6 +36,8 @@ struct StoryShelf: Decodable, Equatable, Sendable {
         let number: Int
         let title: String
         let date: String
+        /// How many questions came with it (none before they did).
+        var questions: Int? = nil
     }
     let next: Int
     let canTell: Bool

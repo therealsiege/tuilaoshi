@@ -7,17 +7,12 @@ import (
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/therealsiege/tuilaoshi/internal/radical"
 	"github.com/therealsiege/tuilaoshi/internal/ui"
 )
 
 // RadicalGroup holds a radical and its family of example characters.
-type RadicalGroup struct {
-	Radical  string // e.g. "氵"
-	Name     string // e.g. "water"
-	Chinese  string // e.g. "三点水"
-	Strokes  int
-	Examples []string // e.g. ["河", "海", "湖", "洗", "流"]
-}
+type RadicalGroup = radical.Group
 
 // Model is the radical decomposition view model.
 type Model struct {
@@ -33,7 +28,7 @@ type Model struct {
 func New() Model {
 	return Model{
 		keys:   ui.DefaultGlobalKeys(),
-		groups: defaultRadicals(),
+		groups: radical.Groups(),
 	}
 }
 
@@ -194,70 +189,4 @@ func (m Model) SetSize(w, h int) Model {
 // Refresh reloads data (no-op for hardcoded data, kept for interface consistency).
 func (m Model) Refresh() Model {
 	return m
-}
-
-// defaultRadicals returns 30 common radical groups.
-func defaultRadicals() []RadicalGroup {
-	return []RadicalGroup{
-		{Radical: "氵", Name: "water", Chinese: "三点水", Strokes: 3,
-			Examples: []string{"河", "海", "湖", "洗", "流"}},
-		{Radical: "木", Name: "tree", Chinese: "木字旁", Strokes: 4,
-			Examples: []string{"林", "森", "树", "村", "桥"}},
-		{Radical: "火", Name: "fire", Chinese: "火字旁", Strokes: 4,
-			Examples: []string{"灯", "烧", "炒", "烟", "灭"}},
-		{Radical: "土", Name: "earth", Chinese: "提土旁", Strokes: 3,
-			Examples: []string{"地", "场", "城", "块", "坐"}},
-		{Radical: "钅", Name: "metal", Chinese: "金字旁", Strokes: 5,
-			Examples: []string{"铁", "银", "钱", "铜", "锅"}},
-		{Radical: "亻", Name: "person", Chinese: "单人旁", Strokes: 2,
-			Examples: []string{"他", "你", "们", "住", "作"}},
-		{Radical: "口", Name: "mouth", Chinese: "口字旁", Strokes: 3,
-			Examples: []string{"吃", "喝", "叫", "听", "吗"}},
-		{Radical: "忄", Name: "heart", Chinese: "竖心旁", Strokes: 3,
-			Examples: []string{"快", "慢", "情", "怕", "忙"}},
-		{Radical: "扌", Name: "hand", Chinese: "提手旁", Strokes: 3,
-			Examples: []string{"打", "拉", "把", "找", "拿"}},
-		{Radical: "日", Name: "sun", Chinese: "日字旁", Strokes: 4,
-			Examples: []string{"明", "时", "早", "晚", "暖"}},
-		{Radical: "月", Name: "moon", Chinese: "月字旁", Strokes: 4,
-			Examples: []string{"朋", "胖", "脸", "脚", "期"}},
-		{Radical: "目", Name: "eye", Chinese: "目字旁", Strokes: 5,
-			Examples: []string{"看", "眼", "睡", "眉", "睛"}},
-		{Radical: "讠", Name: "speech", Chinese: "言字旁", Strokes: 2,
-			Examples: []string{"说", "话", "请", "谢", "读"}},
-		{Radical: "饣", Name: "food", Chinese: "食字旁", Strokes: 3,
-			Examples: []string{"饭", "饿", "饮", "饺", "馒"}},
-		{Radical: "女", Name: "woman", Chinese: "女字旁", Strokes: 3,
-			Examples: []string{"妈", "姐", "妹", "好", "她"}},
-		{Radical: "子", Name: "child", Chinese: "子字旁", Strokes: 3,
-			Examples: []string{"学", "孩", "孙", "字", "孤"}},
-		{Radical: "山", Name: "mountain", Chinese: "山字旁", Strokes: 3,
-			Examples: []string{"岁", "岛", "岸", "崇", "峰"}},
-		{Radical: "石", Name: "stone", Chinese: "石字旁", Strokes: 5,
-			Examples: []string{"破", "砖", "碗", "硬", "确"}},
-		{Radical: "⺮", Name: "bamboo", Chinese: "竹字头", Strokes: 6,
-			Examples: []string{"笔", "第", "等", "答", "筷"}},
-		{Radical: "纟", Name: "silk", Chinese: "绞丝旁", Strokes: 3,
-			Examples: []string{"红", "绿", "给", "经", "练"}},
-		{Radical: "虫", Name: "insect", Chinese: "虫字旁", Strokes: 6,
-			Examples: []string{"蛇", "蝴", "蝶", "蚊", "蜜"}},
-		{Radical: "贝", Name: "shell", Chinese: "贝字旁", Strokes: 4,
-			Examples: []string{"财", "败", "贵", "赚", "购"}},
-		{Radical: "马", Name: "horse", Chinese: "马字旁", Strokes: 3,
-			Examples: []string{"骑", "驾", "驻", "验", "骗"}},
-		{Radical: "鱼", Name: "fish", Chinese: "鱼字旁", Strokes: 8,
-			Examples: []string{"鲜", "鲤", "鲸", "鳄", "鳗"}},
-		{Radical: "鸟", Name: "bird", Chinese: "鸟字旁", Strokes: 5,
-			Examples: []string{"鸡", "鸭", "鹅", "鸽", "鹰"}},
-		{Radical: "刂", Name: "knife", Chinese: "立刀旁", Strokes: 2,
-			Examples: []string{"到", "别", "利", "刻", "剧"}},
-		{Radical: "力", Name: "power", Chinese: "力字旁", Strokes: 2,
-			Examples: []string{"动", "办", "功", "加", "助"}},
-		{Radical: "雨", Name: "rain", Chinese: "雨字头", Strokes: 8,
-			Examples: []string{"雪", "雷", "零", "霜", "露"}},
-		{Radical: "门", Name: "gate", Chinese: "门字框", Strokes: 3,
-			Examples: []string{"问", "间", "闪", "闻", "闭"}},
-		{Radical: "艹", Name: "grass", Chinese: "草字头", Strokes: 3,
-			Examples: []string{"花", "草", "茶", "药", "菜"}},
-	}
 }

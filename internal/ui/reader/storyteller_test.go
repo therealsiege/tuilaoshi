@@ -140,7 +140,7 @@ func TestHearingAChapterFirst(t *testing.T) {
 		t.Errorf("ctrl+r should read the chapter: %q", m.Hear())
 	}
 	right := 0
-	for i, c := range m.listening.order[0] {
+	for i, c := range m.listening.Order[0] {
 		if c == 0 {
 			right = i
 		}
