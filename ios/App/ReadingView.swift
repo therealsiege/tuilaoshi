@@ -121,6 +121,16 @@ struct ReaderView: View {
                 .padding()
             }
             if let selected, let reading { gloss(selected.token, in: reading.lines[selected.line]) }
+            if item.id.hasPrefix("story:"), reading != nil, selected == nil {
+                // The storyteller's questions, after reading, by the Mac's rules.
+                NavigationLink { HearingView(item: item, listenFirst: false) } label: {
+                    Label("Questions on this chapter", systemImage: "questionmark.bubble")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent).tint(Theme.jade)
+                .padding()
+                .accessibilityIdentifier("story.questions")
+            }
         }
         .navigationTitle(item.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -174,6 +184,8 @@ struct ReaderView: View {
                 Spacer()
                 Button { hear(line) } label: { Image(systemName: "speaker.wave.2") }
                     .accessibilityLabel("Read the line aloud")
+                NavigationLink(value: LookupQuery(text: tok.text)) { Text("More") }
+                    .accessibilityIdentifier("gloss.more")
             }
             Text(tok.english ?? "Not in your decks or this text's word list yet.")
                 .foregroundStyle(tok.english == nil ? .secondary : .primary)

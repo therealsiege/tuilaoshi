@@ -9,6 +9,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/glamour"
 
+	"github.com/therealsiege/tuilaoshi/internal/lookup"
 	"github.com/therealsiege/tuilaoshi/internal/ui"
 	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
@@ -27,7 +28,7 @@ const renderCacheSize = 200
 type Model struct {
 	store   *wiki.Store
 	gkeys   ui.GlobalKeys
-	entries []entry
+	entries []lookup.Entry
 	shown   []int // indices into entries that match the search
 	cursor  int   // index into shown
 	offset  int   // first shown row visible in the list
@@ -70,7 +71,7 @@ func (m Model) SetSize(w, h int) Model {
 func (m Model) Refresh() Model {
 	pages, err := m.store.ListPages()
 	m.loadErr = err
-	m.entries = buildIndex(pages)
+	m.entries = lookup.Index(pages)
 	m.query, m.searching, m.focus = "", false, focusList
 	m.rendered = map[string]string{}
 	m.applySearch()
@@ -98,7 +99,7 @@ func (m *Model) applySearch() {
 			m.shown[i] = i
 		}
 	} else {
-		m.shown = match(m.entries, m.query)
+		m.shown = lookup.Match(m.entries, m.query)
 	}
 	m.cursor, m.offset = 0, 0
 	m.showCurrent()
@@ -216,7 +217,7 @@ func (m *Model) showCurrent() {
 		m.viewport.SetContent("")
 		return
 	}
-	p := m.entries[m.shown[m.cursor]].page
+	p := m.entries[m.shown[m.cursor]].Page
 	r := m.markdown() // first: a new width empties the cache
 	out, ok := m.rendered[p.Path]
 	if !ok {
