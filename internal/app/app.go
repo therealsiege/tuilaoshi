@@ -302,6 +302,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m = m.Leave()
 				m.currentView = ui.ViewDashboard
 				m.dashboard = m.dashboard.Refresh()
+				m.checkCelebrations()
 				return m, m.dashboard.Init()
 			}
 		}
