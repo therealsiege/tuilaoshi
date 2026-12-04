@@ -46,3 +46,26 @@ func TestALongJourneyNameKeepsToOneLine(t *testing.T) {
 		}
 	}
 }
+
+func TestALongJourneyNameKeepsContinueToOneLine(t *testing.T) {
+	store := uitest.Wiki(t, nil)
+	name := "孙悟空和唐三藏的第二次西天取经之路长长长长长长长长长"
+	if _, err := store.NewSave(name, day.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	m := titleFor(t, store)
+	saves, err := store.Saves()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := describe(saves[0], m.now())
+	for _, l := range strings.Split(m.menuView(), "\n") {
+		if strings.Contains(l, "Continue") {
+			if w := lipgloss.Width(l); w > 100 || !strings.Contains(l, d) || !strings.Contains(l, "孙悟空") {
+				t.Errorf("Continue is %d columns, want at most 100, with %q:\n%s", w, d, l)
+			}
+			return
+		}
+	}
+	t.Fatalf("no Continue line:\n%s", m.menuView())
+}
