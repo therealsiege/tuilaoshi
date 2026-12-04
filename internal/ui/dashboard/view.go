@@ -29,6 +29,9 @@ func (m Model) View() string {
 	b.WriteString(ui.MutedStyle.Render("  study by the fire, then back on the road (esc)"))
 	b.WriteString("\n\n")
 	b.WriteString(ui.LoadError(m.loadErr))
+	if m.unsaved != nil {
+		b.WriteString(ui.ErrorStyle.Render(ui.WrapIndent("Could not save progress: "+m.unsaved.Error(), m.width)) + "\n\n")
+	}
 
 	if m.compact() {
 		b.WriteString(m.renderCompact())
