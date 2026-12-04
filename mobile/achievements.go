@@ -39,14 +39,14 @@ var achievementCategories = []struct{ key, label string }{
 // Achievements is every achievement as JSON: how many are earned of how
 // many, and each category's, earned first.
 func (c *Core) Achievements() (string, error) {
-	st, err := journey.Calculate(c.store)
+	all, err := journey.Achievements(c.store)
 	if err != nil {
 		return "", err
 	}
-	out := achievementsView{Earned: journey.EarnedCount(st.Achievements), Total: len(st.Achievements), Groups: []achievementGroup{}}
+	out := achievementsView{Earned: journey.EarnedCount(all), Total: len(all), Groups: []achievementGroup{}}
 	for _, cat := range achievementCategories {
 		g := achievementGroup{Category: cat.key, Label: cat.label, Items: []achievementView{}}
-		for _, a := range st.Achievements {
+		for _, a := range all {
 			if a.Category != cat.key {
 				continue
 			}
