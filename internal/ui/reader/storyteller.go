@@ -126,7 +126,7 @@ func (m Model) openChapter(c wiki.StoryChapter) Model {
 // Hear is the open chapter's text, for ctrl+r to read aloud.
 func (m Model) Hear() string {
 	if m.listening != nil {
-		return m.listening.chapter.Text
+		return m.listening.Chapter.Text
 	}
 	if !m.open || !m.chapterOpen {
 		return ""

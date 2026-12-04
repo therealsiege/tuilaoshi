@@ -30,6 +30,14 @@ struct StorytellerView: View {
                                 Text(ch.date).font(.caption).foregroundStyle(.secondary)
                             }
                         }
+                        if (ch.questions ?? 0) > 0 {
+                            // 听书, as the Mac's l: hear it with the text hidden, then answer.
+                            NavigationLink { HearingView(item: Self.item(ch), listenFirst: true) } label: {
+                                Label("Hear it first 听书", systemImage: "ear").font(.subheadline).foregroundStyle(Theme.jade)
+                                    .padding(.leading, 12)
+                            }
+                            .accessibilityIdentifier("story.hear")
+                        }
                     }
                 }
             }
