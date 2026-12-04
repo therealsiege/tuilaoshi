@@ -155,7 +155,7 @@ func WinBaigu(store *wiki.Store, s journey.Stage) (Paid, error) {
 		err = store.Earn(wiki.Wallet{Tongqian: BaiguPay, Yuanbao: 1})
 	}
 	if err == nil {
-		err = store.Tally("battle_won", 1)
+		err = store.Tally("battle_won", 1, time.Now())
 	}
 	if err == nil {
 		err = store.RecordDefeat(journey.BaiguDemon)

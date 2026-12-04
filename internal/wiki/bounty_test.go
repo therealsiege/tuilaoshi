@@ -44,7 +44,7 @@ func TestBountiesChangeDailyAndPayOnce(t *testing.T) {
 
 func TestShieldCoversAMissedDay(t *testing.T) {
 	store := NewStore(t.TempDir())
-	now := time.Now()
+	now := time.Date(2026, 11, 25, 9, 0, 0, 0, time.Local)
 	// Studied two days ago, missed yesterday, holding one shield.
 	if err := store.WriteSession(answers(now.AddDate(0, 0, -2), 1, 0)); err != nil {
 		t.Fatal(err)
@@ -55,7 +55,7 @@ func TestShieldCoversAMissedDay(t *testing.T) {
 	if err := store.WriteSession(answers(now, 1, 0)); err != nil {
 		t.Fatal(err)
 	}
-	if got := store.Streak(); got != 3 {
+	if got := store.Streak(now); got != 3 {
 		t.Errorf("streak %d, want 3 with yesterday shielded", got)
 	}
 	if _, shields, err := store.Bounties(time.Now()); err != nil || shields != 0 {
@@ -64,7 +64,58 @@ func TestShieldCoversAMissedDay(t *testing.T) {
 	if err := store.deleteDoc(studyFile); err != nil {
 		t.Fatal(err)
 	}
-	if got := store.Streak(); got != 1 {
+	if got := store.Streak(now); got != 1 {
 		t.Errorf("without the shield the streak is %d, want 1", got)
+	}
+}
+
+// Tally counts toward its own day's bounties: a battle bounty met on a
+// fixed day is paid that day, and the next day's tally starts fresh.
+func TestTallyPaysOnItsDayAndTheNextStartsFresh(t *testing.T) {
+	store := newTestStore(t)
+	var day time.Time
+	var battle Bounty
+	for d := 1; d <= 30 && battle.ID == ""; d++ { // a day whose bounties include battles
+		day = time.Date(2026, 11, d, 9, 0, 0, 0, time.Local)
+		for _, b := range BountiesFor(day.Format(dateFmt)) {
+			if b.ID == "battle_won" {
+				battle = b
+			}
+		}
+	}
+	if battle.ID == "" {
+		t.Fatal("no day in November has a battle bounty")
+	}
+	before, err := store.Wallet()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range battle.Target {
+		if err := store.Tally("battle_won", 1, day); err != nil {
+			t.Fatal(err)
+		}
+	}
+	after, err := store.Wallet()
+	if err != nil || after.Tongqian-before.Tongqian != battle.Pay {
+		t.Errorf("paid %d (%v), want %d", after.Tongqian-before.Tongqian, err, battle.Pay)
+	}
+	status := func(at time.Time) BountyStatus {
+		t.Helper()
+		got, _, err := store.Bounties(at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, b := range got {
+			if b.ID == "battle_won" {
+				return b
+			}
+		}
+		return BountyStatus{}
+	}
+	if s := status(day); !s.Done {
+		t.Errorf("on its day: %+v", s)
+	}
+	if s := status(day.AddDate(0, 0, 1)); s.Done || s.Have != 0 {
+		t.Errorf("the next day: %+v, want a fresh tally", s)
 	}
 }

@@ -60,7 +60,10 @@ func (s *Store) payForSession(sess model.Session) error {
 	if err != nil {
 		return err
 	}
-	now := time.Now()
+	now := sess.EndedAt // the session's own day, not whenever it is saved
+	if now.IsZero() {
+		now = time.Now()
+	}
 	today := now.Format(dateFmt)
 	if study.PaidDay != today {
 		// The day's first session: shields cover any days missed since the last.
@@ -81,8 +84,8 @@ func (s *Store) payForSession(sess model.Session) error {
 		if err := s.writeStudy(study); err != nil {
 			return err
 		}
-		if s.TodayStats().CardsReviewed >= DailyGoal {
-			pay.Tongqian += dailyBonus + min(s.Streak(), streakBonusCap)
+		if s.TodayStats(now).CardsReviewed >= DailyGoal {
+			pay.Tongqian += dailyBonus + min(s.Streak(now), streakBonusCap)
 			study.DailyPaid = today
 		}
 	}

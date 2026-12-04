@@ -50,7 +50,7 @@ type today struct {
 // Inner Demon.
 func (c *Core) CampToday() (string, error) {
 	now := time.Now()
-	daily := c.store.TodayStats()
+	daily := c.store.TodayStats(now)
 	bounties, shields, err := c.store.Bounties(now)
 	if err != nil {
 		return "", err
@@ -218,8 +218,8 @@ func (c *Core) Progress() (string, error) {
 		Words      int    `json:"words"`
 		Grammar    int    `json:"grammar"`
 		Readings   int    `json:"readings"`
-	}{Week: []day{}, Hard: []hard{}, Streak: c.store.Streak()}
-	for _, d := range c.store.WeekStats() {
+	}{Week: []day{}, Hard: []hard{}, Streak: c.store.Streak(now)}
+	for _, d := range c.store.WeekStats(now) {
 		out.Week = append(out.Week, day{d.Date, d.CardsReviewed, d.Correct})
 	}
 	ahead, err := c.store.DueForecast(now, 7)
