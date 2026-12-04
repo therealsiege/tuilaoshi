@@ -74,7 +74,7 @@ type Model struct {
 	// Celebration state
 	celebration    *celebrate.Celebration // active celebration to display
 	celebrationTTL int                    // remaining key presses before auto-dismiss
-	prevRankName   string                 // to detect rank changes
+	prevRank       int                    // rank level (0-7), to detect a rank gained
 	prevBossCount  int                    // to detect boss defeats
 	prevLevel      int                    // to detect level-ups
 	prevOpenStage  int                    // the last stage seen open, to say a level-up opened one
