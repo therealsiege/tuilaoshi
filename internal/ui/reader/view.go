@@ -12,13 +12,7 @@ import (
 
 func (m Model) View() string {
 	var b strings.Builder
-	b.WriteString(ui.TitleStyle.Render("Reading 读"))
-	b.WriteString("\n\n")
-	b.WriteString(ui.LoadError(m.loadErr))
-	if m.saveErr != nil {
-		b.WriteString(ui.ErrorStyle.Render(fmt.Sprintf("  Could not save progress: %v", m.saveErr)))
-		b.WriteString("\n\n")
-	}
+	b.WriteString(m.header())
 	switch {
 	case m.open && m.chapterOpen:
 		b.WriteString(m.TextView("  ←→ word · ↑↓ line · enter review it · c sentence card · ctrl+r · esc"))
@@ -30,6 +24,19 @@ func (m Model) View() string {
 		b.WriteString(m.viewShelf())
 	default:
 		b.WriteString(m.viewList())
+	}
+	return b.String()
+}
+
+// header is the title and what couldn't be read or saved, above every view.
+func (m Model) header() string {
+	var b strings.Builder
+	b.WriteString(ui.TitleStyle.Render("Reading 读"))
+	b.WriteString("\n\n")
+	b.WriteString(ui.LoadError(m.loadErr))
+	if m.saveErr != nil {
+		b.WriteString(ui.ErrorStyle.Render(fmt.Sprintf("  Could not save progress: %v", m.saveErr)))
+		b.WriteString("\n\n")
 	}
 	return b.String()
 }
@@ -83,17 +90,18 @@ func (m Model) TextView(help string) string {
 	b.WriteString(ui.SubtitleStyle.Render("  " + m.title))
 	b.WriteString("\n\n")
 
+	gloss, keys := m.viewGloss(), ui.HelpStyle.Render(help)
 	rows, sel := m.textRows()
-	first, last := m.window(len(rows), sel)
+	first, last := m.window(len(rows), sel, strings.Count(gloss+keys, "\n"))
 	for _, r := range rows[first:last] {
 		b.WriteString(r + "\n")
 	}
 	b.WriteString("\n")
 	b.WriteString(ui.Divider(40))
 	b.WriteString("\n")
-	b.WriteString(m.viewGloss())
+	b.WriteString(gloss)
 	b.WriteString("\n")
-	b.WriteString(ui.HelpStyle.Render(help))
+	b.WriteString(keys)
 	return b.String()
 }
 
@@ -137,9 +145,16 @@ func (m Model) textRows() (rows []string, sel int) {
 	return rows, sel
 }
 
-// window picks the rows of n that fit on screen around row sel.
-func (m Model) window(n, sel int) (first, last int) {
-	room := max(m.height-16, 6)
+// window picks the rows of n that fit on screen around row sel, under the
+// header and over the gloss and keys, whose line breaks are below.
+// Embedded in another screen (no height), it shows six.
+func (m Model) window(n, sel, below int) (first, last int) {
+	room := 6
+	if m.height > 0 {
+		// the subtitle and a blank, a blank and the divider, a blank and the help
+		const around = 6
+		room = max(m.height-strings.Count(m.header(), "\n")-below-around, 3)
+	}
 	if n <= room {
 		return 0, n
 	}
