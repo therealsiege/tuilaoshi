@@ -148,7 +148,9 @@ func (m Model) updateQuestion(k tea.KeyMsg) Model {
 		}
 		note := m.note
 		m = m.Refresh()
-		m.note = note
+		if m.note == "" { // Refresh's own says what its claim did
+			m.note = note
+		}
 		return m
 	}
 	s := k.String()
