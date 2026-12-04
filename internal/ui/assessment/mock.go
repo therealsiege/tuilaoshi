@@ -190,7 +190,7 @@ func (m Model) finishMock() Model {
 	t := &m.mock
 	m.phase = phaseMockDone
 	estimate := assess.Estimate(m.results)
-	if estimate == 0 {
+	if estimate == assess.NoEstimate {
 		estimate = assess.SavedEstimate(m.store)
 	}
 	sitting, ok := t.Finish(estimate, m.clock())
