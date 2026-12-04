@@ -120,6 +120,7 @@ struct IdiomDuelView: View {
     @State private var text = ""
     @State private var waiting = true
     @State private var trouble: String?
+    @State private var unsaved: String?
 
     var body: some View {
         ScrollView {
@@ -138,12 +139,28 @@ struct IdiomDuelView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                Button("Done") { Task { try? await engine.endDuel(); dismiss() } }.accessibilityIdentifier("duel.done")
+                Button("Done") { end() }.accessibilityIdentifier("duel.done")
             }
+        }
+        .alert("The duel wasn't saved", isPresented: Binding(get: { unsaved != nil }, set: { if !$0 { unsaved = nil } })) {
+            Button("Try again") { end() }
+            // The engine keeps it, and saves it when the next duel starts.
+            Button("Leave", role: .cancel) { dismiss() }
+        } message: {
+            Text(unsaved ?? "")
         }
         .task {
             do { duel = try await engine.startDuel(name) } catch { trouble = error.localizedDescription }
             waiting = false
+        }
+    }
+
+    private func end() {
+        Task {
+            do {
+                try await engine.endDuel()
+                dismiss()
+            } catch { unsaved = error.localizedDescription }
         }
     }
 

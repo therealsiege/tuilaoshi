@@ -92,6 +92,11 @@ func (c *Core) StartDuel(server, token, name string) (string, error) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.duel != nil { // one left whose save failed
+		if err := c.duel.Finish(c.store, time.Now()); err != nil {
+			return "", err
+		}
+	}
 	c.duel = bonds.NewDuel(m, time.Now())
 	if err := c.duelMove(cl, "", false); err != nil {
 		return "", err
@@ -150,14 +155,17 @@ func (c *Core) DuelHint(server, token string) (string, error) {
 }
 
 // EndDuel saves the duel (its answers, the idioms met, a win's copper) and
-// closes it.
+// closes it. One that can't be saved stays, to end again.
 func (c *Core) EndDuel() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	d := c.duel
-	c.duel = nil
 	if d == nil {
 		return nil
 	}
-	return d.Finish(c.store, time.Now())
+	if err := d.Finish(c.store, time.Now()); err != nil {
+		return err
+	}
+	c.duel = nil
+	return nil
 }

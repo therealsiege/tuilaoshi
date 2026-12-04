@@ -1,6 +1,7 @@
 package wiki
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -93,7 +94,11 @@ func (s *Store) WriteSession(sess model.Session) error {
 	if err := os.WriteFile(path, []byte(b.String()), 0644); err != nil {
 		return err
 	}
-	return s.payForSession(sess)
+	if err := s.payForSession(sess); err != nil {
+		// Not paid, not saved: saving it again mustn't count it twice.
+		return errors.Join(err, os.Remove(path))
+	}
+	return nil
 }
 
 func difficultyLabel(d model.DrillDifficulty) string {

@@ -127,22 +127,31 @@ func (d *Duel) meet(i claude.Idiom) {
 
 // Finish saves the duel: the answers as a study session (each idiom pays
 // once a day), the idioms met as review words, and a win's reward. It may
-// be called again; what was saved isn't saved twice.
+// be called again: what was saved isn't saved twice, and what failed is
+// tried again.
 func (d *Duel) Finish(store *wiki.Store, now time.Time) error {
 	var errs []error
 	if len(d.session.Items) > 0 {
 		d.session.EndedAt = now.Add(time.Second)
-		errs = append(errs, store.WriteSession(d.session))
-		d.session.Items = nil
+		if err := store.WriteSession(d.session); err != nil {
+			errs = append(errs, err)
+		} else {
+			d.session.Items = nil
+		}
 	}
 	if len(d.met) > 0 {
-		_, err := store.AddIdioms(d.met, now)
-		errs = append(errs, err)
-		d.met = nil
+		if _, err := store.AddIdioms(d.met, now); err != nil {
+			errs = append(errs, err)
+		} else {
+			d.met = nil
+		}
 	}
 	if d.Won && !d.paid {
-		errs = append(errs, store.Earn(wiki.Wallet{Tongqian: DuelWinPay}))
-		d.paid = true
+		if err := store.Earn(wiki.Wallet{Tongqian: DuelWinPay}); err != nil {
+			errs = append(errs, err)
+		} else {
+			d.paid = true
+		}
 	}
 	return errors.Join(errs...)
 }
