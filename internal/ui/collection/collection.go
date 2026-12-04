@@ -54,6 +54,7 @@ func (m Model) Refresh() Model {
 	m.book, m.loadErr = rules.Load(m.store)
 	for t := range m.cursor {
 		m.cursor[t] = min(m.cursor[t], max(len(m.book.Sets[t])-1, 0))
+		m.offset[t] = min(m.offset[t], m.cursor[t]) // the list may have shrunk
 	}
 	m.note = ""
 	return m
