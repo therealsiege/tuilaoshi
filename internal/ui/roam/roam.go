@@ -209,6 +209,9 @@ func (m Model) step(dx, dy int) (Model, tea.Cmd) {
 	if m.plot != nil {
 		return m, m.speakPlot() // and so do the night's plotting demons
 	}
+	if m.pos != to {
+		return m, nil // the master collapsed and was carried back
+	}
 	switch o := m.walk().Arrive(to, encounterRate(), encounterRoll); o.Kind {
 	case road.Town:
 		id := o.Town.ID

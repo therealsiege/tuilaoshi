@@ -178,3 +178,29 @@ func TestTheFirstRegionsCrossingIsTaken(t *testing.T) {
 		t.Errorf("back onto the crossed river: %+v", o)
 	}
 }
+
+func TestACollapsedMasterMeetsNoSoldierWhereHeFell(t *testing.T) {
+	fixRolls(t, never, never)
+	encounterRoll = always
+	c, _ := openRoad(t)
+	r := c.walk.Region
+	var from journey.Point
+	found := false
+	for y := 0; y < r.H && !found; y++ {
+		for x := 0; x+1 < r.W && !found; x++ {
+			wild, next := journey.Point{X: x, Y: y}, journey.Point{X: x + 1, Y: y}
+			if r.At(wild) == journey.TileWild && (r.At(next) == journey.TileWild || r.At(next) == journey.TilePath) {
+				from, found = next, true
+			}
+		}
+	}
+	if !found {
+		t.Fatal("no wild cell to step into")
+	}
+	c.walk.Pos, c.walk.Trail.Pace, c.walk.Trail.Steps = from, "steady", 5
+	c.walk.Trail.Health[journey.Master], c.walk.Trail.Food, c.walk.Trail.Water = 5, 0, 0
+	o := step(t, c, -1, 0)
+	if !o.Collapsed || o.Kind != "moved" || !strings.Contains(o.Day, "collapses") {
+		t.Errorf("collapsed stepping into the wild: %+v", o)
+	}
+}
