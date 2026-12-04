@@ -74,17 +74,22 @@ func (sh Shelf) State(g journey.Gear) string {
 }
 
 // Act buys or crafts the item and puts it on, or once owned puts it on or
-// takes it off, and says what happened. coins is true when coins were spent.
+// takes it off, and says what happened. coins is true when coins were spent,
+// even if putting the item on then failed.
 func Act(store *wiki.Store, sh Shelf, g journey.Gear) (note string, isErr, coins bool) {
 	switch {
 	case !g.OnShelf(sh.Cleared):
 		return fmt.Sprintf("%s comes to the shrine after tribulation %d.", g.Name, g.Opens), true, false
 	case !sh.Owns(g.ID) && g.Crafted():
-		if err := store.Craft(g.ID, g.Recipe, wiki.Wallet(g.Price)); err != nil {
+		err := store.Craft(g.ID, g.Recipe, wiki.Wallet(g.Price))
+		switch {
+		case errors.Is(err, wiki.ErrMissingMaterials) || errors.Is(err, wiki.ErrCantAfford):
 			return fmt.Sprintf("Can't craft %s yet: it takes %s. Materials drop from road wins that recall shaky words.", g.Name, RecipeText(g.Recipe, g.Price)), true, false
+		case err != nil:
+			return fmt.Sprintf("Could not craft %s: %v", g.Name, err), true, false
 		}
 		if err := store.Wear(g.Slot, g.ID); err != nil {
-			return err.Error(), true, false
+			return fmt.Sprintf("Crafted %s, but could not put it on: %v", g.Name, err), true, true
 		}
 		return fmt.Sprintf("Crafted and put on %s %s.", g.Name, g.English), false, true
 	case !sh.Owns(g.ID):
@@ -93,10 +98,10 @@ func Act(store *wiki.Store, sh Shelf, g journey.Gear) (note string, isErr, coins
 			return "Not enough yet: " + ShortText(short) + ". Study and fight to earn more.", true, false
 		}
 		if err := store.Buy(g.ID, wiki.Wallet(g.Price)); err != nil {
-			return err.Error(), true, false
+			return fmt.Sprintf("Could not buy %s: %v", g.Name, err), true, false
 		}
 		if err := store.Wear(g.Slot, g.ID); err != nil {
-			return err.Error(), true, false
+			return fmt.Sprintf("Bought %s, but could not put it on: %v", g.Name, err), true, true
 		}
 		return fmt.Sprintf("Bought and put on %s %s.", g.Name, g.English), false, true
 	case sh.Kit.Worn[g.Slot] == g.ID:
