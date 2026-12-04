@@ -174,10 +174,12 @@ func (m Model) talkView() string {
 	for _, l := range lines {
 		b.WriteString("  " + l + "\n")
 	}
-	b.WriteString("\n  " + m.input.View() + "\n")
+	in := m.input
+	in.SetWidth(max(width-4, 10))
+	b.WriteString("\n  " + in.View() + "\n")
 	if m.note != "" {
 		b.WriteString(ui.WarningStyle.Render("  "+m.note) + "\n")
 	}
-	b.WriteString(ui.HelpStyle.Render(fmt.Sprintf("  enter send · ctrl+space pinyin/English · esc end · bond from talk today, up to %d", wiki.TalkCap)))
+	b.WriteString(ui.HelpStyle.Width(max(m.width, 0)).Render(fmt.Sprintf("  enter send · ctrl+space pinyin/English · esc end · bond from talk today, up to %d", wiki.TalkCap)))
 	return b.String()
 }
