@@ -84,6 +84,30 @@ func TestALateMerchantDoesNotPriceTheNextHaggle(t *testing.T) {
 	}
 }
 
+// Bought while the merchant was still answering: his answer comes too
+// late to change the price that was paid.
+func TestAMerchantWhoAnswersAfterTheSaleDoesNotReprice(t *testing.T) {
+	m := worldAt(t, 11)
+	m.talker = func(context.Context, string, []claude.ChatMessage, string) (string, error) {
+		return "好吧。\nEN: All right.\nPRICE: 1", nil
+	}
+	if err := m.store.Earn(wiki.Wallet{Tongqian: 1000}); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = m.Update(press("h"))
+	m.input.SetValue("便宜一点儿吧。")
+	m, reply := m.Update(enter)
+	paid := m.haggle.Price
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlY})
+	if !m.haggle.Bought {
+		t.Fatalf("not bought: %q", m.note)
+	}
+	lines := len(m.haggle.Lines)
+	if m, _ = m.Update(reply()); m.haggle.Price != paid || len(m.haggle.Lines) != lines {
+		t.Errorf("paid %d, price now %d; lines %d -> %d", paid, m.haggle.Price, lines, len(m.haggle.Lines))
+	}
+}
+
 func TestALateVillagerDoesNotAnswerInANewMystery(t *testing.T) {
 	var prompts []string
 	m := villagersAt(t, &prompts)
