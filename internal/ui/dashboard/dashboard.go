@@ -29,6 +29,7 @@ type Model struct {
 	missed       int                // words missed this week, which wake the Inner Demon
 	note         string             // what the last key did, when it did nothing
 	newWords     int                // frequency words that joined the reviews today
+	refreshedOn  string             // the day of the last Refresh, so a new day starts its own count
 	paused       string             // why new frequency words are waiting, or ""
 	newToday     wiki.NewWordsToday // today's new words: allowed, learned, left (gentle start)
 	assessed     bool               // the level check has been taken
@@ -179,6 +180,9 @@ func (m Model) Refresh() Model {
 	m.xp = m.store.TotalXP()
 	m.wallet, walletErr = m.store.Wallet()
 	m.bounties, m.shields, bountyErr = m.store.Bounties(m.now())
+	if day := m.now().Format("2006-01-02"); day != m.refreshedOn {
+		m.refreshedOn, m.newWords, m.paused = day, 0, ""
+	}
 	if n, err := m.store.IntroduceFrequency(ui.Prefs.NewWords, m.now()); err != nil {
 		bountyErr = err
 	} else if n > 0 {
