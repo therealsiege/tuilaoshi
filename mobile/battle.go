@@ -153,6 +153,14 @@ func (c *Core) start(open func(setting string) (*fight.Run, error)) (string, err
 	if err != nil {
 		return "", err
 	}
+	c.mu.Lock()
+	if c.battle != nil { // one left whose save failed
+		err = c.battle.SaveAnswers()
+	}
+	c.mu.Unlock()
+	if err != nil {
+		return "", err
+	}
 	r, err := open(set.Difficulty)
 	if err != nil {
 		return "", err
@@ -218,16 +226,20 @@ func (c *Core) NextFoe() (string, error) {
 }
 
 // LeaveBattle closes the battle: fled mid-fight, the wounds and answers
-// so far are kept. The road reloads afterwards.
+// so far are kept. One that can't be saved stays, to leave again. The
+// road reloads afterwards.
 func (c *Core) LeaveBattle() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.battle == nil {
 		return nil
 	}
-	err := c.battle.Leave()
-	c.battle, c.walk = nil, nil
-	return err
+	c.walk = nil
+	if err := c.battle.Leave(); err != nil {
+		return err
+	}
+	c.battle = nil
+	return nil
 }
 
 // ForceEncounters makes every step onto wild ground meet a soldier, for
