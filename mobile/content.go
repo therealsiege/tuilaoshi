@@ -17,9 +17,9 @@ import (
 // The course content the phone downloads from the game's server (lessons,
 // dialogues, words, grammar, audio) lives in the app's own container,
 // progressDir/content, laid out like the wiki and read over the bundle's
-// copy (wiki.Store.Content). The first download goes to content.partial
-// and becomes content only once whole, so a half-finished first download
-// never hides the bundled course.
+// copy (wiki.Store.Content); the bundle carries no course. The first
+// download goes to content.partial and becomes content only once whole,
+// so a half-finished first download is never read.
 
 func contentDir(progressDir string) string { return filepath.Join(progressDir, "content") }
 
@@ -92,7 +92,7 @@ func contentError(err error) error {
 }
 
 // HasDownloadedContent reports whether the phone has a whole download of
-// the course content (else it reads the bundle's copy).
+// the course content.
 func (c *Core) HasDownloadedContent() bool {
 	info, err := os.Stat(contentDir(c.progress))
 	return err == nil && info.IsDir()
