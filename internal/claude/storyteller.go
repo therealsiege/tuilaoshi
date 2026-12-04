@@ -77,7 +77,7 @@ func ParseChapter(reply string) (Chapter, error) {
 			}
 		case label == "Q":
 			field = "question"
-			parts := strings.Split(value, "|")
+			parts := splitBars(value)
 			if len(parts) >= 3 {
 				q := Question{Ask: strings.TrimSpace(parts[0])}
 				for _, c := range parts[1:] {
