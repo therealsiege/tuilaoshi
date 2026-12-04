@@ -37,7 +37,7 @@ wiki/vocabulary/chengyu-duels.md
 wiki/vocabulary/festivals.md
 
 # Claude Code local files: worktrees, settings, the session goal; the
-# project skills (.claude/skills) are shared
+# project skills in .claude/skills are shared
 .claude/*
 !.claude/skills/
 wiki/crash.log
