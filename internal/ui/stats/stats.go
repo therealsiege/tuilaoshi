@@ -218,8 +218,7 @@ func (m Model) renderWeekActivity() string {
 				}
 				if level >= row {
 					line += ui.SuccessStyle.Render(bars[7]) + "  "
-				} else if level == row-1 && d.CardsReviewed > 0 {
-					frac := d.CardsReviewed * maxHeight % maxCards
+				} else if frac := d.CardsReviewed * maxHeight % maxCards; level == row-1 && frac > 0 {
 					barIdx := frac * 7 / maxCards
 					if barIdx > 7 {
 						barIdx = 7

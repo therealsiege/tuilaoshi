@@ -84,6 +84,29 @@ func TestKnownByLevel(t *testing.T) {
 	}
 }
 
+// A day's bar is as tall as its count: a day with half the week's most
+// draws four full rows and no sliver on top.
+func TestAWeekBarHasNoSliverOverAnExactCount(t *testing.T) {
+	var m Model
+	m.week[3].CardsReviewed = 4
+	m.week[4].CardsReviewed = 8
+	if out := m.renderWeekActivity(); strings.Contains(out, "▁") {
+		t.Errorf("a sliver over an exact count:\n%s", out)
+	}
+}
+
+// A day with a few words due draws a bar, however busy the week's peak.
+func TestASmallDayAheadDrawsABar(t *testing.T) {
+	now := time.Date(2026, 12, 4, 9, 0, 0, 0, time.Local)
+	m := Model{now: func() time.Time { return now }}
+	m.hist.forecast = []int{1, 0, 0, 0, 0, 0, 40}
+	for line := range strings.SplitSeq(m.renderAhead(), "\n") {
+		if strings.Contains(line, "Today") && !strings.Contains(line, "█") {
+			t.Errorf("a day with 1 due draws no bar: %q", line)
+		}
+	}
+}
+
 func TestTheNumbersScrollInASmallWindow(t *testing.T) {
 	m := New(uitest.Wiki(t, nil)).SetSize(80, 24).Refresh()
 	out := m.View()
