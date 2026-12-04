@@ -45,6 +45,8 @@ type Core struct {
 	sparsEnded  map[string]bool // spars saved, left or finished, by sparKey (see spar.go)
 	forge       *forge.Round    // a round of the forge (see forge.go)
 	forgeSample bool            // the forge works the sample's characters (UI tests)
+
+	forgotten map[string]bool // cards marked unknown in the text being read, by ID (see reading.go)
 }
 
 // Open opens the wiki in wikiDir (the app bundle's copy, read-only) with
