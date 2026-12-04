@@ -195,3 +195,15 @@ func TestALateReplyIsNotTakenByTheNextTalk(t *testing.T) {
 		t.Error("the new talk took the old one's reply")
 	}
 }
+
+// Down on a list that failed to load keeps the cursor on the list, so the
+// party loaded later draws.
+func TestDownOnAnEmptyListKeepsTheCursor(t *testing.T) {
+	m := partyWith(t, "cleared: {8: \"2026-11-01\"}\n")
+	m.members = nil // as a load that failed leaves it
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	m = m.Refresh()
+	if m.cursor != 0 || !strings.Contains(m.View(), "孙悟空") {
+		t.Errorf("cursor %d\n%s", m.cursor, m.View())
+	}
+}
