@@ -61,6 +61,7 @@ type Model struct {
 
 	listen listenState // the listening drill (see listen.go)
 	shadow shadowState // shadowing (see shadow.go)
+	takes  int         // recordings started, so a late one is told apart
 
 	note          string
 	width, height int
