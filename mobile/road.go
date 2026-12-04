@@ -153,7 +153,7 @@ type stepOutcome struct {
 // A soldier met (encounter) or the open tribulation (fight) is fought
 // with StartEncounter or StartStage (battle.go); a town is opened with
 // Town (see town.go).
-func (c *Core) Step(dx, dy int) (string, error) {
+func (c *Core) Step(dx, dy int) (_ string, err error) {
 	if dx*dx+dy*dy != 1 {
 		return "", fmt.Errorf("step (%d, %d) is not one cell", dx, dy)
 	}
@@ -170,6 +170,11 @@ func (c *Core) Step(dx, dy int) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	defer func() {
+		if err != nil {
+			c.walk = nil // a step not saved is forgotten: the next reads the road as saved
+		}
+	}()
 	o, err := w.Move(dx, dy)
 	if err != nil {
 		return "", err
