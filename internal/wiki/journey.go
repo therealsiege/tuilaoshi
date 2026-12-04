@@ -94,6 +94,29 @@ func (s *Store) RecordStageCleared(stage int, when time.Time) error {
 	return s.writeJourney(rec)
 }
 
+// ClearStageWon saves a boss's defeat that clears a stage, and its pay, in
+// one write, so a failed save pays nothing and a stage already cleared
+// isn't paid again. It reports whether this call cleared the stage.
+func (s *Store) ClearStageWon(stage int, when time.Time, foe string, pay Wallet) (bool, error) {
+	rec, err := s.readJourney()
+	if err != nil {
+		return false, err
+	}
+	if _, ok := rec.Cleared[stage]; ok {
+		return false, nil
+	}
+	if rec.Cleared == nil {
+		rec.Cleared = map[int]string{}
+	}
+	rec.Cleared[stage] = when.Format(dateFmt)
+	if !slices.Contains(rec.Defeated, foe) {
+		rec.Defeated = append(rec.Defeated, foe)
+	}
+	rec.Coins.Tongqian += pay.Tongqian
+	rec.Coins.Yuanbao += pay.Yuanbao
+	return true, s.writeJourney(rec)
+}
+
 // SceneSeen reports whether a stage's story scene has been shown.
 func (s *Store) SceneSeen(stage int) (bool, error) {
 	rec, err := s.readJourney()
