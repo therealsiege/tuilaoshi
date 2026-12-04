@@ -352,3 +352,43 @@ func TestLeavingAnUnsavedSittingSavesItFirst(t *testing.T) {
 		t.Errorf("%d saved (%v), %d shown", len(saved), err, len(m.mock.sittings))
 	}
 }
+
+// Leaving the results of a sitting that couldn't be saved saves it again,
+// and says while it still can't be; a later visit doesn't report it (#571).
+func TestLeavingTheScreenSavesAnUnsavedSitting(t *testing.T) {
+	save := saveMock
+	t.Cleanup(func() { saveMock = save })
+	saveMock = func(*wiki.Store, wiki.MockSitting) error { return errors.New("disk full") }
+	m, _ := mockModel(t, 80, 24, true)
+	m = press(m, "m", "4")
+	for i := 0; m.phase == phaseMock && i < 100; i++ {
+		var cmd tea.Cmd
+		m, cmd = answerRight(t, m)
+		if m.mock.grading {
+			m, _ = m.Update(cmd())
+		}
+	}
+	if m = m.Leave(); m.SaveErr() == nil {
+		t.Fatal("left a sitting that still can't be saved without saying so")
+	}
+	saveMock = save
+	if m = m.Leave(); m.SaveErr() != nil {
+		t.Fatalf("saved on leaving, but still reported: %v", m.SaveErr())
+	}
+	if saved, err := m.store.MockSittings(); err != nil || len(saved) != 1 {
+		t.Errorf("%d saved (%v)", len(saved), err)
+	}
+
+	saveMock = func(*wiki.Store, wiki.MockSitting) error { return errors.New("disk full") }
+	m = press(m, "m", "4")
+	for i := 0; m.phase == phaseMock && i < 100; i++ {
+		var cmd tea.Cmd
+		m, cmd = answerRight(t, m)
+		if m.mock.grading {
+			m, _ = m.Update(cmd())
+		}
+	}
+	if m = m.Leave().Refresh(); m.SaveErr() != nil {
+		t.Errorf("a sitting already reported is reported again on the next visit: %v", m.SaveErr())
+	}
+}

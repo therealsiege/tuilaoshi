@@ -73,6 +73,29 @@ func (m Model) Refresh() Model {
 	return m
 }
 
+// Leave saves again, as the screen is left, the results it shows that
+// couldn't be saved: a finished mock sitting, or the level check's.
+func (m Model) Leave() Model {
+	switch {
+	case m.phase == phaseMockDone:
+		m = m.saveSitting()
+	case m.phase == phaseResults && m.saveErr != nil:
+		m.saveErr = m.check.Save(m.store, time.Now())
+	}
+	return m
+}
+
+// SaveErr is why the results on screen still aren't saved, or nil.
+func (m Model) SaveErr() error {
+	switch {
+	case m.phase == phaseMockDone && m.mock.unsaved != nil:
+		return m.mock.saveErr
+	case m.phase == phaseResults:
+		return m.saveErr
+	}
+	return nil
+}
+
 // canStart reports whether a check has anything to ask: the skills loaded
 // and at least one has the cards for a level.
 func (m Model) canStart() bool {
