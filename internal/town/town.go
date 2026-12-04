@@ -74,15 +74,23 @@ func Members(s *wiki.Store) (int, error) {
 // the party's health, spirits and water are restored.
 func Rest(s *wiki.Store, t journey.Town) (string, error) {
 	price := t.Price(journey.InnPrice)
-	ok, err := s.RestAtInn(price)
+	cleared, err := s.ClearedStages()
+	if err != nil {
+		return "", err
+	}
+	tr, members, err := journey.LoadTrail(s, cleared)
+	if err != nil {
+		return "", err
+	}
+	tr.Restore(members)
+	// The coins, the wounds and the party are saved together, so a failed
+	// save changes nothing.
+	ok, err := s.RestAtInn(price, tr)
 	switch {
 	case err != nil:
 		return "", err
 	case !ok:
 		return fmt.Sprintf("A room here is %d 铜钱; it heals you and the whole party.", price), nil
-	}
-	if err := WithTrail(s, func(tr *journey.Trail, members []string) { tr.Restore(members) }); err != nil {
-		return "", errors.Join(err, s.Earn(wiki.Wallet{Tongqian: price}))
 	}
 	return fmt.Sprintf("The party sleeps at the inn and wakes restored. (-%d 铜钱)", price), nil
 }

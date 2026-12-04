@@ -272,3 +272,22 @@ func TestAStoreErrorIsNotAnEmptyPurse(t *testing.T) {
 		}
 	}
 }
+
+// A night at the inn whose party can't be restored changes nothing: the
+// coins stay in the purse and the wounds stay too, not a free heal (#586).
+func TestARestThatCantBeSavedKeepsTheWounds(t *testing.T) {
+	s, tw := store(t, 500), changan(t)
+	if err := s.SetWounds(40); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveTrail(map[string]string{"food": "lots"}); err != nil { // a trail that can't be read
+		t.Fatal(err)
+	}
+	if _, err := Rest(s, tw); err == nil {
+		t.Fatal("a rest whose trail can't be read reports nothing")
+	}
+	p, err := s.Place()
+	if err != nil || p.Wounds != 40 || purse(t, s) != 500 {
+		t.Errorf("after the failed rest: wounds %d (%v), purse %d; want 40 and 500", p.Wounds, err, purse(t, s))
+	}
+}
