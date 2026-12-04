@@ -3,6 +3,7 @@ package claude
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -30,6 +31,16 @@ func gradeField(line string) (label, value string) {
 	label, value = line[:i], line[i:]
 	_, size := utf8.DecodeRuneInString(value)
 	return strings.ToUpper(strings.Trim(label, "*# \t")), strings.TrimLeft(value[size:], "* \t")
+}
+
+// replyField reads a line that starts with one of labels, written as
+// gradeField reads them (any case, bold or a heading, : or ：); any other
+// line, such as one whose own text has a colon, is no label.
+func replyField(line string, labels ...string) (label, value string) {
+	if l, v := gradeField(line); slices.Contains(labels, l) {
+		return l, v
+	}
+	return "", ""
 }
 
 // gradeScore reads a score from 0 to most, as in "2", "2/2" or "2**".
