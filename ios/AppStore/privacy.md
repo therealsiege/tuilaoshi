@@ -19,7 +19,7 @@ After signing in, the iPhone calls these routes on https://tuilaoshi.vercel.app:
 | `POST /api/pair` | Only the session token | `pair_codes`: a 6-digit code, the Apple user id and the device label, for 10 minutes; the row is deleted a day after it expires. |
 | `POST /api/claude` | A prompt: what the learner wrote or the talk so far, with the study words and game details the feature needs | Nothing of the prompt or the reply. A count of calls per Apple user id per day. Invited accounts only. |
 | `GET /api/content/...` | Only the session token | Nothing. Invited accounts only. |
-| `DELETE /api/account` | Only the session token | Nothing; deletes what the routes above kept. |
+| `DELETE /api/account` | Only the session token | Deletes what the routes above kept. `token_versions`: the Apple user id and a number that goes up with each deletion, kept afterwards so that tokens issued before it stay refused. |
 
 The study progress export holds: review schedules (`schedules.yaml`), every
 answer with its time and rating (`reviews.csv`), and the game's other docs

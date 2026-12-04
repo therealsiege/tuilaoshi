@@ -44,6 +44,10 @@ func plainly(err error) string {
 		return "Today's Claude calls on the game's server are used up. They come back at midnight UTC."
 	case errors.Is(err, claude.ErrSignedOut):
 		return "The game's server didn't accept this iPhone's sign-in. Sign out and in again in Settings."
+	case errors.Is(err, claude.ErrInvitedOnly):
+		return "Claude features are for invited accounts. This one isn't on the list yet, so nothing was spent."
+	case errors.Is(err, claude.ErrOffline):
+		return "You're offline, or the game's server can't be reached. Nothing was spent; try again once you're connected."
 	case errors.Is(err, context.DeadlineExceeded):
 		return "The game's server didn't answer in time, so Claude couldn't be reached. Try again."
 	}
