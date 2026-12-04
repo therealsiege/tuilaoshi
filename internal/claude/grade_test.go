@@ -117,3 +117,16 @@ func TestAFullwidthColonIsALabel(t *testing.T) {
 		t.Errorf("idiom: %+v %v %v", turn, judged, replied)
 	}
 }
+
+// A feedback line that starts like a label but isn't a verdict or a score,
+// such as the right answer after "Correct:", is more feedback (#537).
+func TestAFeedbackLineThatLooksLikeALabel(t *testing.T) {
+	got, err := parseDrillResponse("CORRECT: false\nSCORE: 1\nFEEDBACK: The tone is off.\nCorrect: 我们 (wǒmen), with a third tone.\nScore tip: mind the tones.")
+	if want := "The tone is off. Correct: 我们 (wǒmen), with a third tone. Score tip: mind the tones."; err != nil || got.Correct || got.Score != 1 || got.Feedback != want {
+		t.Errorf("drill: %+v %v", got, err)
+	}
+	score, feedback, err := ParseWritingGrade("SCORE: 2\nFEEDBACK: 很好。\nScore: high marks for 了.")
+	if err != nil || score != 2 || feedback != "很好。 Score: high marks for 了." {
+		t.Errorf("writing: %d %q %v", score, feedback, err)
+	}
+}
