@@ -125,6 +125,29 @@ func TestTheTrailsWarnings(t *testing.T) {
 	}
 }
 
+func TestTheWarningsCountTheDaysRealCost(t *testing.T) {
+	w := open(t, 0)
+	n := len(w.Members)
+	w.Region.Region.Terrain, w.Trail.Weather = "desert", "heat"
+	w.Trail.Water = 2 * n // two days at one gourd each, but the desert in heat drinks more
+	if !w.WaterLow() {
+		t.Errorf("water %d for %d in the desert in heat: not low", w.Trail.Water, n)
+	}
+	w.Region.Region.Terrain, w.Trail.Weather = "plains", ""
+	if w.WaterLow() {
+		t.Errorf("water %d for %d on mild ground: low", w.Trail.Water, n)
+	}
+	w.Trail.Weather, w.Trail.Rations = "cold", "filling"
+	w.Trail.Food = 2 * 3 * n // two days of filling rations, but the cold eats more
+	if !w.FoodLow() {
+		t.Errorf("food %d for %d in the cold: not low", w.Trail.Food, n)
+	}
+	w.Trail.Weather = ""
+	if w.FoodLow() {
+		t.Errorf("food %d for %d in mild weather: low", w.Trail.Food, n)
+	}
+}
+
 func TestThePilgrimsHP(t *testing.T) {
 	w := open(t, 0)
 	hp, most, err := PilgrimHP(w.Store)
