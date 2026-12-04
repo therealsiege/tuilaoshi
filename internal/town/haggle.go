@@ -31,6 +31,16 @@ type Line struct {
 	Zh, En string
 }
 
+// lastWords is the last line said by the other side, not the learner.
+func lastWords(lines []Line) string {
+	for i := len(lines) - 1; i >= 0; i-- {
+		if lines[i].Them {
+			return lines[i].Zh
+		}
+	}
+	return ""
+}
+
 // The bundle haggled over, and how the price is set from the town's price
 // for a bundle of 斋饭: asking 30% over, never below 60%.
 const (
@@ -86,6 +96,10 @@ func (h *Haggle) Say(said string) (string, []claude.ChatMessage, error) {
 	h.History = append(h.History, claude.ChatMessage{Role: "user", Content: said})
 	return fmt.Sprintf(merchantPrompt, h.Town.Name, HaggleBundle, h.Price, h.Floor), history, nil
 }
+
+// LastWords is the merchant's last words, to read aloud: while an
+// argument waits for an answer, the line before it.
+func (h *Haggle) LastWords() string { return lastWords(h.Lines) }
 
 // Unsay takes back what was said when the call failed: it costs no round.
 func (h *Haggle) Unsay() {

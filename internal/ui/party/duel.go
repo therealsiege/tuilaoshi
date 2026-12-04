@@ -75,6 +75,11 @@ func (m Model) onDuel(msg duelMsg) Model {
 	d.waiting = false
 	if msg.err != nil {
 		d.Note = "Couldn't reach Claude: " + msg.err.Error()
+		if len(d.Chain) == 0 {
+			// The opener failed: end the duel, as a talk ends, or the
+			// learner's first idiom would be taken for the opener.
+			m.note, m.duel = d.Note, nil
+		}
 		return m
 	}
 	if err := d.Apply(m.store, msg.turn, msg.attempt, msg.hint, time.Now()); err != nil {

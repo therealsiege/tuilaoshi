@@ -112,6 +112,9 @@ func TestEpisodeNumberSkipsReleaseTags(t *testing.T) {
 		"Journey.to.the.West.S01E12.1080p.H.264.srt": 12,
 		"西游记 第3集 [1080i]":                            3,
 		"西游记 第10集 1986年":                             10,
+		"西游记 01 72变":                                 1, // #540: digits in the title
+		"Journey 03 - 7 Demons.srt":                  3,
+		"西游记02龙宫取宝":                                  2,
 		"西游记98版 龙宫取宝":                                0,
 		"西游记 1986 龙宫取宝":                              0,
 		"龙宫取宝":                                       0,

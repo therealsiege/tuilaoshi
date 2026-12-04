@@ -296,9 +296,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if m.currentView == ui.ViewBattle {
 					// Fleeing a battle returns to the road it was fought on.
 					m.battle = m.battle.Leave()
+					m.roam = m.roam.Unsaved(m.battle.SaveErr())
 					return m, ui.SwitchTo(ui.ViewMap)
 				}
+				left := m.currentView
 				m = m.Leave().toCamp()
+				m.dashboard = m.dashboard.Unsaved(m.leftUnsaved(left))
 				return m, m.dashboard.Init()
 			}
 		}

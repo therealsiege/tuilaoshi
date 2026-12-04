@@ -2,6 +2,8 @@ package party
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -25,5 +27,22 @@ func TestALateMoveIsNotTakenByTheNextDuel(t *testing.T) {
 	d := m.duel
 	if !d.waiting || len(d.Chain) != 0 || d.Lives != bonds.DuelLives || d.Links != 0 {
 		t.Errorf("the new duel took the old one's move: waiting %v, chain %v, lives %d, links %d", d.waiting, d.Chain, d.Lives, d.Links)
+	}
+}
+
+// An opening move that fails ends the duel, or the learner's first idiom
+// would be taken for the opener and dropped (#543).
+func TestAFailedOpenerEndsTheDuel(t *testing.T) {
+	m := partyWith(t, "cleared: {}\n")
+	m.mover = func(context.Context, string, []string, string, bool) (claude.IdiomTurn, error) {
+		return claude.IdiomTurn{}, errors.New("offline")
+	}
+	m, open := m.Update(press("i"))
+	m = m.onDuel(open().(tea.BatchMsg)[0]().(duelMsg))
+	if m.duel != nil {
+		t.Fatalf("the duel stayed open on an empty chain: %+v", m.duel.Duel)
+	}
+	if !strings.Contains(m.note, "offline") {
+		t.Errorf("note %q doesn't say why", m.note)
 	}
 }

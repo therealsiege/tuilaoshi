@@ -88,8 +88,9 @@ func Rest(s *wiki.Store, t journey.Town) (string, error) {
 }
 
 // Buy buys a bundle of 斋饭 for the road. The price rises by markup
-// percent (a wrong measure word, see Purchase).
-func Buy(s *wiki.Store, t journey.Town, markup int) (string, error) {
+// percent (a wrong measure word, see Purchase). sold is false, with a note
+// saying why, when the purse is short.
+func Buy(s *wiki.Store, t journey.Town, markup int) (note string, sold bool, err error) {
 	price := t.Price(journey.FoodPrice) * (100 + markup) / 100
 	food := 0
 	ok, err := pay(s, price, func() error {
@@ -100,19 +101,20 @@ func Buy(s *wiki.Store, t journey.Town, markup int) (string, error) {
 	})
 	switch {
 	case err != nil:
-		return "", err
+		return "", false, err
 	case !ok:
-		return fmt.Sprintf("%d 斋饭 cost %d 铜钱 here: not enough in the purse.", journey.FoodBundle, price), nil
+		return fmt.Sprintf("%d 斋饭 cost %d 铜钱 here: not enough in the purse.", journey.FoodBundle, price), false, nil
 	}
-	return fmt.Sprintf("Bought %d 斋饭 (-%d 铜钱): %d now.", journey.FoodBundle, price, food), nil
+	return fmt.Sprintf("Bought %d 斋饭 (-%d 铜钱): %d now.", journey.FoodBundle, price, food), true, nil
 }
 
 // BuySandals puts new straw sandals on the whole party. The price rises
-// by markup percent (a wrong measure word, see Purchase).
-func BuySandals(s *wiki.Store, t journey.Town, markup int) (string, error) {
+// by markup percent (a wrong measure word, see Purchase). sold is false,
+// with a note saying why, when the purse is short.
+func BuySandals(s *wiki.Store, t journey.Town, markup int) (note string, sold bool, err error) {
 	members, err := Members(s)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	price := t.Price(journey.SandalPrice) * members * (100 + markup) / 100
 	ok, err := pay(s, price, func() error {
@@ -120,11 +122,11 @@ func BuySandals(s *wiki.Store, t journey.Town, markup int) (string, error) {
 	})
 	switch {
 	case err != nil:
-		return "", err
+		return "", false, err
 	case !ok:
-		return fmt.Sprintf("草鞋 for the party cost %d 铜钱 here: not enough in the purse.", price), nil
+		return fmt.Sprintf("草鞋 for the party cost %d 铜钱 here: not enough in the purse.", price), false, nil
 	}
-	return fmt.Sprintf("New straw sandals for everyone (-%d 铜钱): good for %d days of walking.", price, journey.SandalLife), nil
+	return fmt.Sprintf("New straw sandals for everyone (-%d 铜钱): good for %d days of walking.", price, journey.SandalLife), true, nil
 }
 
 // Offer makes a temple offering, once a day in each town: the party's

@@ -3,6 +3,7 @@ package reader
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/key"
@@ -101,10 +102,12 @@ func (m Model) onTold(msg toldMsg) Model {
 		return m
 	}
 	told, err := m.store.StoryChaptersTold()
-	if err != nil {
+	if err != nil { // keep the shelf as it was, with the chapter just told
 		m.loadErr = err
+		told = append(slices.Clone(m.chapters), msg.chapter)
 	}
 	m.chapters = told
+	m.shelfCursor = min(m.shelfCursor, len(m.chapters))
 	if !m.story || m.open || m.listening != nil {
 		m.status = fmt.Sprintf("第%d回 is told: s for the storyteller's chapters.", msg.chapter.Number)
 		return m
@@ -189,7 +192,7 @@ func (m Model) viewShelf() string {
 		b.WriteString(ui.MutedStyle.Render("  The storyteller clears his throat… 说书人清了清嗓子"))
 		b.WriteString("\n\n")
 	} else if m.status != "" {
-		b.WriteString(ui.MutedStyle.Render("  " + m.status))
+		b.WriteString(ui.MutedStyle.Render(ui.WrapIndent(m.status, m.width)))
 		b.WriteString("\n\n")
 	}
 	b.WriteString(ui.HelpStyle.Render("  ↑↓ choose · enter tell / read · l hear it first · esc readings"))

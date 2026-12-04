@@ -2,7 +2,9 @@ package reader
 
 import (
 	"database/sql"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -84,5 +86,28 @@ func TestOpeningATextClearsAnEarlierSaveError(t *testing.T) {
 	m = press(m, tea.KeyEsc)
 	if m = press(m, tea.KeyEnter); !m.open || m.saveErr != nil {
 		t.Fatalf("reopened text: open %v, still shows %v", m.open, m.saveErr)
+	}
+}
+
+// A sentence card that fails to save is shown; one made after it that
+// saves clears the error, so the window doesn't say both.
+func TestASavedSentenceCardClearsAnEarlierSaveError(t *testing.T) {
+	m := openRestaurant(t)
+	for m.current() != "菜单" {
+		m = press(m, tea.KeyRight)
+	}
+	page := filepath.Join(m.store.Dir, "private", "vocabulary", "sentence-cards.md")
+	if err := os.MkdirAll(page, 0o755); err != nil { // a folder where the page goes: it can't be read
+		t.Fatal(err)
+	}
+	c := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("c")}
+	if m, _ = m.Update(c); m.saveErr == nil {
+		t.Fatal("the failed card wasn't shown")
+	}
+	if err := os.Remove(page); err != nil {
+		t.Fatal(err)
+	}
+	if m, _ = m.Update(c); m.saveErr != nil || !strings.Contains(m.status, "joins your reviews") {
+		t.Errorf("saved card: status %q, still shows %v", m.status, m.saveErr)
 	}
 }

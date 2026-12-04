@@ -262,8 +262,9 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		if m.state == stateBaigu && (!key.Matches(msg, m.gkeys.Back) || m.bgIn.Composing()) {
 			return m.updateBaigu(msg)
 		}
-		// Global escape: flee battle.
-		if key.Matches(msg, m.gkeys.Back) {
+		// Global escape: flee battle; while pinyin is composing, esc goes to
+		// the answer box and cancels it.
+		if key.Matches(msg, m.gkeys.Back) && !m.input.Composing() {
 			return m, ui.SwitchTo(ui.ViewMap)
 		}
 

@@ -139,6 +139,24 @@ func TestTheNumbersScrollInASmallWindow(t *testing.T) {
 	}
 }
 
+// Scrolled to the end, a taller window keeps the end in view and ↑ moves
+// the page at once (#544).
+func TestUpScrollsAtOnceAfterTheWindowGrows(t *testing.T) {
+	m := New(uitest.Wiki(t, nil)).SetSize(80, 16).Refresh()
+	for range 100 {
+		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	}
+	m = m.SetSize(80, 24)
+	if m.scroll != m.lastScroll() {
+		t.Fatalf("scroll %d past the end %d", m.scroll, m.lastScroll())
+	}
+	before := m.View()
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyUp})
+	if m.View() == before {
+		t.Errorf("up didn't move the page:\n%s", before)
+	}
+}
+
 func TestTheNumbersFitEightyColumns(t *testing.T) {
 	m := New(uitest.Wiki(t, nil)).SetSize(80, 24).Refresh()
 	for range 3 {

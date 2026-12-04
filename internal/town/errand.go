@@ -159,11 +159,4 @@ func (e *Errand) Talk(ctx context.Context, s *wiki.Store, talk Talker, said stri
 }
 
 // LastWords is the person's last words, to read aloud.
-func (e *Errand) LastWords() string {
-	for i := len(e.Lines) - 1; i >= 0; i-- {
-		if l := e.Lines[i]; l.Them {
-			return l.Zh
-		}
-	}
-	return ""
-}
+func (e *Errand) LastWords() string { return lastWords(e.Lines) }
