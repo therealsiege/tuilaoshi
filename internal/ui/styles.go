@@ -247,6 +247,12 @@ func GradeError(err error, width int) string {
 // Chinese typesetting.
 const closingPunct = "。，、！？；：”’）》」』…"
 
+// Hangs reports whether s is closing punctuation only, which may run past
+// the width rather than start a line.
+func Hangs(s string) bool {
+	return s != "" && strings.Trim(s, closingPunct) == ""
+}
+
 // WrapDisplay wraps text to width display columns (Chinese counts two):
 // at spaces where there are any, and between characters inside a run too
 // long to fit, as Chinese has no spaces to break at.
