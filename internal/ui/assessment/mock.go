@@ -46,7 +46,11 @@ type mockState struct {
 	audioErr error
 	sittings []wiki.MockSitting
 	saveErr  error
+	unsaved  *wiki.MockSitting // a finished sitting whose save failed, to save again
 }
+
+// saveMock saves a finished sitting; a test makes it fail.
+var saveMock = (*wiki.Store).SaveMockSitting
 
 // tickMsg is the mock test's clock ticking for timer number gen.
 type tickMsg struct{ gen int }
@@ -197,9 +201,20 @@ func (m Model) finishMock() Model {
 	if !ok {
 		return m // nothing was sat, so nothing is saved
 	}
-	t.saveErr = m.store.SaveMockSitting(sitting)
-	if t.saveErr == nil {
-		t.sittings = append(t.sittings, sitting)
+	t.unsaved = &sitting
+	return m.saveSitting()
+}
+
+// saveSitting saves the finished sitting not yet saved; one that fails
+// stays, for s on the results to save again.
+func (m Model) saveSitting() Model {
+	t := &m.mock
+	if t.unsaved == nil {
+		return m
+	}
+	if t.saveErr = saveMock(m.store, *t.unsaved); t.saveErr == nil {
+		t.sittings = append(t.sittings, *t.unsaved)
+		t.unsaved = nil
 	}
 	return m
 }
@@ -247,6 +262,8 @@ func (m Model) mockKey(k tea.KeyMsg) (Model, tea.Cmd) {
 		switch {
 		case k.String() == "m":
 			return m.openMock(), nil
+		case k.String() == "s":
+			return m.saveSitting(), nil
 		case key.Matches(k, m.gkeys.Enter):
 			return m, ui.SwitchTo(ui.ViewDashboard)
 		}
