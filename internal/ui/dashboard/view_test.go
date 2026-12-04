@@ -86,3 +86,17 @@ func TestPlusStudiesAhead(t *testing.T) {
 		t.Errorf("after +: %d due, %+v\n%s", m.due, m.newToday, m.renderToday())
 	}
 }
+
+// The new words that joined today's reviews are told that day only: camp
+// left open past midnight doesn't still claim them the next.
+func TestNewWordsJoinedAreToldTheDayTheyJoined(t *testing.T) {
+	m := busyWeek(t)
+	m.newWords = 5 // what this morning's refresh added
+	if m = m.Refresh(); !strings.Contains(m.View(), "+5 new words") {
+		t.Fatalf("the same day, the words that joined aren't told:\n%s", m.View())
+	}
+	m.now = func() time.Time { return gazetteMonday.AddDate(0, 0, 1) }
+	if m = m.Refresh(); strings.Contains(m.View(), "+5 new words") {
+		t.Errorf("the next day still tells yesterday's new words:\n%s", m.View())
+	}
+}
