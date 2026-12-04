@@ -383,6 +383,9 @@ func (m *Model) noteSaveErr(err error) {
 	}
 }
 
+// Typing reports whether the answer box has the keyboard.
+func (m Model) Typing() bool { return m.state == statePrompt }
+
 // InputComposing reports whether the input is in Chinese composition mode.
 func (m Model) InputComposing() bool {
 	return m.state == statePrompt && m.input.Composing()
