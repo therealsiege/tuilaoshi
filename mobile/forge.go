@@ -192,11 +192,15 @@ func (c *Core) EndForge() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	r := c.forge
-	c.forge, c.forgeWaits = nil, nil // a round being made doesn't open
+	c.forgeWaits = nil // a round being made doesn't open
 	if r == nil {
 		return nil
 	}
-	return r.End(c.store, time.Now())
+	if err := r.End(c.store, time.Now()); err != nil {
+		return err // kept, to end again or for the next StartForge
+	}
+	c.forge = nil
+	return nil
 }
 
 // ForgeSample makes the forge work a few common characters whose parts it
