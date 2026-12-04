@@ -85,3 +85,22 @@ func hanShown(view string) string {
 		return -1
 	}, ansi.Strip(view))
 }
+
+// In an ordinary window the newest reply is shown to its end, and the box
+// holds no more rows than the window has room for.
+func TestTheNewestReplyIsShownToItsEnd(t *testing.T) {
+	m := New(claude.NewServer("http://127.0.0.1:1", "tok", nil), nil, nil).SetSize(80, 24)
+	for i := 0; i < 4; i++ {
+		m.messages = append(m.messages, Message{Role: "user", Content: "我想学点菜。"}, Message{Role: "assistant", Content: "好主意！先学：请给我菜单。"})
+	}
+	m.input.SetValue("最后一个问题")
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, _ = m.Update(chatResponseMsg{content: "这是最后的回答。"})
+	view := m.View()
+	if !strings.HasSuffix(hanShown(view), "这是最后的回答。") {
+		t.Errorf("the end of the newest reply isn't shown:\n%s", view)
+	}
+	if h := lipgloss.Height(view); h > 24 {
+		t.Errorf("the chat is %d rows in a 24-row window", h)
+	}
+}
