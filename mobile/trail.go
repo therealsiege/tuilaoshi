@@ -302,7 +302,8 @@ func (c *Core) Answer(i int) (string, error) {
 
 // WalkOn closes the event, crossing, plot or gate open, as the Mac's
 // enter does: a crossing chosen puts the party on the far side, and a
-// gate is left (passed or not). It returns where the pilgrim stands, as a
+// gate is left (passed or not; a pass not saved yet is saved first, and
+// stays open when it still can't be). It returns where the pilgrim stands, as a
 // step's outcome.
 func (c *Core) WalkOn() (string, error) {
 	c.mu.Lock()
@@ -328,6 +329,11 @@ func (c *Core) WalkOn() (string, error) {
 	case c.plot != nil:
 		c.plot = nil
 	case c.gate != nil:
+		if w.Unsaved(c.gate) {
+			if err := w.PassGate(c.gate); err != nil {
+				return "", err // the gate stays, to try again
+			}
+		}
 		out.Text = "The grammar gate waits before the lair."
 		if c.gate.Passed() {
 			out.Text = "The gate stands open: walk into the lair to face the demon."

@@ -123,6 +123,15 @@ func (m Model) openGate() Model {
 func (m Model) updateGate(k tea.KeyMsg) (Model, tea.Cmd) {
 	g := m.gate
 	switch {
+	case g.passed() && !m.gatePassed():
+		// Through, but the pass isn't saved: enter tries again.
+		switch {
+		case key.Matches(k, m.gkeys.Enter) || k.Type == tea.KeySpace:
+			m.passGate()
+		case key.Matches(k, m.gkeys.Back):
+			m.gate, m.note = nil, "The pass wasn't saved: the grammar gate still waits before the lair."
+		}
+		return m, nil
 	case g.passed():
 		if key.Matches(k, m.gkeys.Enter) || k.Type == tea.KeySpace || key.Matches(k, m.gkeys.Back) {
 			m.gate, m.note = nil, "The gate stands open: walk into the & to face the demon."
@@ -159,16 +168,20 @@ func (m Model) updateGate(k tea.KeyMsg) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// passGate records the gate passed for this journey.
+// passGate records the gate passed for this journey; when that can't be
+// saved, the gate says so and enter tries again.
 func (m *Model) passGate() {
 	w := m.walk()
 	r := m.gate.rules()
-	if err := w.PassGate(r); err != nil {
-		m.loadErr = err
-	}
+	err := w.PassGate(r)
 	m.gates = w.Gates
 	m.gate.keep(r)
 	m.gateIn.Blur()
+	if err != nil {
+		m.gate.note = "Couldn't save the pass: " + err.Error() + ". enter tries again."
+	} else if strings.HasPrefix(m.gate.note, "Couldn't save") {
+		m.gate.note = ""
+	}
 }
 
 // updateGateTyping types the sentence; enter sends it, esc steps back.

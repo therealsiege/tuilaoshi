@@ -173,14 +173,23 @@ func (g *Gate) Criteria() string {
 }
 
 // PassGate records this region's gate passed for the journey, and the gate
-// run g (if any) as through.
+// run g (if any) as through. The lair opens (GatePassed) only once the
+// pass is saved; when the save fails, g stays through and PassGate can be
+// called again (Unsaved).
 func (w *Walk) PassGate(g *Gate) error {
 	id := w.Region.Region.ID
-	if !slices.Contains(w.Gates, id) {
-		w.Gates = append(w.Gates, id)
-	}
 	if g != nil {
 		g.Round = GateRounds
 	}
-	return w.Store.PassGrammarGate(id)
+	if err := w.Store.PassGrammarGate(id); err != nil {
+		return err
+	}
+	if !slices.Contains(w.Gates, id) {
+		w.Gates = append(w.Gates, id)
+	}
+	return nil
 }
+
+// Unsaved reports whether gate run g is through but its pass isn't saved
+// for the journey yet: PassGate failed, and should be tried again.
+func (w Walk) Unsaved(g *Gate) bool { return g != nil && g.Passed() && !w.GatePassed() }
