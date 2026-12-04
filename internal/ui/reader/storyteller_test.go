@@ -2,7 +2,9 @@ package reader
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -214,5 +216,44 @@ func TestComingBackWhileHeTellsDoesntAskTwice(t *testing.T) {
 	m, _ = typeKey(m, "s")
 	if len(asked) != 1 || len(m.chapters) != 1 || strings.Contains(m.View(), "clears his throat") {
 		t.Errorf("asked %v, %d told:\n%s", asked, len(m.chapters), m.View())
+	}
+}
+
+// A chapter told while the cursor moved down the shelf, whose chapters
+// then can't be read, keeps the ones the shelf knew and the new one, so
+// enter on the shelf opens a chapter instead of crashing.
+func TestAChapterToldWhenTheShelfCantBeReadKeepsTheShelf(t *testing.T) {
+	var asked []int
+	m := storyteller(t, &asked)
+	m, _ = typeKey(m, "s")
+	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m, _ = m.Update(cmd())
+	m = press(m, tea.KeyEsc)
+	m = m.Refresh().openShelf()
+	m.now = func() time.Time { return time.Date(2026, 11, 26, 9, 0, 0, 0, time.Local) }
+	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if cmd == nil {
+		t.Fatal("the next day's chapter wasn't asked for")
+	}
+	m = press(m, tea.KeyDown) // to chapter 1 while chapter 2 is told
+	told := cmd()
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(m.store.Dir, "progress.db")+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close() //nolint:errcheck // test
+	if _, err := db.Exec(`UPDATE docs SET body = 'chapters: [unclosed' WHERE name = 'storyteller.yaml'`); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = m.Update(told)
+	if m.loadErr == nil {
+		t.Error("the shelf that couldn't be read isn't shown")
+	}
+	m = press(m, tea.KeyEsc)
+	if len(m.chapters) != 2 || m.shelfCursor > len(m.chapters) {
+		t.Fatalf("shelf %d chapters, cursor %d", len(m.chapters), m.shelfCursor)
+	}
+	if m = press(m, tea.KeyEnter); !m.chapterOpen {
+		t.Errorf("enter on the shelf didn't open a chapter:\n%s", m.View())
 	}
 }
