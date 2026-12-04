@@ -137,15 +137,26 @@ func (c *Core) StartEncounter(soldier string) (string, error) {
 // and returns it. The lair's grammar gate must be passed first.
 func (c *Core) StartStage() (string, error) {
 	c.mu.Lock()
-	w, err := c.loadedWalk()
+	barred, err := c.lairBarred()
 	c.mu.Unlock()
 	if err != nil {
 		return "", err
 	}
-	if s := w.Stage; s != nil && s.Number == w.Region.Region.To && !w.GatePassed() {
+	if barred {
 		return "", errors.New("the grammar gate stands before the lair: pass it first")
 	}
 	return c.start(func(setting string) (*fight.Run, error) { return fight.Stage(c.store, setting, fightRand()) })
+}
+
+// lairBarred reports whether the open stage is its region's lair with the
+// grammar gate not yet passed. c.mu must be held: Step moves the walk.
+func (c *Core) lairBarred() (bool, error) {
+	w, err := c.loadedWalk()
+	if err != nil {
+		return false, err
+	}
+	s := w.Stage
+	return s != nil && s.Number == w.Region.Region.To && !w.GatePassed(), nil
 }
 
 func (c *Core) start(open func(setting string) (*fight.Run, error)) (string, error) {
