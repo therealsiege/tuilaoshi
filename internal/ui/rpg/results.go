@@ -47,6 +47,9 @@ func (m *Model) saveSession() {
 	}
 }
 
+// SaveErr is the first save that failed this battle, nil when all were kept.
+func (m Model) SaveErr() error { return m.saveErr }
+
 // fightFor is what this battle is fought for, which sets what it pays.
 func (m Model) fightFor() fight.For {
 	f := fight.For{Stage: m.stage, LastFoe: m.lastFoe(), Road: m.road, Spirit: m.spirit != nil, Inner: m.inner, Cleared: m.cleared}

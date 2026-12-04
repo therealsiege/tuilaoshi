@@ -373,6 +373,9 @@ func exactChinese(card model.Card, answer string, mode model.DrillMode) (model.D
 	return model.DrillResult{Correct: true, Score: 5, Feedback: "完全正确！Exactly right: " + card.Chinese}, true
 }
 
+// SaveErr is the first save that failed this drill, nil when all were kept.
+func (m Model) SaveErr() error { return m.saveErr }
+
 // noteSaveErr keeps the first failed save so the player sees it.
 func (m *Model) noteSaveErr(err error) {
 	if err != nil && m.saveErr == nil {

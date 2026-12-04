@@ -12,7 +12,8 @@ import (
 )
 
 // play runs the game until it is quit, its window is closed or it is told to
-// stop, then keeps the answers given so far on the screen it stopped on.
+// stop, then keeps the answers given so far on the screen it stopped on,
+// and returns what of them couldn't be saved.
 // After a crash it keeps nothing more: the screen can't be trusted.
 func play(p *tea.Program) error {
 	hup := make(chan os.Signal, 1)
@@ -26,11 +27,12 @@ func play(p *tea.Program) error {
 	if errors.Is(err, tea.ErrProgramPanic) {
 		return err
 	}
+	var saveErr error
 	if m, ok := final.(app.Model); ok {
-		m.Leave()
+		saveErr = m.Quit()
 	}
 	if errors.Is(err, tea.ErrInterrupted) {
-		return nil // asked to stop, and it did
+		err = nil // asked to stop, and it did
 	}
-	return err
+	return errors.Join(err, saveErr)
 }
