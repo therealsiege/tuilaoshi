@@ -78,6 +78,26 @@ func TestACollapsedMasterIsCarriedBack(t *testing.T) {
 	}
 }
 
+func TestACollapseWhileRestingIsCarriedBack(t *testing.T) {
+	w := open(t, 0)
+	w.Pos = journey.Point{X: w.Region.Start.X - 3, Y: w.Region.Start.Y}
+	w.Trail.Health[journey.Master], w.Trail.Food, w.Trail.Water = 10, 0, 0 // rest +10, hungry -10, thirsty -15
+	note, err := w.Rest("")
+	if err != nil || !strings.Contains(note, "rests") || !strings.Contains(note, "collapses") {
+		t.Fatalf("resting with no food or water: %q %v", note, err)
+	}
+	if w.Pos != w.Region.Start || w.Trail.Health[journey.Master] != 30 {
+		t.Errorf("carried back to %v with health %d", w.Pos, w.Trail.Health[journey.Master])
+	}
+	if again := reloaded(t, w); again.Pos != w.Region.Start {
+		t.Errorf("the carry back wasn't saved: %v", again.Pos)
+	}
+	w.Trail.Food, w.Trail.Water = 100, 10
+	if note, err := w.Rest(""); err != nil || strings.Contains(note, "collapses") || w.Trail.Health[journey.Master] != 40 {
+		t.Errorf("a fed rest: %q health %d %v", note, w.Trail.Health[journey.Master], err)
+	}
+}
+
 func TestADaysEndBringsAnEventOrDemons(t *testing.T) {
 	w := open(t, 0)
 	endOfDay(&w)

@@ -204,3 +204,14 @@ func TestACollapsedMasterMeetsNoSoldierWhereHeFell(t *testing.T) {
 		t.Errorf("collapsed stepping into the wild: %+v", o)
 	}
 }
+
+func TestARestThatCollapsesTheMasterMovesTheParty(t *testing.T) {
+	c, _ := openRoad(t)
+	start := point{c.walk.Region.Start.X, c.walk.Region.Start.Y}
+	c.walk.Pos.X -= 3
+	c.walk.Trail.Health[journey.Master], c.walk.Trail.Food, c.walk.Trail.Water = 10, 0, 0
+	tr := must[trailState](t)(c.Rest())
+	if !strings.Contains(tr.Note, "collapses") || tr.Pos != start {
+		t.Errorf("a starving rest: note %q at %v, want carried back to %v", tr.Note, tr.Pos, start)
+	}
+}
