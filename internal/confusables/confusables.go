@@ -118,10 +118,10 @@ var pairs = []Pair{
 	},
 	{
 		Category: "visual",
-		Tip:      "由 is open at the top (growing out); 甲 is open at the bottom (armor protects from above); 申 extends both up and down (stretching through).",
+		Tip:      "由's middle stroke pokes out of the top (a shoot growing out of the field); 甲's pokes out of the bottom; 申's goes through both (stretching).",
 		Chars: []Confused{
-			{Hanzi: "由", Pinyin: "yóu", Meaning: "from, by", Key: "vertical extends below the box"},
-			{Hanzi: "甲", Pinyin: "jiǎ", Meaning: "first, armor", Key: "vertical extends above the box"},
+			{Hanzi: "由", Pinyin: "yóu", Meaning: "from, by", Key: "vertical extends above the box"},
+			{Hanzi: "甲", Pinyin: "jiǎ", Meaning: "first, armor", Key: "vertical extends below the box"},
 			{Hanzi: "申", Pinyin: "shēn", Meaning: "to state, to extend", Key: "vertical extends both above and below"},
 		},
 	},
