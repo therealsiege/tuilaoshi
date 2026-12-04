@@ -180,3 +180,56 @@ func TestALateGazetteFromAnEarlierAskIsDropped(t *testing.T) {
 		t.Errorf("issues %+v, open %q, %v", issues, m.gazette.Text, err)
 	}
 }
+
+// longGazette is an issue open in m that runs well past the window.
+func longGazette(m Model) Model {
+	var zh strings.Builder
+	for i := range 30 {
+		fmt.Fprintf(&zh, "本报讯第%d条：圣僧一行抵达宝象国。\n", i+1)
+	}
+	m.gazette = &wiki.Gazette{Week: "2026-11-30", Text: zh.String(),
+		English: strings.Repeat("Our report: the holy monk reached Baoxiang, where the king stamped the papers himself.\n", 8)}
+	m.gazetteOpen = true
+	return m
+}
+
+// A window too short for the heading, the note and the help still shows a
+// line of the issue, instead of crashing.
+func TestTheGazetteInAShortWindow(t *testing.T) {
+	for _, h := range []int{1, 4, 5, 6, 8} {
+		m := longGazette(busyWeek(t).SetSize(80, h))
+		m.note = "Couldn't reach Claude (a long error from the network that runs well past the edge of the window): the clerk set it."
+		var out string
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					t.Fatalf("height %d: %v", h, r)
+				}
+			}()
+			out = m.View()
+		}()
+		if !strings.Contains(out, "本报讯") {
+			t.Errorf("height %d shows none of the issue:\n%s", h, out)
+		}
+	}
+}
+
+// Down past the end stays at the end, so a single up scrolls back.
+func TestTheGazetteScrollsBackFromTheEnd(t *testing.T) {
+	m := longGazette(busyWeek(t).SetSize(80, 24))
+	for range 5 {
+		m, _ = m.Update(press("j"))
+	}
+	five := m.View()
+	for range 100 {
+		m, _ = m.Update(press("j"))
+	}
+	end := m.View()
+	m, _ = m.Update(press("k"))
+	if m.View() == end {
+		t.Errorf("up at the end doesn't scroll back:\n%s", end)
+	}
+	if five == end {
+		t.Fatal("the issue doesn't scroll at all")
+	}
+}
