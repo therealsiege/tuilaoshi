@@ -28,6 +28,9 @@ func play(p *tea.Program) error {
 		return err
 	}
 	var saveErr error
+	if c, ok := final.(crashNoted); ok {
+		final = c.Model
+	}
 	if m, ok := final.(app.Model); ok {
 		saveErr = m.Quit()
 	}
