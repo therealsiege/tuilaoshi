@@ -47,7 +47,7 @@ func TestCalculateRank(t *testing.T) {
 			wantEnglish: "Qi Refining",
 			wantLevel:   1,
 			wantCurrent: 0,
-			wantReq:     300,
+			wantReq:     200,
 			wantNext:    "筑基",
 			wantNextEn:  "Foundation Building",
 		},
@@ -58,7 +58,7 @@ func TestCalculateRank(t *testing.T) {
 			wantEnglish: "Qi Refining",
 			wantLevel:   1,
 			wantCurrent: 50,
-			wantReq:     300,
+			wantReq:     200,
 			wantNext:    "筑基",
 			wantNextEn:  "Foundation Building",
 		},
@@ -69,7 +69,7 @@ func TestCalculateRank(t *testing.T) {
 			wantEnglish: "Foundation Building",
 			wantLevel:   2,
 			wantCurrent: 0,
-			wantReq:     600,
+			wantReq:     300,
 			wantNext:    "金丹",
 			wantNextEn:  "Golden Core",
 		},
@@ -80,7 +80,7 @@ func TestCalculateRank(t *testing.T) {
 			wantEnglish: "Golden Core",
 			wantLevel:   3,
 			wantCurrent: 0,
-			wantReq:     1200,
+			wantReq:     600,
 			wantNext:    "元婴",
 			wantNextEn:  "Nascent Soul",
 		},
@@ -91,7 +91,7 @@ func TestCalculateRank(t *testing.T) {
 			wantEnglish: "Nascent Soul",
 			wantLevel:   4,
 			wantCurrent: 0,
-			wantReq:     2000,
+			wantReq:     800,
 			wantNext:    "化神",
 			wantNextEn:  "Spirit Severing",
 		},
@@ -102,7 +102,7 @@ func TestCalculateRank(t *testing.T) {
 			wantEnglish: "Spirit Severing",
 			wantLevel:   5,
 			wantCurrent: 0,
-			wantReq:     3000,
+			wantReq:     1000,
 			wantNext:    "大乘",
 			wantNextEn:  "Mahayana",
 		},
@@ -113,7 +113,7 @@ func TestCalculateRank(t *testing.T) {
 			wantEnglish: "Mahayana",
 			wantLevel:   6,
 			wantCurrent: 0,
-			wantReq:     5000,
+			wantReq:     2000,
 			wantNext:    "斗战胜佛",
 			wantNextEn:  "Victorious Fighting Buddha",
 		},
@@ -147,7 +147,7 @@ func TestCalculateRank(t *testing.T) {
 			wantEnglish: "Qi Refining",
 			wantLevel:   1,
 			wantCurrent: 199,
-			wantReq:     300,
+			wantReq:     200,
 			wantNext:    "筑基",
 			wantNextEn:  "Foundation Building",
 		},
@@ -158,7 +158,7 @@ func TestCalculateRank(t *testing.T) {
 			wantEnglish: "Mahayana",
 			wantLevel:   6,
 			wantCurrent: 1999,
-			wantReq:     5000,
+			wantReq:     2000,
 			wantNext:    "斗战胜佛",
 			wantNextEn:  "Victorious Fighting Buddha",
 		},
@@ -438,6 +438,20 @@ func TestBuildArtifactsFields(t *testing.T) {
 		}
 		if a.Desc == "" {
 			t.Errorf("artifact[%d].Desc is empty", i)
+		}
+	}
+}
+
+// The rank bar counts within the rank: one character short of the next rank
+// is one short of a full bar (4999 was 1999/5000, under half).
+func TestRankBarIsOneShortBelowTheNextRank(t *testing.T) {
+	for _, next := range []int{100, 300, 600, 1200, 2000, 3000, 5000} {
+		r := calculateRank(next - 1)
+		if r.Required-r.Current != 1 {
+			t.Errorf("%d mastered: bar %d/%d, want one short of full", next-1, r.Current, r.Required)
+		}
+		if r := calculateRank(next); r.Current != 0 && r.NextName != "" {
+			t.Errorf("%d mastered: bar starts at %d, want 0", next, r.Current)
 		}
 	}
 }
