@@ -368,3 +368,19 @@ func TestWhatATownCouldntSaveCanBeTriedAgain(t *testing.T) {
 		t.Errorf("asking again: %v", err)
 	}
 }
+
+// Opening the riddle again keeps the wrong guesses already made (#481).
+func TestAReopenedRiddleOnThePhoneKeepsItsMisses(t *testing.T) {
+	c := townCore(t, 0)
+	decode[riddleView](t)(c.OpenRiddle("changan"))
+	for range journey.RiddleTries - 1 {
+		decode[riddleView](t)(c.GuessRiddle("changan", "?"))
+	}
+	r := decode[riddleView](t)(c.OpenRiddle("changan"))
+	if r.TriesLeft != 1 {
+		t.Fatalf("reopened with %d tries left", r.TriesLeft)
+	}
+	if r = decode[riddleView](t)(c.GuessRiddle("changan", "?")); !r.Over || r.Solved {
+		t.Errorf("the last miss didn't end it: %+v", r)
+	}
+}
