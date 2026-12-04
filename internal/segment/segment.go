@@ -5,10 +5,8 @@ package segment
 import (
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
-
-// MaxWordLen is the longest word, in characters, that segmentation tries.
-const MaxWordLen = 4
 
 // Token is a piece of reading text: a word (or lone character) that can be
 // selected and glossed, or a run of punctuation and other text.
@@ -22,6 +20,10 @@ type Token struct {
 // else is grouped into non-word runs.
 func Split(line string, known map[string]bool) []Token {
 	runes := []rune(line)
+	longest := 0 // the longest known word, in characters
+	for w := range known {
+		longest = max(longest, utf8.RuneCountInString(w))
+	}
 	var tokens []Token
 	var other strings.Builder
 	flush := func() {
@@ -38,8 +40,8 @@ func Split(line string, known map[string]bool) []Token {
 		}
 		flush()
 		n := 1
-		for l := MaxWordLen; l > 1; l-- {
-			if i+l <= len(runes) && allHan(runes[i:i+l]) && known[string(runes[i:i+l])] {
+		for l := min(longest, len(runes)-i); l > 1; l-- {
+			if allHan(runes[i:i+l]) && known[string(runes[i:i+l])] {
 				n = l
 				break
 			}
