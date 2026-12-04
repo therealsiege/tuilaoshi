@@ -298,7 +298,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.battle = m.battle.Leave()
 					return m, ui.SwitchTo(ui.ViewMap)
 				}
+				left := m.currentView
 				m = m.Leave().toCamp()
+				m.dashboard = m.dashboard.Unsaved(m.leftUnsaved(left))
 				return m, m.dashboard.Init()
 			}
 		}

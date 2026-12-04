@@ -62,6 +62,17 @@ func (m Model) Quit() error {
 	return nil
 }
 
+// leftUnsaved is what the drill or review just left couldn't save, or nil.
+func (m Model) leftUnsaved(left ui.View) error {
+	switch left {
+	case ui.ViewDrill:
+		return m.drill.SaveErr()
+	case ui.ViewReview:
+		return m.review.SaveErr()
+	}
+	return nil
+}
+
 // isInputComposing checks if the current view's input is in Chinese composition mode.
 func (m Model) isInputComposing() bool {
 	switch m.currentView {
