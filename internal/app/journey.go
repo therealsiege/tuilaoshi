@@ -6,6 +6,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/therealsiege/tuilaoshi/internal/audio"
 	"github.com/therealsiege/tuilaoshi/internal/journey"
 	"github.com/therealsiege/tuilaoshi/internal/ui"
 )
@@ -38,6 +39,7 @@ func (m Model) enterTown(id string) (tea.Model, tea.Cmd) {
 // before its session ends.
 func (m Model) Leave() Model {
 	m.tts.Stop()
+	audio.StopClip()
 	m.review, m.drill = m.review.Leave(), m.drill.Leave()
 	if m.currentView == ui.ViewBattle {
 		m.battle = m.battle.Leave()
