@@ -100,3 +100,24 @@ func TestScenesAskAboutSureLinesWithOtherLinesAsWrongAnswers(t *testing.T) {
 		t.Error("scenes differ between calls")
 	}
 }
+
+func TestEpisodeNumberSkipsReleaseTags(t *testing.T) {
+	for name, want := range map[string]int{
+		"西游记 98版 02 龙宫取宝":                            2,
+		"西游记 98版 02 龙宫取宝.srt":                        2,
+		"Show 98 01 First.srt":                       1,
+		"西游记 02 龙宫取宝 720p.srt":                       2,
+		"西游记 02 龙宫取宝 1080p":                          2,
+		"Journey.to.the.West.E02.x264":               2,
+		"Journey.to.the.West.S01E12.1080p.H.264.srt": 12,
+		"西游记 第3集 [1080i]":                            3,
+		"西游记 第10集 1986年":                             10,
+		"西游记98版 龙宫取宝":                                0,
+		"西游记 1986 龙宫取宝":                              0,
+		"龙宫取宝":                                       0,
+	} {
+		if got := number(name); got != want {
+			t.Errorf("number(%q) = %d, want %d", name, got, want)
+		}
+	}
+}
