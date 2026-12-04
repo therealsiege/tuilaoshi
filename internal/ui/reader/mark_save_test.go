@@ -60,3 +60,29 @@ func TestAMarkTriedAgainForgetsEachCardOnce(t *testing.T) {
 		}
 	}
 }
+
+// A mark that failed to save in one text isn't reported again in the next
+// text opened, where nothing has failed.
+func TestOpeningATextClearsAnEarlierSaveError(t *testing.T) {
+	store := uitest.Wiki(t, map[string]string{"readings/restaurant.md": restaurant, "vocabulary/food.md": food})
+	m := New(store).SetSize(80, 30).Refresh()
+	m = press(m, tea.KeyEnter)
+	for len(m.decks[m.current()]) == 0 && m.cursor < len(m.words)-1 {
+		m = press(m, tea.KeyRight)
+	}
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(store.Dir, "progress.db")+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close() //nolint:errcheck // test
+	if _, err := db.Exec(`CREATE TRIGGER fail_all BEFORE INSERT ON reviews BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if m = press(m, tea.KeyEnter); m.saveErr == nil {
+		t.Fatal("the failed save wasn't shown")
+	}
+	m = press(m, tea.KeyEsc)
+	if m = press(m, tea.KeyEnter); !m.open || m.saveErr != nil {
+		t.Fatalf("reopened text: open %v, still shows %v", m.open, m.saveErr)
+	}
+}

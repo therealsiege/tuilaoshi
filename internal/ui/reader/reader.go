@@ -196,7 +196,7 @@ func (m Model) OpenText(title string, lines []string, vocab []model.Card) Model 
 		m.lines = append(m.lines, toks)
 		m.pinyin = append(m.pinyin, strings.Join(py, " "))
 	}
-	m.open, m.cursor, m.marked, m.forgotten, m.status = true, 0, map[string]bool{}, map[string]bool{}, ""
+	m.open, m.cursor, m.marked, m.forgotten, m.status, m.saveErr = true, 0, map[string]bool{}, map[string]bool{}, "", nil
 	return m
 }
 
