@@ -138,19 +138,20 @@ func Offer(s *wiki.Store, t journey.Town, now time.Time) (string, error) {
 	case done:
 		return "The incense you lit today still burns. Come back tomorrow.", nil
 	}
-	ok, err := pay(s, price, func() error {
-		if err := WithTrail(s, func(tr *journey.Trail, members []string) {
-			tr.Apply(journey.Outcome{Morale: journey.OfferingMorale}, members)
-		}); err != nil {
-			return err
-		}
-		return s.MarkOffered(t.ID, now)
-	})
-	switch {
+	cleared, err := s.ClearedStages()
+	if err != nil {
+		return "", err
+	}
+	tr, members, err := journey.LoadTrail(s, cleared)
+	if err != nil {
+		return "", err
+	}
+	tr.Apply(journey.Outcome{Morale: journey.OfferingMorale}, members)
+	switch err := s.SaveOffering(tr, t.ID, now, price); {
+	case errors.Is(err, wiki.ErrCantAfford):
+		return fmt.Sprintf("An offering here is %d 铜钱: not enough in the purse.", price), nil
 	case err != nil:
 		return "", err
-	case !ok:
-		return fmt.Sprintf("An offering here is %d 铜钱: not enough in the purse.", price), nil
 	}
 	return fmt.Sprintf("You light incense at the temple (-%d 铜钱). The party's spirits lift.", price), nil
 }
