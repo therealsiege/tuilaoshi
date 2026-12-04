@@ -103,7 +103,7 @@ func main() {
 		os.Exit(1)
 	}
 	stop := logStderr(dir)
-	err = play(tea.NewProgram(m))
+	err = play(tea.NewProgram(crashNoted{m}))
 	stop()
 	if serr := syncProgress(dir, *syncDir); serr != nil {
 		fmt.Fprintf(os.Stderr, "mandarin: sync: %v\n", serr)

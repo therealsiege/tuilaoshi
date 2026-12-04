@@ -42,7 +42,7 @@ func TestStoppingMidReviewKeepsTheAnswers(t *testing.T) {
 			ui.Prefs.Speech = false
 			in, keep := io.Pipe()
 			defer keep.Close() //nolint:errcheck // a pipe
-			p := tea.NewProgram(m, tea.WithInput(in), tea.WithOutput(io.Discard))
+			p := tea.NewProgram(crashNoted{m}, tea.WithInput(in), tea.WithOutput(io.Discard))
 			done := make(chan error, 1)
 			go func() { done <- play(p) }()
 
@@ -105,7 +105,7 @@ func TestQuittingSaysWhenTheAnswersCouldNotBeSaved(t *testing.T) {
 	ui.Prefs.Speech = false
 	in, keep := io.Pipe()
 	defer keep.Close() //nolint:errcheck // a pipe
-	p := tea.NewProgram(m, tea.WithInput(in), tea.WithOutput(io.Discard))
+	p := tea.NewProgram(crashNoted{m}, tea.WithInput(in), tea.WithOutput(io.Discard))
 	done := make(chan error, 1)
 	go func() { done <- play(p) }()
 
