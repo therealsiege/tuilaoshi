@@ -3,6 +3,8 @@ package party
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -10,6 +12,7 @@ import (
 
 	"github.com/therealsiege/tuilaoshi/internal/bonds"
 	"github.com/therealsiege/tuilaoshi/internal/claude"
+	"github.com/therealsiege/tuilaoshi/internal/ui/uitest"
 )
 
 func TestALateMoveIsNotTakenByTheNextDuel(t *testing.T) {
@@ -44,5 +47,79 @@ func TestAFailedOpenerEndsTheDuel(t *testing.T) {
 	}
 	if !strings.Contains(m.note, "offline") {
 		t.Errorf("note %q doesn't say why", m.note)
+	}
+}
+
+// A duel won while its session can't be saved says so, and esc saves it
+// again: the session once, and the win's pay once (#584).
+func TestADuelThatCantBeSavedIsToldAndSavedOnEsc(t *testing.T) {
+	store := uitest.Wiki(t, map[string]string{
+		"journey.yaml": "cleared: {}\n",
+		"sessions":     "a file where the sessions folder should be",
+	})
+	m := New(store, nil, nil).SetSize(100, 30).Refresh()
+	turns := []claude.IdiomTurn{
+		{Valid: true, Reply: claude.Idiom{Text: "一心一意", Pinyin: "yī xīn yī yì", Meaning: "wholeheartedly"}},
+		{Valid: true, Played: claude.Idiom{Text: "意气风发", Pinyin: "yì qì fēng fā", Meaning: "high-spirited"}}, // stumped: no reply
+	}
+	m.mover = func(context.Context, string, []string, string, bool) (claude.IdiomTurn, error) {
+		turn := turns[0]
+		turns = turns[1:]
+		return turn, nil
+	}
+	m, open := m.Update(press("i"))
+	m = m.onDuel(open().(tea.BatchMsg)[0]().(duelMsg))
+	m.input.SetValue("意气风发")
+	m, move := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = m.onDuel(move().(duelMsg))
+	if m.duel == nil || !m.duel.Won {
+		t.Fatalf("the duel wasn't won: %+v", m.duel)
+	}
+	if v := m.View(); !strings.Contains(v, "Could not save") {
+		t.Errorf("the duel screen doesn't say the save failed:\n%s", v)
+	}
+
+	if err := os.Remove(filepath.Join(store.Dir, "sessions")); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if m.duel != nil {
+		t.Fatal("esc didn't leave the duel once it saved")
+	}
+	files, err := os.ReadDir(filepath.Join(store.Dir, "sessions"))
+	if err != nil || len(files) != 1 {
+		t.Errorf("%d session files saved (%v), want 1", len(files), err)
+	}
+	w, err := store.Wallet()
+	if want := bonds.DuelWinPay + 1; err != nil || w.Tongqian != want { // the win, and the idiom recalled
+		t.Errorf("purse %d (%v), want %d", w.Tongqian, err, want)
+	}
+	if strings.Contains(m.View(), "Could not save") {
+		t.Errorf("a save that worked is still reported:\n%s", m.View())
+	}
+}
+
+// A duel left with esc while its save still fails is told on the party
+// screen, not dropped in silence (#584).
+func TestADuelLeftUnsavedIsToldOnTheParty(t *testing.T) {
+	store := uitest.Wiki(t, map[string]string{
+		"journey.yaml": "cleared: {}\n",
+		"sessions":     "a file where the sessions folder should be",
+	})
+	m := New(store, nil, nil).SetSize(100, 30).Refresh()
+	m.mover = func(context.Context, string, []string, string, bool) (claude.IdiomTurn, error) {
+		return claude.IdiomTurn{Valid: false, Reply: claude.Idiom{Text: "一心一意"}, Note: "no"}, nil
+	}
+	m, open := m.Update(press("i"))
+	m = m.onDuel(open().(tea.BatchMsg)[0]().(duelMsg))
+	m.input.SetValue("画蛇添足")
+	m, move := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = m.onDuel(move().(duelMsg)) // a miss: the session owes one answer
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if m.duel != nil {
+		t.Fatal("esc didn't leave the duel")
+	}
+	if v := m.View(); !strings.Contains(v, "Could not save") {
+		t.Errorf("the party doesn't say the duel wasn't saved:\n%s", v)
 	}
 }
