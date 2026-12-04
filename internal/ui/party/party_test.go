@@ -2,6 +2,7 @@ package party
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -205,5 +206,41 @@ func TestDownOnAnEmptyListKeepsTheCursor(t *testing.T) {
 	m = m.Refresh()
 	if m.cursor != 0 || !strings.Contains(m.View(), "孙悟空") {
 		t.Errorf("cursor %d\n%s", m.cursor, m.View())
+	}
+}
+
+// An opener Claude couldn't answer ends the talk with the reason, as on the
+// iPhone: left open, the learner's first line would be taken for the opener,
+// hidden and never credited. Opening it again talks as usual.
+func TestAFailedOpenerEndsTheTalk(t *testing.T) {
+	m := partyWith(t, "cleared: {8: \"2026-11-01\"}\n")
+	offline := true
+	m.talker = func(_ context.Context, _ string, _ []claude.ChatMessage, msg string) (string, error) {
+		if offline {
+			return "", errors.New("no network")
+		}
+		if msg == journey.TalkOpener {
+			return "小兄弟，今天走了多少路？\nBOND: 0", nil
+		}
+		return "不错！\nBOND: 2", nil
+	}
+	m, cmd := m.Update(press("t"))
+	m = runTalk(t, m, cmd)
+	if m.talk != nil || !strings.Contains(m.note, "no network") || !strings.Contains(m.View(), "no network") {
+		t.Fatalf("after a failed opener: talk %v, note %q", m.talk != nil, m.note)
+	}
+	offline = false
+	m, cmd = m.Update(press("t"))
+	m = runTalk(t, m, cmd)
+	for _, r := range "你好" {
+		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+	}
+	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = runTalk(t, m, cmd)
+	if !strings.Contains(m.View(), "你：") || !strings.Contains(m.View(), "你好") {
+		t.Errorf("the learner's line isn't shown:\n%s", m.View())
+	}
+	if points, err := m.store.BondPoints(); err != nil || points["孙悟空"] != 2 {
+		t.Errorf("bond after the reopened talk: %v %v, note %q", points, err, m.note)
 	}
 }

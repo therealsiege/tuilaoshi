@@ -108,6 +108,11 @@ func (m Model) onReply(msg talkReplyMsg) Model {
 	if msg.err != nil {
 		t.Failed() // let the learner try again
 		m.note = "Couldn't reach Claude: " + msg.err.Error()
+		if len(t.History) == 0 {
+			// The opener failed: end the talk, as the iPhone does, or the
+			// learner's first line would be taken for the opener.
+			m.talk = nil
+		}
 		return m
 	}
 	if note, _ := t.Heard(m.store, msg.text, time.Now()); note != "" { //nolint:errcheck // the note carries the error
