@@ -92,7 +92,8 @@ func TestQuittingSaysWhenTheAnswersCouldNotBeSaved(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, "characters"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"shu1.md", "shu2.md"} { // two, so the queue isn't finished (and saved) by one answer
+	for i := range 10 { // several, so the queue isn't finished (and saved) by an answer or two sent late
+		name := fmt.Sprintf("shu%d.md", i+1)
 		if err := os.WriteFile(filepath.Join(dir, "characters", name), []byte(uitest.OverdueCharacter), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -122,7 +123,11 @@ func TestQuittingSaysWhenTheAnswersCouldNotBeSaved(t *testing.T) {
 			}
 			p.Send(msg)
 		}
-		time.Sleep(50 * time.Millisecond)
+		// Keys sent before the review has loaded are lost, so send again,
+		// but only once the last ones have had a second to be answered.
+		for wait := time.Now().Add(time.Second); time.Now().Before(wait) && !answered(t, store); {
+			time.Sleep(50 * time.Millisecond)
+		}
 	}
 	// The session's file can't be written: "sessions" is taken by a file.
 	if err := os.WriteFile(filepath.Join(dir, "sessions"), nil, 0o644); err != nil {
