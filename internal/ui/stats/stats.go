@@ -417,6 +417,7 @@ func miniBar(count, maxWidth int) string {
 func (m Model) SetSize(w, h int) Model {
 	m.width = w
 	m.height = h
+	m.scroll = min(m.scroll, m.lastScroll()) // a taller window has less to scroll
 	return m
 }
 
