@@ -157,6 +157,9 @@ func (c *Core) SparStart(server, token, companion string) (string, error) {
 	if err := campnews.CanDuel(found.Name, found.Unlocked); err != nil {
 		return "", err
 	}
+	if err := c.saveOwedSpars(); err != nil {
+		return "", fmt.Errorf("an earlier duel couldn't be saved: %w", err)
+	}
 	return c.sparMove(server, token, campnews.NewDuel(found.Name, time.Now()), "", false)
 }
 
@@ -186,7 +189,8 @@ func (c *Core) SparHint(server, token, duelJSON string) (string, error) {
 }
 
 // SparEnd saves a duel left before it was over, as leaving it on the Mac
-// does; a finished duel was saved when it ended.
+// does; a finished duel was saved when it ended. A duel whose save failed,
+// left or finished, is saved again: only what wasn't saved before.
 func (c *Core) SparEnd(duelJSON string) error {
 	var d campnews.Duel
 	if err := json.Unmarshal([]byte(duelJSON), &d); err != nil {
@@ -194,11 +198,47 @@ func (c *Core) SparEnd(duelJSON string) error {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if d.Over || c.sparsEnded[sparKey(&d)] {
+	key := sparKey(&d)
+	if owed := c.sparsOwed[key]; owed != nil {
+		return c.saveSpar(key, owed)
+	}
+	if d.Over || c.sparsEnded[key] {
 		return nil // a move in flight finished it
 	}
 	c.sparEnded(&d)
-	return d.Finish(c.store, time.Now())
+	return c.saveSpar(key, &d)
+}
+
+// saveSpar saves an ended duel, keeping it to save again if anything
+// failed. The caller holds c.mu.
+func (c *Core) saveSpar(key string, d *campnews.Duel) error {
+	err := d.Finish(c.store, time.Now())
+	c.oweSpar(key, d)
+	return err
+}
+
+// oweSpar keeps an ended duel that isn't all saved, or forgets it once it
+// is. The caller holds c.mu.
+func (c *Core) oweSpar(key string, d *campnews.Duel) {
+	if d.Saved() {
+		delete(c.sparsOwed, key)
+		return
+	}
+	if c.sparsOwed == nil {
+		c.sparsOwed = map[string]*campnews.Duel{}
+	}
+	c.sparsOwed[key] = d
+}
+
+// saveOwedSpars tries again to save each ended duel that isn't all saved.
+func (c *Core) saveOwedSpars() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var errs []error
+	for key, d := range c.sparsOwed {
+		errs = append(errs, c.saveSpar(key, d))
+	}
+	return errors.Join(errs...)
 }
 
 // errLeftSpar refuses a move on a duel that is over, or was left while
@@ -255,12 +295,26 @@ func (c *Core) sparMove(server, token string, d *campnews.Duel, attempt string, 
 		return "", errLeftSpar
 	}
 	err = d.Apply(c.store, turn, attempt, hint, time.Now())
+	out := sparOut{Duel: d}
 	if d.Over {
+		// The move was played: show the ending, and what wasn't saved;
+		// SparEnd on it saves that.
 		c.sparEnded(d)
+		c.oweSpar(sparKey(d), d)
+		if err != nil {
+			out.SaveError, err = err.Error(), nil
+		}
 	}
 	if err != nil {
 		return "", err
 	}
-	data, err := json.Marshal(d)
+	data, err := json.Marshal(out)
 	return string(data), err
+}
+
+// sparOut is a duel as the phone gets it, with why its ending couldn't be
+// saved.
+type sparOut struct {
+	*campnews.Duel
+	SaveError string `json:"saveError,omitempty"`
 }

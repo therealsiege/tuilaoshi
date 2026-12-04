@@ -94,7 +94,7 @@ struct DuelView: View {
         .navigationTitle("与\(duel.with) Spar with \(duel.with)")
         .navigationBarTitleDisplayMode(.inline)
         .onDisappear {
-            if !duel.over { Task { try? await engine.sparEnd(duel) } }
+            if !duel.over || duel.saveError != nil { Task { try? await engine.sparEnd(duel) } }
         }
     }
 
@@ -146,9 +146,30 @@ struct DuelView: View {
     }
 
     private var ending: some View {
-        Text(duel.won ? "You win the duel! +\(Duel.winPay) 铜钱. Every idiom met joins your reviews."
-                      : "Out of lives. Every idiom met joins your reviews; spar again any time.")
-            .font(.headline).foregroundStyle(duel.won ? Theme.jade : Theme.cinnabar)
+        VStack(alignment: .leading, spacing: 10) {
+            Text(duel.won ? "You win the duel! +\(Duel.winPay) 铜钱. Every idiom met joins your reviews."
+                          : "Out of lives. Every idiom met joins your reviews; spar again any time.")
+                .font(.headline).foregroundStyle(duel.won ? Theme.jade : Theme.cinnabar)
+            if let saveError = duel.saveError {
+                Text("This duel couldn't be saved: \(saveError)").font(.footnote).foregroundStyle(Theme.cinnabar)
+                    .accessibilityIdentifier("spar.saveError")
+                Button("Save again") { Task { await saveAgain() } }
+                    .buttonStyle(.bordered)
+                    .disabled(waiting)
+            }
+        }
+    }
+
+    private func saveAgain() async {
+        waiting = true
+        defer { waiting = false }
+        do {
+            try await engine.sparEnd(duel)
+            duel.saveError = nil
+            trouble = nil
+        } catch {
+            trouble = "Still couldn't save it: " + error.localizedDescription
+        }
     }
 
     private func move(_ ask: (ClaudeSession) async throws -> Duel) async {
