@@ -73,18 +73,41 @@ func TestTheCollectionIsClaimedOnThePhone(t *testing.T) {
 	if met != 1 || hidden == 0 {
 		t.Errorf("enemies: %d met, %d hidden", met, hidden)
 	}
-	if out := must[collectionOut](t)(c.ClaimSet(1, 0)); !out.NoteErr || !strings.Contains(out.Note, "1 more") {
+	if out := must[collectionOut](t)(c.ClaimSet(1, "radical-氵")); !out.NoteErr || !strings.Contains(out.Note, "1 more") {
 		t.Errorf("an incomplete set: %+v", out.Note)
 	}
-	out := must[collectionOut](t)(c.ClaimSet(1, 1))
+	out := must[collectionOut](t)(c.ClaimSet(1, "radical-火"))
 	if !out.Paid || !out.Tabs[1].Sets[1].Claimed {
 		t.Errorf("claiming fire: %q", out.Note)
 	}
-	if out := must[collectionOut](t)(c.ClaimSet(1, 1)); out.Paid || out.Note != "Already claimed." {
+	if out := must[collectionOut](t)(c.ClaimSet(1, "radical-火")); out.Paid || out.Note != "Already claimed." {
 		t.Errorf("claimed twice: %q", out.Note)
 	}
-	if _, err := c.ClaimSet(2, 0); err == nil {
+	if _, err := c.ClaimSet(2, "radical-火"); err == nil {
 		t.Error("no third tab")
+	}
+}
+
+// A tap claims the set it was on, even when a sync has reordered the
+// radical families since the list was shown.
+func TestASetIsClaimedByWhatWasTappedNotWhereItWas(t *testing.T) {
+	c := openWiki(t, map[string]string{
+		"characters/he2.md":  charPage("河", "hé", "氵 water", "7"),
+		"characters/hai3.md": charPage("海", "hǎi", "氵 water", "1"),
+		"characters/huo3.md": charPage("火", "huǒ", "火 fire", "7"),
+	})
+	fire := must[collectionOut](t)(c.Collection()).Tabs[1].Sets[1]
+	for _, p := range [][2]string{{"yan2", "炎"}, {"deng1", "灯"}} { // fire grows past water
+		page := filepath.Join(c.store.Dir, "characters", p[0]+".md")
+		if err := os.WriteFile(page, []byte(charPage(p[1], p[0], "火 fire", "7")), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if out := must[collectionOut](t)(c.ClaimSet(1, fire.ID)); !out.Paid {
+		t.Errorf("claiming %s: %q", fire.ID, out.Note)
+	}
+	if out := must[collectionOut](t)(c.ClaimSet(1, "radical-none")); !out.NoteErr || out.Paid {
+		t.Errorf("a set that isn't there: %q", out.Note)
 	}
 }
 

@@ -69,8 +69,8 @@ struct ShrineShelf: Decodable, Equatable, Sendable {
 
 extension Engine {
     func collection() async throws -> CardCollection { try await decode(CardCollection.self) { h, e in h.core.collection(e) } }
-    func claimSet(tab: Int, index: Int) async throws -> CardCollection {
-        try await decode(CardCollection.self) { h, e in h.core.claimSet(tab, i: index, error: e) }
+    func claimSet(tab: Int, id: String) async throws -> CardCollection {
+        try await decode(CardCollection.self) { h, e in h.core.claimSet(tab, setID: id, error: e) }
     }
     func shrine() async throws -> ShrineShelf { try await decode(ShrineShelf.self) { h, e in h.core.shrine(e) } }
     func shrineAct(_ id: String) async throws -> ShrineShelf { try await decode(ShrineShelf.self) { h, e in h.core.shrineAct(id, error: e) } }
@@ -181,7 +181,7 @@ struct CollectionScreen: View {
 
     private func claimButton(_ s: CardCollection.CardSet, index: Int) -> some View {
         Button {
-            Task { await load { try await engine.claimSet(tab: tab, index: index) } }
+            Task { await load { try await engine.claimSet(tab: tab, id: s.id) } }
         } label: {
             Label(s.claimed ? "Claimed" : s.complete ? "Claim \(s.reward)" : "\(s.total - s.have) more to complete",
                   systemImage: s.claimed ? "checkmark.seal.fill" : s.complete ? "star.fill" : "circle.dashed")
