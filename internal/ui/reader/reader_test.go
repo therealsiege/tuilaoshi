@@ -255,3 +255,19 @@ func TestASentenceCardKeepsTheLine(t *testing.T) {
 		t.Errorf("a second card for the same word: %q", m.status)
 	}
 }
+
+// A short window with only a reading or two draws them all instead of
+// reaching before the first.
+func TestAShortListInAShortWindowDraws(t *testing.T) {
+	pages := map[string]string{"vocabulary/food.md": food, "readings/restaurant.md": restaurant}
+	for _, h := range []int{5, 10, 14} {
+		m := New(uitest.Wiki(t, pages)).SetSize(80, h).Refresh()
+		if len(m.items) == 0 || len(m.items) > 2 {
+			t.Fatalf("%d items", len(m.items))
+		}
+		m = press(m, tea.KeyDown)
+		if out := m.View(); !strings.Contains(out, "▸") || strings.Contains(out, "above") {
+			t.Errorf("height %d:\n%s", h, out)
+		}
+	}
+}
