@@ -52,30 +52,68 @@ func plain(r rune) rune {
 	return unicode.ToLower(r)
 }
 
-// SplitPinyin splits a pinyin word into syllables by longest match, so
-// "xuéxí" gives "xué" and "xí". Anything that isn't pinyin is one piece.
+// SplitPinyin splits a pinyin word into syllables, so "xuéxí" gives "xué"
+// and "xí". Of the ways to split it, it takes the one with the fewest
+// letters left out of a syllable, then the fewest later syllables starting
+// with a, o or e (pinyin writes nǚ'ér when ér is meant), then the fewest
+// pieces: "kěnéng" is kě néng, not kěn éng. A syllable carries one tone mark
+// at most, so "jīè" is jī è. Anything that isn't pinyin is a piece a letter.
 func SplitPinyin(word string) []string {
 	runes := []rune(word)
+	type split struct {
+		cost [3]int // letters left out, vowel-first later syllables, pieces
+		next int    // where the piece starting here ends
+	}
+	// best[i] is the best split of runes[i:], worked out from the end.
+	best := make([]split, len(runes)+1)
+	for i := len(runes) - 1; i >= 0; i-- {
+		best[i] = split{cost: [3]int{1 << 30}}
+		for j := i + 1; j <= min(len(runes), i+6); j++ {
+			cost := best[j].cost
+			cost[2]++
+			switch {
+			case syllable(runes[i:j]):
+				if i > 0 && strings.ContainsRune("aoe", plain(runes[i])) {
+					cost[1]++
+				}
+			case j == i+1:
+				cost[0]++
+			default:
+				continue
+			}
+			if less(cost, best[i].cost) {
+				best[i] = split{cost, j}
+			}
+		}
+	}
 	var out []string
-	for i := 0; i < len(runes); {
-		n := 0
-		for j := min(len(runes), i+6); j > i; j-- {
-			key := make([]rune, 0, j-i)
-			for _, r := range runes[i:j] {
-				key = append(key, plain(r))
-			}
-			if syllables[string(key)] {
-				n = j - i
-				break
-			}
-		}
-		if n == 0 {
-			n = 1
-		}
-		out = append(out, string(runes[i:i+n]))
-		i += n
+	for i := 0; i < len(runes); i = best[i].next {
+		out = append(out, string(runes[i:best[i].next]))
 	}
 	return out
+}
+
+// syllable reports whether runes are one pinyin syllable with at most one
+// tone mark.
+func syllable(runes []rune) bool {
+	key := make([]rune, 0, len(runes))
+	marks := 0
+	for _, r := range runes {
+		key = append(key, plain(r))
+		if _, ok := toneOf[r]; ok {
+			marks++
+		}
+	}
+	return marks <= 1 && syllables[string(key)]
+}
+
+func less(a, b [3]int) bool {
+	for k := range a {
+		if a[k] != b[k] {
+			return a[k] < b[k]
+		}
+	}
+	return false
 }
 
 // Pinyin draws pinyin in tone colours (or in the plain pinyin style when

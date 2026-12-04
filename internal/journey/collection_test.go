@@ -47,3 +47,23 @@ func TestRadicalSetsGroupCharacters(t *testing.T) {
 		t.Errorf("have: water %d, fire %d", sets[0].Have(got), sets[1].Have(got))
 	}
 }
+
+// Characters that gloss one radical two ways name its set the same way every
+// time: the gloss most of them use, a tie to the first alphabetically.
+func TestRadicalSetNameIsStable(t *testing.T) {
+	page := func(ch, rad string) model.Page {
+		return model.Page{Type: "character", Character: ch, Radical: rad}
+	}
+	pages := []model.Page{page("新", "斤 axe"), page("近", "斤 ax"), page("所", "斤 axe"), page("断", "斤 ax"), page("折", "斤 axe")}
+	for range 50 {
+		if got := RadicalSets(pages)[0].Name; got != "斤 axe" {
+			t.Fatalf("set named %q, want 斤 axe (three of five)", got)
+		}
+	}
+	pages = pages[:4] // two and two
+	for range 50 {
+		if got := RadicalSets(pages)[0].Name; got != "斤 ax" {
+			t.Fatalf("set named %q, want 斤 ax (a tie goes to the first alphabetically)", got)
+		}
+	}
+}

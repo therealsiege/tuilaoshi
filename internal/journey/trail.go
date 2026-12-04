@@ -109,19 +109,10 @@ func (t *Trail) PassDay(members []string, terrain string, rest bool) {
 	t.Steps = 0
 	t.Notes = nil
 	n := len(members)
-	eat := foodPerMember[t.Rations] * n
-	if t.Weather == "cold" {
-		eat += coldFood * n
-	}
+	eat := t.DailyFood(n)
 	hungry := t.Food < eat
 	t.Food = max(t.Food-eat, 0)
-	drink := n
-	if terrain == "desert" || terrain == "fire" {
-		drink *= 2
-	}
-	if t.Weather == "heat" {
-		drink += heatWater * n
-	}
+	drink := t.DailyWater(n, terrain)
 	thirsty := t.Water < drink
 	t.Water = max(t.Water-drink, 0)
 	if terrain == "river" {
@@ -155,6 +146,29 @@ func (t *Trail) PassDay(members []string, terrain string, rest bool) {
 	if !hungry && t.Food < eat*2 {
 		t.Notes = append(t.Notes, "The 斋饭 runs low: buy more in a town, or ask for alms.")
 	}
+}
+
+// DailyFood is the 斋饭 a party of n eats in a day at its rations and the
+// day's weather.
+func (t Trail) DailyFood(n int) int {
+	eat := foodPerMember[t.Rations] * n
+	if t.Weather == "cold" {
+		eat += coldFood * n
+	}
+	return eat
+}
+
+// DailyWater is the water a party of n drinks in a day on terrain at the
+// day's weather.
+func (t Trail) DailyWater(n int, terrain string) int {
+	drink := n
+	if terrain == "desert" || terrain == "fire" {
+		drink *= 2
+	}
+	if t.Weather == "heat" {
+		drink += heatWater * n
+	}
+	return drink
 }
 
 // Ill reports whether a member is too sick to help (health 0).

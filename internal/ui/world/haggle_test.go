@@ -77,3 +77,26 @@ func TestAFailedHaggleCostsNoRound(t *testing.T) {
 		t.Errorf("note %q", m.note)
 	}
 }
+
+// Read aloud while the merchant answers, the line is still the merchant's,
+// not the learner's own.
+func TestHearingAHaggleReadsTheMerchant(t *testing.T) {
+	m := worldAt(t, 11)
+	m.talker = func(context.Context, string, []claude.ChatMessage, string) (string, error) {
+		return "那就二十五个吧。\nEN: Then 25.\nPRICE: 25", nil
+	}
+	m, _ = m.Update(press("h"))
+	opening := m.haggle.Lines[0].Zh
+	m.input.SetValue("便宜一点儿吧。")
+	m, cmd := m.Update(enter)
+	if cmd == nil {
+		t.Fatal("nothing said")
+	}
+	if got := m.Hear(); got != opening {
+		t.Errorf("while the merchant answers, heard %q, want %q", got, opening)
+	}
+	m, _ = m.Update(cmd())
+	if got := m.Hear(); got != "那就二十五个吧。" {
+		t.Errorf("after the answer, heard %q", got)
+	}
+}

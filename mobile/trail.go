@@ -59,6 +59,7 @@ type trailState struct {
 	HP          int           `json:"hp"`
 	MaxHP       int           `json:"maxHP"`
 	Note        string        `json:"note,omitempty"` // what the last change did
+	Pos         point         `json:"pos"`            // where the party is (a rest may carry it back)
 }
 
 // Trail is the party's state on the road as JSON: the day, the supplies,
@@ -109,7 +110,8 @@ func (c *Core) toTrail(w road.Walk) (trailState, error) {
 	t := w.Trail
 	out := trailState{Day: t.Day, Steps: t.Steps, Food: t.Food, Water: t.Water, FoodLow: w.FoodLow(), WaterLow: w.WaterLow(),
 		Pace: t.Pace, PaceNote: road.PaceNote[t.Pace], Rations: t.Rations, RationNote: road.RationNote[t.Rations],
-		SandalDays: w.SandalDaysLeft(), SandalsWorn: t.SandalsWorn(), Forewarned: t.Forewarned, Party: []trailMember{}}
+		SandalDays: w.SandalDaysLeft(), SandalsWorn: t.SandalsWorn(), Forewarned: t.Forewarned, Party: []trailMember{},
+		Pos: point{w.Pos.X, w.Pos.Y}}
 	if term := road.Today(); term.Name != "" && term.Weather != "" {
 		out.Term = &trailTerm{term.Name, term.English, term.Weather, road.WeatherShort[term.Weather]}
 	}
@@ -202,7 +204,10 @@ func (c *Core) Choose(i int) (string, error) {
 		return "", fmt.Errorf("no choice %d of %d", i, len(e.Choices))
 	}
 	effect, err := c.walk.Choose(e.Event, i)
-	if err != nil {
+	switch {
+	case errors.Is(err, road.ErrUnpaid) && e.cross:
+		return "", errors.New("not enough 铜钱 to pay: choose another way across")
+	case err != nil && !errors.Is(err, road.ErrUnpaid):
 		return "", err
 	}
 	e.chose, e.effect = i, effect
@@ -300,7 +305,8 @@ func (c *Core) Answer(i int) (string, error) {
 
 // WalkOn closes the event, crossing, plot or gate open, as the Mac's
 // enter does: a crossing chosen puts the party on the far side, and a
-// gate is left (passed or not). It returns where the pilgrim stands, as a
+// gate is left (passed or not; a pass not saved yet is saved first, and
+// stays open when it still can't be). It returns where the pilgrim stands, as a
 // step's outcome.
 func (c *Core) WalkOn() (string, error) {
 	c.mu.Lock()
@@ -326,6 +332,11 @@ func (c *Core) WalkOn() (string, error) {
 	case c.plot != nil:
 		c.plot = nil
 	case c.gate != nil:
+		if w.Unsaved(c.gate) {
+			if err := w.PassGate(c.gate); err != nil {
+				return "", err // the gate stays, to try again
+			}
+		}
 		out.Text = "The grammar gate waits before the lair."
 		if c.gate.Passed() {
 			out.Text = "The gate stands open: walk into the lair to face the demon."

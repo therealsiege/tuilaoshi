@@ -1,10 +1,12 @@
 package mobile
 
 import (
+	"database/sql"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -75,5 +77,64 @@ func TestReadingACourseDialogue(t *testing.T) {
 	}
 	if got := l.Tokens[0]; got.Text != "我" || got.Pinyin != "Wǒ" {
 		t.Errorf("first word %+v", got)
+	}
+}
+
+// A word marked unknown twice in one visit to a text, by a double tap or
+// a retry, is sent to the reviews once; opening the text again lets it be
+// marked again.
+func TestMarkingAWordTwiceInAVisitCountsOnce(t *testing.T) {
+	dir := fixtureWiki(t)
+	if err := os.MkdirAll(filepath.Join(dir, "readings"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "readings", "shu.md"), []byte("---\ntype: reading\nlevel: HSK1\n---\n\n# 书\n\n## Text\n\n这是我的书。\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Open(dir, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close() //nolint:errcheck // test
+	if _, err := c.Reading("page:readings/shu.md"); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for range 2 { // a double tap: both calls start before either returns
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if ok, err := c.MarkUnknown("书"); err != nil || !ok {
+				t.Errorf("MarkUnknown(书) = %v, %v", ok, err)
+			}
+		}()
+	}
+	wg.Wait()
+	if ok, err := c.MarkUnknown("书"); err != nil || !ok {
+		t.Errorf("MarkUnknown(书) again = %v, %v", ok, err)
+	}
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(c.store.Progress, "progress.db")+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close() //nolint:errcheck // test
+	lapses := func() (n int) {
+		t.Helper()
+		if err := db.QueryRow(`SELECT coalesce(sum(lapses), 0) FROM schedules`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := lapses(); n != 1 {
+		t.Errorf("书 marked three times in one visit: %d lapses, want 1", n)
+	}
+	if _, err := c.Reading("page:readings/shu.md"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := c.MarkUnknown("书"); err != nil || !ok {
+		t.Errorf("MarkUnknown(书) on a new visit = %v, %v", ok, err)
+	}
+	if n := lapses(); n != 2 {
+		t.Errorf("书 marked on a second visit: %d lapses, want 2", n)
 	}
 }

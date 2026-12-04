@@ -89,6 +89,12 @@ func (m Model) typing() bool {
 	switch m.currentView {
 	case ui.ViewChat:
 		return true
+	case ui.ViewDrill:
+		return m.drill.Typing()
+	case ui.ViewReview:
+		return m.review.Typing()
+	case ui.ViewBrowser:
+		return m.browser.Searching()
 	case ui.ViewParty:
 		return m.party.Busy()
 	case ui.ViewWorld:

@@ -215,7 +215,9 @@ func (c *Client) DecomposeCharacters(ctx context.Context, chars []string) (map[s
 	return ParseComponents(text, chars), nil
 }
 
-// ParseComponents reads "河 氵 可" lines for the characters asked about.
+// ParseComponents reads "河 氵 可" lines for the characters asked about. A
+// line of just the character ("人") is a single component, so it is cached
+// rather than asked about again.
 func ParseComponents(response string, asked []string) map[string][]string {
 	want := map[string]bool{}
 	for _, c := range asked {
@@ -224,7 +226,10 @@ func ParseComponents(response string, asked []string) map[string][]string {
 	out := map[string][]string{}
 	for _, line := range strings.Split(response, "\n") {
 		f := strings.Fields(line)
-		if len(f) >= 2 && want[f[0]] {
+		switch {
+		case len(f) == 1 && want[f[0]]: // a single component, given as just itself
+			out[f[0]] = f
+		case len(f) >= 2 && want[f[0]]:
 			out[f[0]] = f[1:]
 		}
 	}

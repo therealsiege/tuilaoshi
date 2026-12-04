@@ -98,9 +98,15 @@ func parseIdiomTurn(response string) (t IdiomTurn, judged, replied bool) {
 	return t, judged, replied
 }
 
+// splitBars splits a reply's fields on | or the full-width ｜ Claude may
+// write in a Chinese line.
+func splitBars(s string) []string {
+	return strings.Split(strings.ReplaceAll(s, "｜", "|"), "|")
+}
+
 // parseIdiom reads "idiom | pinyin | meaning", or nothing from "none".
 func parseIdiom(s string) Idiom {
-	parts := strings.Split(s, "|")
+	parts := splitBars(s)
 	for i := range parts {
 		parts[i] = strings.TrimSpace(parts[i])
 	}

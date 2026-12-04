@@ -15,7 +15,7 @@ type Rank struct {
 	English     string // English translation
 	Level       int    // 0-7
 	Current     int    // characters mastered at current rank
-	Required    int    // total needed for next rank
+	Required    int    // characters this rank spans, so the bar is Current/Required (at max rank, its threshold)
 	NextName    string // Chinese name of the next rank (empty at max rank)
 	NextEnglish string // English name of the next rank (empty at max rank)
 }
@@ -191,7 +191,7 @@ func Calculate(store *wiki.Store) (State, error) {
 		NextBoss:     nextBoss,
 		Artifacts:    buildArtifacts(mastered, streak),
 		Quests:       buildQuests(mastered, streak, nextBoss),
-		Achievements: buildAchievements(studyStats{mastered, totalReviewed, streak, noLeech, habits, readCharSets(pages)}),
+		Achievements: buildAchievements(studyStats{mastered, totalReviewed, streak, noLeech, habits, readCharSets(pages), cleared}),
 		Lore:         buildLore(progress.Tribulation),
 	}, nil
 }
@@ -217,8 +217,8 @@ func calculateRank(mastered int) Rank {
 	for i := len(ranks) - 1; i >= 0; i-- {
 		if mastered >= ranks[i].threshold {
 			current := mastered - ranks[i].threshold
-			required := ranks[i].next
-			if required == 0 {
+			required := ranks[i].next - ranks[i].threshold
+			if ranks[i].next == 0 {
 				required = ranks[i].threshold
 				current = mastered
 			}

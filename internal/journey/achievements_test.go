@@ -236,3 +236,30 @@ func TestCharacterSetsAreEveryCharacterMastered(t *testing.T) {
 		t.Errorf("the four titles have %d characters, want 13", len(fourNovels))
 	}
 }
+
+// The journey achievements are earned by clearing stages, not by a count of
+// characters mastered: Wukong's at his own stage, the end at stage 81 (#547).
+func TestJourneyAchievementsFollowTheStagesCleared(t *testing.T) {
+	through := func(n int) map[int]string {
+		cleared := map[int]string{}
+		for i := 1; i <= n; i++ {
+			cleared[i] = "2026-12-04"
+		}
+		return cleared
+	}
+	got := func(st studyStats, name string) bool {
+		return earned(t, State{Achievements: buildAchievements(st)}, name)
+	}
+	if got(studyStats{mastered: 5000}, "Reached Thunder Temple") {
+		t.Error("earned the end with nothing cleared")
+	}
+	if !got(studyStats{mastered: 4500, cleared: through(81)}, "Reached Thunder Temple") || !got(studyStats{mastered: 4500, cleared: through(81)}, "81 Tribulations") {
+		t.Error("all 81 cleared with 4500 mastered: the end not earned")
+	}
+	if !got(studyStats{mastered: 60, cleared: through(8)}, "Freed the Monkey") {
+		t.Error("stage 8 cleared, Wukong with the party: not earned")
+	}
+	if got(studyStats{mastered: 60, cleared: through(7)}, "Freed the Monkey") {
+		t.Error("earned before Wukong's stage")
+	}
+}

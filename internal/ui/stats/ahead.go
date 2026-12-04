@@ -78,7 +78,11 @@ func (m Model) renderAhead() string {
 		if d > 0 {
 			day = now.AddDate(0, 0, d).Format("Mon")
 		}
-		lines = append(lines, fmt.Sprintf("  %-5s %s %4d", day, miniBar(n*16/peak, 16), n))
+		width := n * 16 / peak
+		if n > 0 {
+			width = max(width, 1) // a few due beside a busy day still shows
+		}
+		lines = append(lines, fmt.Sprintf("  %-5s %s %4d", day, miniBar(width, 16), n))
 	}
 	lines = append(lines, "")
 	if m.hist.total == 0 {

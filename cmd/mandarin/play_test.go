@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -41,7 +42,7 @@ func TestStoppingMidReviewKeepsTheAnswers(t *testing.T) {
 			ui.Prefs.Speech = false
 			in, keep := io.Pipe()
 			defer keep.Close() //nolint:errcheck // a pipe
-			p := tea.NewProgram(m, tea.WithInput(in), tea.WithOutput(io.Discard))
+			p := tea.NewProgram(crashNoted{m}, tea.WithInput(in), tea.WithOutput(io.Discard))
 			done := make(chan error, 1)
 			go func() { done <- play(p) }()
 
@@ -79,6 +80,67 @@ func TestStoppingMidReviewKeepsTheAnswers(t *testing.T) {
 				t.Error("the answers given were lost")
 			}
 		})
+	}
+}
+
+// A session that can't be saved when the game is quit is reported, not lost
+// without a word.
+func TestQuittingSaysWhenTheAnswersCouldNotBeSaved(t *testing.T) {
+	t.Setenv("ANTHROPIC_API_KEY", "") // graded locally
+	t.Setenv("FISH_AUDIO_API_KEY", "")
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "characters"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 10 { // several, so the queue isn't finished (and saved) by an answer or two sent late
+		name := fmt.Sprintf("shu%d.md", i+1)
+		if err := os.WriteFile(filepath.Join(dir, "characters", name), []byte(uitest.OverdueCharacter), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m, err := app.New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ui.Prefs.Speech = false
+	in, keep := io.Pipe()
+	defer keep.Close() //nolint:errcheck // a pipe
+	p := tea.NewProgram(crashNoted{m}, tea.WithInput(in), tea.WithOutput(io.Discard))
+	done := make(chan error, 1)
+	go func() { done <- play(p) }()
+
+	store := wiki.NewStore(dir)
+	p.Send(ui.SwitchViewMsg{Target: ui.ViewReview})
+	deadline := time.Now().Add(20 * time.Second)
+	for !answered(t, store) {
+		if time.Now().After(deadline) {
+			t.Fatal("no answer was recorded")
+		}
+		for _, k := range []string{"enter", "book", "enter", "3"} {
+			msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
+			if k == "enter" {
+				msg = tea.KeyMsg{Type: tea.KeyEnter}
+			}
+			p.Send(msg)
+		}
+		// Keys sent before the review has loaded are lost, so send again,
+		// but only once the last ones have had a second to be answered.
+		for wait := time.Now().Add(time.Second); time.Now().Before(wait) && !answered(t, store); {
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+	// The session's file can't be written: "sessions" is taken by a file.
+	if err := os.WriteFile(filepath.Join(dir, "sessions"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p.Quit()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "could not save progress") {
+			t.Errorf("play: %v, want the failed save", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the game did not stop")
 	}
 }
 

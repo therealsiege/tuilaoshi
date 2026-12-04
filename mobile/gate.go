@@ -105,7 +105,8 @@ func (c *Core) Gate() (string, error) {
 // LayTile lays the shown tile at position p (from 0) next and returns the
 // gate. When every tile is laid the sentence is checked: in order, the
 // next round; out of order, the tiles are shuffled again. The fifth
-// sentence laid passes the gate, for good.
+// sentence laid passes the gate, for good. A pass that can't be saved is
+// an error, and the next call on the gate (or walking on) tries again.
 func (c *Core) LayTile(p int) (string, error) {
 	return c.onGate(func(g *road.Gate) (road.Laid, error) {
 		laid := g.Lay(p)
@@ -129,6 +130,12 @@ func (c *Core) onGate(do func(*road.Gate) (road.Laid, error)) (string, error) {
 	defer c.mu.Unlock()
 	if c.gate == nil {
 		return "", errors.New("no grammar gate is open")
+	}
+	if c.walk.Unsaved(c.gate) {
+		// Through, but the pass wasn't saved: try again before anything else.
+		if err := c.walk.PassGate(c.gate); err != nil {
+			return "", err
+		}
 	}
 	laid, err := do(c.gate)
 	if err != nil {

@@ -416,6 +416,29 @@ func buyRight(m Model, k string) Model {
 	return m
 }
 
+func TestAShortPurseIsNotShownAsASale(t *testing.T) {
+	m := worldAt(t, 11)
+	m, _ = m.Update(press("b"))
+	for i, c := range m.buying.Choices {
+		if c == m.buying.Right {
+			m, _ = m.Update(press(string(rune('1' + i))))
+		}
+	}
+	v := m.View()
+	if strings.Contains(v, "好嘞") || !strings.Contains(v, "钱不够") || !strings.Contains(v, "not enough") {
+		t.Errorf("an empty purse shown as a sale:\n%s", v)
+	}
+	if err := m.store.Earn(wiki.Wallet{Tongqian: 40}); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = m.Update(enter)
+	m = buyRight(m, "b")
+	m, _ = m.Update(press("b"))
+	if m.buying.short {
+		t.Error("a new purchase starts short")
+	}
+}
+
 func TestAWrongMeasureWordCostsMore(t *testing.T) {
 	m := worldAt(t, 11)
 	if err := m.store.Earn(wiki.Wallet{Tongqian: 100}); err != nil {
@@ -435,5 +458,38 @@ func TestAWrongMeasureWordCostsMore(t *testing.T) {
 	w, err := m.store.Wallet()
 	if err != nil || w.Tongqian != 100-price || !strings.Contains(m.View(), "草鞋论双") {
 		t.Errorf("wrong measure word: purse %d, want %d\n%s", w.Tongqian, 100-price, m.View())
+	}
+}
+
+// Leaving a riddle and opening it again, or relaunching, keeps its misses:
+// three wrong guesses in all and the answer is shown (#481).
+func TestARiddleReopenedKeepsItsMisses(t *testing.T) {
+	m := worldAt(t, 11)
+	m, _ = m.Update(press("l"))
+	for range journey.RiddleTries - 1 {
+		m.input.SetValue("错")
+		m, _ = m.Update(enter)
+	}
+	m, _ = m.Update(esc)
+	m, _ = m.Update(press("l"))
+	if m.screen != screenRiddle || !strings.Contains(m.View(), "1 more try") {
+		t.Fatalf("reopened riddle forgot its misses (%d):\n%s", m.tries, m.View())
+	}
+	again := New(m.store, nil, nil)
+	again.now = m.now
+	again = again.OpenTown(m.towns[m.town].ID)
+	again, _ = again.Update(press("l"))
+	if again.tries != journey.RiddleTries-1 {
+		t.Fatalf("after a relaunch the riddle has %d misses", again.tries)
+	}
+	again.input.SetValue(again.riddle.Answer)
+	again, _ = again.Update(enter)
+	if again.answered != 1 {
+		t.Fatalf("the last try didn't solve it:\n%s", again.View())
+	}
+	m, _ = m.Update(esc)
+	m, _ = m.Update(press("l"))
+	if m.screen != screenTown || !strings.Contains(m.note, "tomorrow") {
+		t.Errorf("the riddle could be opened again: %q", m.note)
 	}
 }

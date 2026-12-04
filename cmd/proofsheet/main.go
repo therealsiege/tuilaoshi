@@ -115,9 +115,10 @@ func hasHan(s string) bool {
 // collect walks a YAML node, gathering each Chinese string with the
 // English its siblings give it: key_english, en for zh, translation for
 // line, or english for text, name, line and question; the same item of
-// english_choices for choices; and its pinyin: key_pinyin, or a pinyin
-// that spells it. A list of plain Chinese lines gives a row each, with
-// the list's English on the first; a tile sentence's words give one.
+// english_choices for choices, or none without it; and its pinyin:
+// key_pinyin, or a pinyin that spells it. A list of plain Chinese lines
+// gives a row each, with the list's English on the first; a tile
+// sentence's words give one.
 func collect(n *yaml.Node, where string, out *[]line) {
 	switch n.Kind {
 	case yaml.DocumentNode:
@@ -154,8 +155,11 @@ func collect(n *yaml.Node, where string, out *[]line) {
 					*out = append(*out, line{fmt.Sprintf("%s[%d]", at, j), c.Value, "", en})
 					en = ""
 				}
-			case v.Kind == yaml.SequenceNode && k == "choices" && fields["english_choices"] != nil:
-				en := fields["english_choices"].Content
+			case v.Kind == yaml.SequenceNode && k == "choices" && (fields["english_choices"] != nil || plainList(v)):
+				var en []*yaml.Node // no english_choices: the English column is left empty
+				if e := fields["english_choices"]; e != nil {
+					en = e.Content
+				}
 				for j, c := range v.Content {
 					if c.Kind == yaml.ScalarNode && hasHan(c.Value) {
 						e := ""

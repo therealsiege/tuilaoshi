@@ -2,6 +2,8 @@ package world
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -84,6 +86,30 @@ func TestALateMerchantDoesNotPriceTheNextHaggle(t *testing.T) {
 	}
 }
 
+// Bought while the merchant was still answering: his answer comes too
+// late to change the price that was paid.
+func TestAMerchantWhoAnswersAfterTheSaleDoesNotReprice(t *testing.T) {
+	m := worldAt(t, 11)
+	m.talker = func(context.Context, string, []claude.ChatMessage, string) (string, error) {
+		return "好吧。\nEN: All right.\nPRICE: 1", nil
+	}
+	if err := m.store.Earn(wiki.Wallet{Tongqian: 1000}); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = m.Update(press("h"))
+	m.input.SetValue("便宜一点儿吧。")
+	m, reply := m.Update(enter)
+	paid := m.haggle.Price
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlY})
+	if !m.haggle.Bought {
+		t.Fatalf("not bought: %q", m.note)
+	}
+	lines := len(m.haggle.Lines)
+	if m, _ = m.Update(reply()); m.haggle.Price != paid || len(m.haggle.Lines) != lines {
+		t.Errorf("paid %d, price now %d; lines %d -> %d", paid, m.haggle.Price, lines, len(m.haggle.Lines))
+	}
+}
+
 func TestALateVillagerDoesNotAnswerInANewMystery(t *testing.T) {
 	var prompts []string
 	m := villagersAt(t, &prompts)
@@ -102,5 +128,62 @@ func TestALateVillagerDoesNotAnswerInANewMystery(t *testing.T) {
 	ask()
 	if m, _ = m.Update(old()); !m.eyes.waiting {
 		t.Error("an old answer was taken for the new question's")
+	}
+}
+
+// A late grade that pays the request open again on the screen shows it
+// paid, with what it paid, and the reopened visit's own grade then changes
+// nothing (#487).
+func TestALatePassShowsOnTheReopenedRequest(t *testing.T) {
+	m, first, at := sentRequest(t, 3)
+	m, _ = m.Update(esc)
+	m.quest = at
+	m, _ = m.Update(enter)
+	m.grader = func(context.Context, string, string, string) (int, string, error) { return 0, "不对", nil }
+	m.input.SetValue("大便宜！")
+	m, second := m.Update(enter)
+	if second == nil {
+		t.Fatal("the reopened request wasn't sent")
+	}
+	q := m.towns[m.town].Quests[at]
+	m, _ = m.Update(first())
+	if m.answered != 3 || m.grading || !strings.Contains(m.View(), fmt.Sprintf("pays you %d 铜钱", q.Pay(3))) {
+		t.Fatalf("the late pass isn't shown: answered %d\n%s", m.answered, m.View())
+	}
+	m, _ = m.Update(second())
+	if m.answered != 3 || strings.Contains(m.View(), "Not yet") || !strings.Contains(m.View(), fmt.Sprintf("pays you %d 铜钱", q.Pay(3))) {
+		t.Errorf("the reopened visit's grade changed it: answered %d\n%s", m.answered, m.View())
+	}
+	if w, err := m.store.Wallet(); err != nil || w.Tongqian != q.Pay(3) {
+		t.Errorf("purse %+v %v", w, err)
+	}
+}
+
+// Two sends of a request left before either was read: the first late pass
+// pays and says so; the second finds it paid and claims no pay it didn't
+// make.
+func TestASecondLatePassDoesNotClaimToPay(t *testing.T) {
+	m, first, at := sentRequest(t, 3)
+	m, _ = m.Update(esc)
+	m.quest = at
+	m, _ = m.Update(enter)
+	m.input.SetValue("大便宜！")
+	m, second := m.Update(enter)
+	if second == nil {
+		t.Fatal("the reopened request wasn't sent")
+	}
+	m, _ = m.Update(esc)
+	q := m.towns[m.town].Quests[at]
+	m, _ = m.Update(first())
+	if !strings.Contains(m.View(), fmt.Sprintf("pays you %d 铜钱", q.Pay(3))) {
+		t.Fatalf("the first late pass isn't told:\n%s", m.View())
+	}
+	m.note = ""
+	m, _ = m.Update(second())
+	if strings.Contains(m.View(), "pays you") {
+		t.Errorf("the second late pass claims a pay it didn't make:\n%s", m.View())
+	}
+	if w, err := m.store.Wallet(); err != nil || w.Tongqian != q.Pay(3) {
+		t.Errorf("purse %+v %v", w, err)
 	}
 }

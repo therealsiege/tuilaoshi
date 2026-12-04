@@ -52,11 +52,17 @@ func New(store *wiki.Store) Model {
 
 func (m Model) Init() tea.Cmd { return nil }
 
-// SetSize updates the terminal dimensions.
+// SetSize updates the terminal dimensions, keeping the selected row in view
+// and the place in the open page (the same share of it, if it wraps again).
 func (m Model) SetSize(w, h int) Model {
 	m.width, m.height = w, h
+	top, lines := m.viewport.YOffset, m.viewport.TotalLineCount()
 	m.layoutViewport()
+	m.follow()
 	m.showCurrent()
+	if top > 0 && lines > 0 {
+		m.viewport.SetYOffset(top * m.viewport.TotalLineCount() / lines)
+	}
 	return m
 }
 
@@ -134,7 +140,7 @@ func (m Model) updateSearch(k tea.KeyMsg) (Model, tea.Cmd) {
 	switch k.Type {
 	case tea.KeyRunes, tea.KeySpace:
 		m.query += string(k.Runes)
-		if k.Type == tea.KeySpace {
+		if k.Type == tea.KeySpace && len(k.Runes) == 0 { // a terminal's space carries its ' '
 			m.query += " "
 		}
 		m.applySearch()
@@ -180,13 +186,18 @@ func (m *Model) move(by int) {
 		return
 	}
 	m.cursor = min(max(m.cursor+by, 0), len(m.shown)-1)
-	rows := m.listRows()
+	m.follow()
+	m.showCurrent()
+}
+
+// follow scrolls the list so the selected row is inside it.
+func (m *Model) follow() {
+	rows := max(m.listRows(), 1)
 	if m.cursor < m.offset {
 		m.offset = m.cursor
 	} else if m.cursor >= m.offset+rows {
 		m.offset = m.cursor - rows + 1
 	}
-	m.showCurrent()
 }
 
 // showCurrent renders the selected page into the viewport, from the cache
@@ -197,10 +208,11 @@ func (m *Model) showCurrent() {
 		return
 	}
 	p := m.entries[m.shown[m.cursor]].page
+	r := m.markdown() // first: a new width empties the cache
 	out, ok := m.rendered[p.Path]
 	if !ok {
 		out = p.Body
-		if r := m.markdown(); r != nil {
+		if r != nil {
 			if s, err := r.Render(p.Body); err == nil {
 				out = s
 			}

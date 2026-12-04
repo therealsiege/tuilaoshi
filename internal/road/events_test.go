@@ -1,6 +1,7 @@
 package road
 
 import (
+	"errors"
 	"math/rand"
 	"strings"
 	"testing"
@@ -27,7 +28,7 @@ func TestChoosingMeetsAnEvent(t *testing.T) {
 	if reloaded(t, w).Trail.Food != food+12 {
 		t.Error("the choice wasn't saved")
 	}
-	if effect, err := w.Choose(e, 1); err != nil || !strings.HasPrefix(effect, "Not enough 铜钱") {
+	if effect, err := w.Choose(e, 1); !errors.Is(err, ErrUnpaid) || !strings.HasPrefix(effect, "Not enough 铜钱") {
 		t.Errorf("a price the purse can't pay: %q %v", effect, err)
 	}
 	if _, err := w.Choose(e, 2); err == nil {

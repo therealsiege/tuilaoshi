@@ -372,9 +372,20 @@ func sharesGloss(a, b string) bool {
 }
 
 // splitGlosses breaks a definition like "(to) look; a view" into comparable
-// meanings: "look" and "view".
+// meanings: "look" and "view". A definition that is all parentheses, like
+// 位's "(a polite measure word for people) (m)", is compared by the text
+// inside them, or it would share a meaning with nothing, itself included.
 func splitGlosses(english string) []string {
-	cleaned := parenthetical.ReplaceAllString(strings.ToLower(english), "")
+	lower := strings.ToLower(english)
+	if glosses := glossesOf(parenthetical.ReplaceAllString(lower, "")); len(glosses) > 0 {
+		return glosses
+	}
+	return glossesOf(strings.NewReplacer("(", ";", ")", ";").Replace(lower))
+}
+
+// glossesOf splits a definition at ; , and / into meanings without a leading
+// "to" or article.
+func glossesOf(cleaned string) []string {
 	parts := strings.FieldsFunc(cleaned, func(r rune) bool {
 		return r == ';' || r == ',' || r == '/'
 	})

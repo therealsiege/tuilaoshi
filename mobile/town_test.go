@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -67,7 +68,7 @@ func TestTheInnAndTheStoreOnThePhone(t *testing.T) {
 		}
 	}
 	got := decode[map[string]any](t)(c.Purchase("changan", wrong))
-	if got["correct"] != false || got["right"] != "包" || !strings.Contains(got["laugh"].(string), "斋饭论包") {
+	if got["correct"] != false || got["sold"] != true || got["right"] != "包" || !strings.Contains(got["laugh"].(string), "斋饭论包") {
 		t.Errorf("a wrong measure word %+v", got)
 	}
 	if _, err := c.Purchase("changan", "包"); err == nil {
@@ -76,6 +77,19 @@ func TestTheInnAndTheStoreOnThePhone(t *testing.T) {
 	tv := decode[townView](t)(c.Town("changan"))
 	if tv.Food != journey.StartFood+journey.FoodBundle || tv.Tongqian != 500-tv.Prices.Food*120/100 {
 		t.Errorf("after buying: food %d, purse %d", tv.Food, tv.Tongqian)
+	}
+}
+
+func TestAShortPurseBuysNothingOnThePhone(t *testing.T) {
+	c := townCore(t, 0)
+	p := decode[purchaseView](t)(c.OpenPurchase("changan", false))
+	right := "包"
+	if !slices.Contains(p.Choices, right) {
+		t.Fatalf("no 包 among %v", p.Choices)
+	}
+	got := decode[map[string]any](t)(c.Purchase("changan", right))
+	if got["correct"] != true || got["sold"] != false || !strings.Contains(got["note"].(string), "not enough") {
+		t.Errorf("a right measure word with an empty purse %+v", got)
 	}
 }
 
@@ -366,5 +380,21 @@ func TestWhatATownCouldntSaveCanBeTriedAgain(t *testing.T) {
 	restore()
 	if _, err := c.AskAlms("changan", 0); err != nil {
 		t.Errorf("asking again: %v", err)
+	}
+}
+
+// Opening the riddle again keeps the wrong guesses already made (#481).
+func TestAReopenedRiddleOnThePhoneKeepsItsMisses(t *testing.T) {
+	c := townCore(t, 0)
+	decode[riddleView](t)(c.OpenRiddle("changan"))
+	for range journey.RiddleTries - 1 {
+		decode[riddleView](t)(c.GuessRiddle("changan", "?"))
+	}
+	r := decode[riddleView](t)(c.OpenRiddle("changan"))
+	if r.TriesLeft != 1 {
+		t.Fatalf("reopened with %d tries left", r.TriesLeft)
+	}
+	if r = decode[riddleView](t)(c.GuessRiddle("changan", "?")); !r.Over || r.Solved {
+		t.Errorf("the last miss didn't end it: %+v", r)
 	}
 }

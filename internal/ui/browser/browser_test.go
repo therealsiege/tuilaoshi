@@ -101,6 +101,16 @@ func TestSearchFindsPinyinWithoutTonesAndTypesAnyKey(t *testing.T) {
 	}
 }
 
+// A space types one space, as the terminal sends it: KeySpace carrying ' '.
+func TestASpaceInTheSearchIsOneSpace(t *testing.T) {
+	m := testBrowser(t, 100, 24)
+	m = typeKeys(press(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/")}), "hsk1")
+	m = typeKeys(press(m, tea.KeyMsg{Type: tea.KeySpace, Runes: []rune{' '}}), "look")
+	if m.query != "hsk1 look" {
+		t.Errorf("query %q, want %q", m.query, "hsk1 look")
+	}
+}
+
 func TestSearchRanksWholeWordsFirst(t *testing.T) {
 	entries := buildIndex(nil)
 	for _, e := range []struct{ title, pinyin string }{{"小说 novel", "xiǎoshuō"}, {"水 water", "shuǐ"}, {"书 book", "shū"}} {

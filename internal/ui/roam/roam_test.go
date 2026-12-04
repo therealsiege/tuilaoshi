@@ -298,7 +298,7 @@ func TestCrossingTheRegionsRiver(t *testing.T) {
 	if m.event == nil || !m.event.cross || m.pos == m.region.CrossAt {
 		t.Fatalf("stepping onto the river: event %v, at %v", m.event, m.pos)
 	}
-	m, _ = m.Update(press("2")) // the ferry
+	m, _ = m.Update(press("3")) // wait a day (the purse can't pay the ferry)
 	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if m.event != nil || m.pos != m.region.CrossAt || !m.hasCrossed() {
 		t.Fatalf("after crossing: event %v, at %v, crossed %v", m.event, m.pos, m.hasCrossed())

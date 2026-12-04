@@ -29,6 +29,12 @@ func TestTheEngineTakesOverlappingCalls(t *testing.T) {
 			_, _ = c.Step(-1, 0) //nolint:errcheck // likewise
 			return nil
 		},
+		// Likewise a stage may not be open to start: it reads the road
+		// Step moves.
+		"StartStage": func() error {
+			_, _ = c.StartStage() //nolint:errcheck // a refused start is fine here
+			return nil
+		},
 	}
 	var wg sync.WaitGroup
 	for range 6 {

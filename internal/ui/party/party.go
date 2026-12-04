@@ -74,7 +74,7 @@ func (m Model) Busy() bool { return m.reading || m.talk != nil || m.duel != nil 
 // Refresh reloads the party and bond points.
 func (m Model) Refresh() Model {
 	m.members, m.loadErr = bonds.Members(m.store)
-	m.cursor = min(m.cursor, max(len(m.members)-1, 0))
+	m.cursor = max(min(m.cursor, len(m.members)-1), 0)
 	m.reading, m.note = false, ""
 	return m
 }
@@ -109,7 +109,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		m.cursor = max(m.cursor-1, 0)
 		m.note = ""
 	case key.Matches(k, m.gkeys.Down):
-		m.cursor = min(m.cursor+1, len(m.members)-1)
+		m.cursor = max(min(m.cursor+1, len(m.members)-1), 0)
 		m.note = ""
 	default:
 		if s := k.String(); len(s) == 1 && s[0] >= '1' && s[0] <= '4' {

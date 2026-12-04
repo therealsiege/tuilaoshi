@@ -7,6 +7,7 @@ package reader
 import (
 	"errors"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/charmbracelet/bubbles/key"
@@ -71,6 +72,7 @@ type Model struct {
 	decks       map[string][]model.Card // drillable cards by Chinese, for glosses and scheduling
 	vocab       map[string][]model.Card // the open reading's own vocabulary table
 	marked      map[string]bool         // words marked as not known this visit
+	forgotten   map[string]bool         // cards sent to the reviews this visit, by ID
 	english     []string                // each line's translation, when known
 	showEnglish bool                    // show the current line's translation
 	pinyin      []string                // each line's pinyin, when known
@@ -86,7 +88,7 @@ type Model struct {
 	chapters    []wiki.StoryChapter // chapters told so far, in order
 	story       bool                // on the storyteller's shelf
 	shelfCursor int                 // 0 tells the next chapter; then told ones, newest first
-	telling     bool                // waiting for the storyteller
+	telling     *atomic.Bool        // a telling is running; shared by copies, cleared when it returns
 	chapterOpen bool                // the open text is a told chapter
 	listening   *listening          // a chapter being heard before it is read (listen.go)
 
@@ -96,7 +98,7 @@ type Model struct {
 
 // New creates a reading view.
 func New(store *wiki.Store) Model {
-	return Model{store: store, gkeys: ui.DefaultGlobalKeys(), now: time.Now}
+	return Model{store: store, gkeys: ui.DefaultGlobalKeys(), now: time.Now, telling: new(atomic.Bool)}
 }
 
 // WithStoryteller lets the storyteller tell new chapters through Claude;
@@ -131,8 +133,9 @@ func (m Model) Refresh() Model {
 	told, toldErr := m.store.StoryChaptersTold()
 	m.loadErr = errors.Join(readErr, cardsErr, privErr, pagesErr, clearedErr, toldErr)
 	// A chapter told while the learner was away was saved, though its reply
-	// never reached this screen, so stop waiting for it.
-	m.chapters, m.known, m.story, m.telling = told, camp.KnownWords(cards, pages), false, false
+	// never reached this screen; one still being told is still waited for
+	// (m.telling).
+	m.chapters, m.known, m.story = told, camp.KnownWords(cards, pages), false
 	m.items = nil
 	for i := range readings {
 		m.items = append(m.items, item{title: readings[i].Title, tag: readings[i].Level, page: &readings[i]})
@@ -195,7 +198,7 @@ func (m Model) OpenText(title string, lines []string, vocab []model.Card) Model 
 		m.lines = append(m.lines, toks)
 		m.pinyin = append(m.pinyin, strings.Join(py, " "))
 	}
-	m.open, m.cursor, m.marked, m.status = true, 0, map[string]bool{}, ""
+	m.open, m.cursor, m.marked, m.forgotten, m.status, m.saveErr = true, 0, map[string]bool{}, map[string]bool{}, "", nil
 	return m
 }
 
@@ -264,12 +267,16 @@ func (m Model) mark() Model {
 	}
 	for _, c := range cards {
 		card := c
+		if m.forgotten[card.ID] {
+			continue // saved before a later card failed
+		}
 		if err := m.store.RecordForgotten(&card, time.Now()); err != nil {
 			m.saveErr = err
 			return m
 		}
+		m.forgotten[card.ID] = true
 	}
-	m.marked[w] = true
+	m.marked[w], m.saveErr = true, nil
 	m.status = w + " will come back for review tomorrow"
 	return m
 }
@@ -288,9 +295,9 @@ func (m Model) sentenceCard() Model {
 		line.WriteString(t.Text)
 	}
 	added, err := m.store.AddSentenceCard(wiki.Word{Chinese: w, Pinyin: gl[0].Pinyin, Meaning: gl[0].English}, line.String(), time.Now())
+	m.saveErr = err // a card that saves clears an earlier failure
 	switch {
-	case err != nil:
-		m.saveErr = err
+	case err != nil: // the error is shown
 	case added:
 		m.status = w + " joins your reviews with this sentence"
 	default:

@@ -83,6 +83,7 @@ type Model struct {
 	cursor  int
 	saved   bool
 	loadErr error
+	saveErr error // the last change couldn't be saved, so it wasn't made
 	width   int
 }
 
@@ -100,7 +101,7 @@ func (m Model) SetSize(w, _ int) Model {
 // Refresh reads the settings.
 func (m Model) Refresh() Model {
 	m.set, m.loadErr = m.store.Settings()
-	m.saved = false
+	m.saved, m.saveErr = false, nil
 	return m
 }
 
@@ -125,15 +126,27 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 }
 
 // step moves the selected setting to its next or previous choice, saves it
-// and puts it into effect.
+// and puts it into effect. A change that can't be saved isn't made, and
+// while the settings can't be read none is saved: it would write the
+// defaults over every other setting.
 func (m Model) step(by int) Model {
+	if m.loadErr != nil {
+		set, err := m.store.Settings()
+		if err != nil {
+			m.saved, m.saveErr = false, fmt.Errorf("the settings couldn't be read, so a change would save over them: %w", err)
+			return m
+		}
+		m.set, m.loadErr = set, nil
+	}
 	o := options[m.cursor]
 	i := slices.Index(o.choices, o.get(m.set))
-	o.set(&m.set, o.choices[(i+by+len(o.choices))%len(o.choices)])
-	if err := m.store.SaveSettings(m.set); err != nil {
-		m.loadErr = err
+	next := m.set
+	o.set(&next, o.choices[(i+by+len(o.choices))%len(o.choices)])
+	if err := m.store.SaveSettings(next); err != nil {
+		m.saved, m.saveErr = false, err
 		return m
 	}
+	m.set, m.saveErr = next, nil
 	ui.Prefs, m.saved = m.set, true
 	m.store.Scheduler = m.set.Scheduler
 	return m
@@ -160,6 +173,9 @@ func (m Model) View() string {
 		fmt.Fprintf(&b, "  %s%-16s %s\n", marker, o.label, strings.Join(choices, ""))
 	}
 	b.WriteString("\n  " + ui.MutedStyle.Render(ui.WrapText(options[m.cursor].help, 72)) + "\n")
+	if m.saveErr != nil {
+		b.WriteString(ui.ErrorStyle.Render(ui.WrapIndent("Could not save the change: "+m.saveErr.Error(), m.width)) + "\n")
+	}
 	if m.saved {
 		b.WriteString(ui.SuccessStyle.Render("  Saved.") + "\n")
 	}

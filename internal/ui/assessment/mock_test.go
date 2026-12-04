@@ -14,6 +14,7 @@ import (
 
 	"github.com/therealsiege/tuilaoshi/internal/assess"
 	"github.com/therealsiege/tuilaoshi/internal/ui/uitest"
+	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
 
 type fakeSpeaker struct{}
@@ -286,4 +287,68 @@ func TestMockScreensFitEightyColumns(t *testing.T) {
 	check("results", d)
 	check("marked", press(d, "k"))
 	check("results pick", press(d, "m"))
+}
+
+// A sitting that can't be saved stays on the results screen, and s saves
+// it again, once (#440).
+func TestASittingThatCantBeSavedIsSavedAgain(t *testing.T) {
+	save := saveMock
+	t.Cleanup(func() { saveMock = save })
+	saveMock = func(*wiki.Store, wiki.MockSitting) error { return errors.New("disk full") }
+	m, _ := mockModel(t, 80, 24, true)
+	m = press(m, "m", "4")
+	for i := 0; m.phase == phaseMock && i < 100; i++ {
+		var cmd tea.Cmd
+		m, cmd = answerRight(t, m)
+		if m.mock.grading {
+			m, _ = m.Update(cmd())
+		}
+	}
+	if m.phase != phaseMockDone || m.mock.saveErr == nil {
+		t.Fatalf("phase %v, save error %v", m.phase, m.mock.saveErr)
+	}
+	if view := m.View(); !strings.Contains(view, "s save again") {
+		t.Errorf("the results don't offer to save again:\n%s", view)
+	}
+	saveMock = save
+	for range 2 { // and only once
+		m = press(m, "s")
+	}
+	saved, err := m.store.MockSittings()
+	if err != nil || len(saved) != 1 || m.mock.saveErr != nil || len(m.mock.sittings) != 1 {
+		t.Errorf("saved again: %d saved (%v), shown %d, error %v", len(saved), err, len(m.mock.sittings), m.mock.saveErr)
+	}
+	if view := m.View(); strings.Contains(view, "s save again") || !strings.Contains(view, "2026-11-26  HSK4") {
+		t.Errorf("after saving:\n%s", view)
+	}
+}
+
+// m or enter on the results of a sitting that couldn't be saved saves it
+// first, and stays on the results while it still can't be.
+func TestLeavingAnUnsavedSittingSavesItFirst(t *testing.T) {
+	save := saveMock
+	t.Cleanup(func() { saveMock = save })
+	saveMock = func(*wiki.Store, wiki.MockSitting) error { return errors.New("disk full") }
+	m, _ := mockModel(t, 80, 24, true)
+	m = press(m, "m", "4")
+	for i := 0; m.phase == phaseMock && i < 100; i++ {
+		var cmd tea.Cmd
+		m, cmd = answerRight(t, m)
+		if m.mock.grading {
+			m, _ = m.Update(cmd())
+		}
+	}
+	if m = press(m, "m"); m.phase != phaseMockDone || m.mock.unsaved == nil {
+		t.Fatalf("m dropped a sitting that still can't be saved: phase %v", m.phase)
+	}
+	if m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter}); cmd != nil || m.mock.unsaved == nil {
+		t.Fatal("enter left a sitting that still can't be saved")
+	}
+	saveMock = save
+	if m = press(m, "m"); m.phase != phaseMockPick {
+		t.Fatalf("m didn't open the level choice once saved: phase %v", m.phase)
+	}
+	if saved, err := m.store.MockSittings(); err != nil || len(saved) != 1 || len(m.mock.sittings) != 1 {
+		t.Errorf("%d saved (%v), %d shown", len(saved), err, len(m.mock.sittings))
+	}
 }

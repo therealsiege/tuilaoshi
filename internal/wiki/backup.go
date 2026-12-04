@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -86,6 +87,9 @@ func (s *Store) Export(dir string) error {
 	if err != nil {
 		return err
 	}
+	if err := dropStaleExports(dir, names); err != nil {
+		return err
+	}
 	updated := map[string]string{}
 	for _, name := range names {
 		body, _, err := s.readDoc(name)
@@ -100,7 +104,7 @@ func (s *Store) Export(dir string) error {
 		}
 	}
 	rows, err := db.Query(`SELECT s.card_id, s.introduced, s.last_reviewed, s.review_interval, s.next_review, s.reps, s.lapses, s.stability, s.difficulty,
-		COALESCE((SELECT MAX(r.at) FROM reviews r WHERE r.card_id = s.card_id), '') FROM schedules s ORDER BY s.card_id`)
+		COALESCE((SELECT r.at FROM reviews r WHERE r.card_id = s.card_id ORDER BY julianday(r.at) DESC, r.id DESC LIMIT 1), '') FROM schedules s ORDER BY s.card_id`)
 	if err != nil {
 		return err
 	}
@@ -131,6 +135,32 @@ func (s *Store) Export(dir string) error {
 		return err
 	}
 	return s.exportReviews(db, filepath.Join(dir, exportReviews))
+}
+
+// dropStaleExports removes from dir the docs an earlier export into it
+// wrote (its updated.yaml lists them) that are gone now, so importing the
+// folder doesn't bring a deleted journey back. Nothing else is touched.
+func dropStaleExports(dir string, names []string) error {
+	data, err := os.ReadFile(filepath.Join(dir, exportUpdated))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("export: %w", err)
+	}
+	var before map[string]string
+	if err := yaml.Unmarshal(data, &before); err != nil {
+		return nil //nolint:nilerr // not an export of ours: leave the folder alone
+	}
+	for name := range before {
+		if slices.Contains(names, name) || !strings.HasSuffix(name, ".yaml") || !filepath.IsLocal(filepath.FromSlash(name)) {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, filepath.FromSlash(name))); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("export: %w", err)
+		}
+	}
+	return nil
 }
 
 func writeExport(dir, name string, body []byte) error {
@@ -266,15 +296,22 @@ func importReviews(tx *sql.Tx, path string) error {
 	if err != nil {
 		return fmt.Errorf("import %s: %w", exportReviews, err)
 	}
+	// A review already here is matched by all its fields, and as many times
+	// as the file has it: two of one card in the same second are both kept,
+	// and importing the same file again adds neither.
+	copies := map[[5]string]int{}
 	for i, r := range records {
 		if i == 0 || len(r) != 5 {
 			continue // the header
 		}
+		key := [5]string(r)
+		copies[key]++
 		var seen int
-		if err := tx.QueryRow(`SELECT count(*) FROM reviews WHERE card_id = ? AND at = ?`, r[0], r[1]).Scan(&seen); err != nil {
+		if err := tx.QueryRow(`SELECT count(*) FROM reviews WHERE card_id = ? AND at = ? AND rating = ? AND interval_was = ? AND interval_now = ?`,
+			r[0], r[1], r[2], r[3], r[4]).Scan(&seen); err != nil {
 			return err
 		}
-		if seen > 0 {
+		if seen >= copies[key] {
 			continue
 		}
 		if _, err := tx.Exec(`INSERT INTO reviews (card_id, at, rating, interval_was, interval_now) VALUES (?, ?, ?, ?, ?)`, r[0], r[1], r[2], r[3], r[4]); err != nil {

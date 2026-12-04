@@ -24,6 +24,7 @@ struct Trail: Decodable, Equatable, Sendable {
     let hp: Int
     let maxHP: Int
     let note: String?
+    let pos: RoadPoint? // where the party is: a rest may carry a collapsed master back
 }
 
 enum TrailChange: Sendable { case pace, rations, rest }

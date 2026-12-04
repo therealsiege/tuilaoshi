@@ -10,6 +10,15 @@ import (
 	"github.com/therealsiege/tuilaoshi/internal/ui/celebrate"
 )
 
+// toCamp shows the dashboard, refreshed, with any milestone reached since
+// the last look celebrated.
+func (m Model) toCamp() Model {
+	m.currentView = ui.ViewDashboard
+	m.dashboard = m.dashboard.Refresh()
+	m.checkCelebrations()
+	return m
+}
+
 // checkCelebrations compares current journey state against previous snapshots
 // and triggers a celebration when a rank-up or boss defeat is detected.
 func (m *Model) checkCelebrations() {
@@ -39,17 +48,17 @@ func (m *Model) checkCelebrations() {
 			}
 		}
 		m.prevBossCount = bossCount
-		m.prevRankName = state.Rank.Name
+		m.prevRank = state.Rank.Level
 		return
 	}
 
-	// Rank change.
-	if state.Rank.Name != m.prevRankName {
+	// Rank gained; one lost (a mastered word failed) is no breakthrough.
+	if state.Rank.Level > m.prevRank {
 		c := celebrate.RankUpCelebration(state.Rank.Name, state.Rank.English)
 		m.celebration = &c
 		ui.Cue(audio.LevelUp)
 		m.celebrationTTL = 3
-		m.prevRankName = state.Rank.Name
+		m.prevRank = state.Rank.Level
 		m.prevBossCount = bossCount
 		return
 	}
@@ -63,7 +72,7 @@ func (m *Model) checkCelebrations() {
 	}
 
 	// Keep snapshots current even when no celebration fires.
-	m.prevRankName = state.Rank.Name
+	m.prevRank = state.Rank.Level
 	m.prevBossCount = bossCount
 	m.prevLevel = state.Level.N
 	m.prevOpenStage = openStage(state)

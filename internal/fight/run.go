@@ -43,7 +43,7 @@ type Run struct {
 	pct        int
 	rng        *rand.Rand
 	session    model.Session
-	reviewed   map[string]bool
+	reviewed   Reviewed
 	saved      bool
 	err        error // the last error saving an answer
 
@@ -149,7 +149,7 @@ func (r *Run) begin() error {
 		err = last(err, ApplyWounds(r.Store, b))
 	}
 	r.session = model.Session{StartedAt: time.Now(), Type: "battle"}
-	r.reviewed, r.saved, r.Last, r.Result, r.Gate = map[string]bool{}, false, nil, nil, nil
+	r.reviewed, r.saved, r.Last, r.Result, r.Gate = Reviewed{}, false, nil, nil, nil
 	r.Phase = ""
 	if r.phased() {
 		r.Phase = PhaseVocabulary

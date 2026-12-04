@@ -1,8 +1,12 @@
 package app
 
 import (
+	"errors"
+	"fmt"
+
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/therealsiege/tuilaoshi/internal/audio"
 	"github.com/therealsiege/tuilaoshi/internal/journey"
 	"github.com/therealsiege/tuilaoshi/internal/ui"
 )
@@ -12,7 +16,7 @@ import (
 // celebrate what it had already reached.
 func (m Model) startJourney() (tea.Model, tea.Cmd) {
 	if st, err := journey.Calculate(m.store); err == nil {
-		m.prevRankName, m.prevLevel, m.prevOpenStage = st.Rank.Name, st.Level.N, openStage(st)
+		m.prevRank, m.prevLevel, m.prevOpenStage = st.Rank.Level, st.Level.N, openStage(st)
 		m.prevBossCount = 0
 		for _, b := range st.Bosses {
 			if b.Defeated {
@@ -35,11 +39,38 @@ func (m Model) enterTown(id string) (tea.Model, tea.Cmd) {
 // before its session ends.
 func (m Model) Leave() Model {
 	m.tts.Stop()
+	audio.StopClip()
 	m.review, m.drill = m.review.Leave(), m.drill.Leave()
 	if m.currentView == ui.ViewBattle {
 		m.battle = m.battle.Leave()
 	}
 	return m
+}
+
+// Quit leaves the screen the game stopped on, as Leave does, and reports
+// what couldn't be saved in the drill, review or battle it was in, so it can
+// be told after the window closes.
+func (m Model) Quit() error {
+	m = m.Leave()
+	errs := []error{m.drill.SaveErr(), m.review.SaveErr()}
+	if m.currentView == ui.ViewBattle {
+		errs = append(errs, m.battle.SaveErr())
+	}
+	if err := errors.Join(errs...); err != nil {
+		return fmt.Errorf("could not save progress: %w", err)
+	}
+	return nil
+}
+
+// leftUnsaved is what the drill or review just left couldn't save, or nil.
+func (m Model) leftUnsaved(left ui.View) error {
+	switch left {
+	case ui.ViewDrill:
+		return m.drill.SaveErr()
+	case ui.ViewReview:
+		return m.review.SaveErr()
+	}
+	return nil
 }
 
 // isInputComposing checks if the current view's input is in Chinese composition mode.

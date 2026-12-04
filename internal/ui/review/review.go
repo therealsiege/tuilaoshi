@@ -171,7 +171,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 				return m.Update(reviewEvalMsg{asked: m.asked, result: result})
 			}
 
-			if key.Matches(msg, m.gkeys.Enter) {
+			if key.Matches(msg, m.gkeys.Enter) && !m.input.Composing() { // composing, enter picks the character
 				answer := m.input.Value()
 				if answer == "" {
 					return m, nil
@@ -244,6 +244,9 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	return m, nil
 }
 
+// SaveErr is the first save that failed since the queue loaded, nil when all were kept.
+func (m Model) SaveErr() error { return m.saveErr }
+
 // noteSaveErr keeps the first failed save so the player sees it.
 func (m *Model) noteSaveErr(err error) {
 	if err != nil && m.saveErr == nil {
@@ -278,7 +281,7 @@ func (m Model) View() string {
 
 		first, last := 0, len(m.items)
 		if room := m.height - 10; m.height > 0 && room < len(m.items) {
-			room = max(room, 3)
+			room = min(max(room, 3), len(m.items))
 			first = min(max(m.cursor-room/2, 0), len(m.items)-room)
 			last = first + room
 		}
@@ -406,6 +409,9 @@ func formatDecomposition(char string) string {
 	}
 	return fmt.Sprintf("  部 %s → %s", strings.Join(parts, " + "), d.Story)
 }
+
+// Typing reports whether the answer box has the keyboard.
+func (m Model) Typing() bool { return m.state == stateDrill }
 
 // InputComposing reports whether the input is in Chinese composition mode.
 func (m Model) InputComposing() bool {

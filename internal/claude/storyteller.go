@@ -66,17 +66,18 @@ func ParseChapter(reply string) (Chapter, error) {
 	field := ""
 	for _, line := range strings.Split(reply, "\n") {
 		line = strings.TrimSpace(line)
+		label, value := replyField(line, "TITLE", "TEXT", "Q", "ENGLISH")
 		switch {
-		case strings.HasPrefix(line, "TITLE:"):
-			field, ch.Title = "title", strings.TrimSpace(strings.TrimPrefix(line, "TITLE:"))
-		case strings.HasPrefix(line, "TEXT:"):
+		case label == "TITLE":
+			field, ch.Title = "title", value
+		case label == "TEXT":
 			field = "text"
-			if v := strings.TrimSpace(strings.TrimPrefix(line, "TEXT:")); v != "" {
-				text = append(text, v)
+			if value != "" {
+				text = append(text, value)
 			}
-		case strings.HasPrefix(line, "Q:"):
+		case label == "Q":
 			field = "question"
-			parts := strings.Split(strings.TrimPrefix(line, "Q:"), "|")
+			parts := splitBars(value)
 			if len(parts) >= 3 {
 				q := Question{Ask: strings.TrimSpace(parts[0])}
 				for _, c := range parts[1:] {
@@ -84,8 +85,8 @@ func ParseChapter(reply string) (Chapter, error) {
 				}
 				ch.Questions = append(ch.Questions, q)
 			}
-		case strings.HasPrefix(line, "ENGLISH:"):
-			field, ch.English = "english", strings.TrimSpace(strings.TrimPrefix(line, "ENGLISH:"))
+		case label == "ENGLISH":
+			field, ch.English = "english", value
 		case line == "":
 		case field == "text":
 			text = append(text, line)
@@ -93,7 +94,7 @@ func ParseChapter(reply string) (Chapter, error) {
 			ch.English += " " + line
 		}
 	}
-	ch.Text = strings.Join(text, "\n")
+	ch.Text, ch.English = strings.Join(text, "\n"), strings.TrimSpace(ch.English)
 	if ch.Text == "" {
 		return Chapter{}, errors.New("the storyteller said nothing")
 	}

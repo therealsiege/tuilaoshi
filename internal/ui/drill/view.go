@@ -90,8 +90,8 @@ func (m Model) View() string {
 			b.WriteString(ui.SuccessStyle.Render(
 				m.encounter.Demon.English + " defeated!"))
 		}
-		b.WriteString("\n\n  ")
-		b.WriteString(m.feedback)
+		b.WriteString("\n\n")
+		b.WriteString(ui.WrapIndent(m.feedback, m.width))
 		if m.current < len(m.cards) {
 			if line := formatDecomposition(m.cards[m.current].Chinese); line != "" {
 				b.WriteString("\n\n")

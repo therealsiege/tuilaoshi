@@ -152,7 +152,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			m.state = stateDone
 			return m, nil
 		}
-		m.saveErr = nil
+		m.err, m.saveErr = nil, nil
 		due = askable(due, m.mode)
 		if len(due) == 0 { // practise the words being studied, or the first new ones
 			m.cards, m.err = m.store.StudyPool(time.Now(), drillPractice)
@@ -262,7 +262,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 				return m.Update(evalResultMsg{asked: m.asked, result: result})
 			}
 
-			if key.Matches(msg, m.gkeys.Enter) {
+			if key.Matches(msg, m.gkeys.Enter) && !m.input.Composing() { // composing, enter picks the character
 				answer := m.input.Value()
 				if answer == "" {
 					return m, nil
@@ -373,12 +373,18 @@ func exactChinese(card model.Card, answer string, mode model.DrillMode) (model.D
 	return model.DrillResult{Correct: true, Score: 5, Feedback: "完全正确！Exactly right: " + card.Chinese}, true
 }
 
+// SaveErr is the first save that failed this drill, nil when all were kept.
+func (m Model) SaveErr() error { return m.saveErr }
+
 // noteSaveErr keeps the first failed save so the player sees it.
 func (m *Model) noteSaveErr(err error) {
 	if err != nil && m.saveErr == nil {
 		m.saveErr = err
 	}
 }
+
+// Typing reports whether the answer box has the keyboard.
+func (m Model) Typing() bool { return m.state == statePrompt }
 
 // InputComposing reports whether the input is in Chinese composition mode.
 func (m Model) InputComposing() bool {

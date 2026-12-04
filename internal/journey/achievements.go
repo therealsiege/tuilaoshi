@@ -23,23 +23,18 @@ const (
 // studyStats is what the achievements are earned from.
 type studyStats struct {
 	mastered, totalReviewed, streak int
-	noLeech                         int         // characters mastered never answered "again"
-	habits                          wiki.Habits // when and how the reviews were given
-	chars                           charSets    // what the character pages say
+	noLeech                         int            // characters mastered never answered "again"
+	habits                          wiki.Habits    // when and how the reviews were given
+	chars                           charSets       // what the character pages say
+	cleared                         map[int]string // stages cleared: number -> date
 }
 
 // buildAchievements computes all achievements from study metrics.
 func buildAchievements(st studyStats) []Achievement {
 	mastered, totalReviewed, streak := st.mastered, st.totalReviewed, st.streak
-	// Tribulation is derived from mastered chars for journey achievements.
-	// We approximate: 81 tribulations over ~5000 chars total mastery.
-	tribulation := 0
-	if mastered > 0 {
-		tribulation = (mastered * 81) / 5000
-		if tribulation > 81 {
-			tribulation = 81
-		}
-	}
+	// The journey achievements are earned by clearing the stage where the
+	// story happens (content/tribulations.yaml, companions.yaml).
+	passed := func(stage int) bool { _, ok := st.cleared[stage]; return ok }
 
 	achievements := []Achievement{
 		// ── Literacy milestones ──────────────────────────────────────
@@ -218,7 +213,7 @@ func buildAchievements(st studyStats) []Achievement {
 			Chinese:  "解放悟空",
 			Desc:     "Reached Five Elements Mountain -- Sun Wukong joins your party",
 			Icon:     "M",
-			Earned:   tribulation >= 20,
+			Earned:   passed(8),
 			Category: "journey",
 		},
 		{
@@ -226,7 +221,7 @@ func buildAchievements(st studyStats) []Achievement {
 			Chinese:  "收服八戒",
 			Desc:     "Passed Gao Village -- Zhu Bajie joins your party",
 			Icon:     "P",
-			Earned:   tribulation >= 40,
+			Earned:   passed(12),
 			Category: "journey",
 		},
 		{
@@ -234,7 +229,7 @@ func buildAchievements(st studyStats) []Achievement {
 			Chinese:  "渡过流沙河",
 			Desc:     "Crossed the Flowing Sands River -- Sha Wujing joins your party",
 			Icon:     "~",
-			Earned:   tribulation >= 50,
+			Earned:   passed(16),
 			Category: "journey",
 		},
 		{
@@ -242,7 +237,7 @@ func buildAchievements(st studyStats) []Achievement {
 			Chinese:  "火焰山过",
 			Desc:     "Passed the Flaming Mountains with the Banana Leaf Fan",
 			Icon:     "F",
-			Earned:   tribulation >= 60,
+			Earned:   passed(52),
 			Category: "journey",
 		},
 		{
@@ -250,7 +245,7 @@ func buildAchievements(st studyStats) []Achievement {
 			Chinese:  "通天河渡",
 			Desc:     "Crossed the final great river before Spirit Mountain",
 			Icon:     "H",
-			Earned:   tribulation >= 70,
+			Earned:   passed(80),
 			Category: "journey",
 		},
 		{
@@ -258,7 +253,7 @@ func buildAchievements(st studyStats) []Achievement {
 			Chinese:  "大雷音寺",
 			Desc:     "Completed all 81 tribulations -- you stand before the Buddha",
 			Icon:     "T",
-			Earned:   tribulation >= 81,
+			Earned:   passed(81),
 			Category: "journey",
 		},
 		{
@@ -326,7 +321,7 @@ func buildAchievements(st studyStats) []Achievement {
 			Chinese:  "半途不废",
 			Desc:     "Past the halfway point of 81 tribulations -- no turning back",
 			Icon:     "H",
-			Earned:   tribulation >= 41,
+			Earned:   passed(41),
 			Hidden:   true,
 			Category: "journey",
 		},
@@ -366,7 +361,7 @@ func buildAchievements(st studyStats) []Achievement {
 			Chinese:  "取经人",
 			Desc:     "Reach the final tribulation -- the end is in sight",
 			Icon:     "S",
-			Earned:   tribulation >= 81,
+			Earned:   passed(81),
 			Hidden:   true,
 			Category: "journey",
 		},
@@ -384,7 +379,7 @@ func buildAchievements(st studyStats) []Achievement {
 			Chinese:  "八十一难",
 			Desc:     "Complete all 81 tribulations -- the full ordeal endured",
 			Icon:     "8",
-			Earned:   tribulation >= 81,
+			Earned:   passed(81),
 			Hidden:   true,
 			Category: "journey",
 		},

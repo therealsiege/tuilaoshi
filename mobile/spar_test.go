@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -136,5 +138,63 @@ func TestSparringIsAnIdiomDuel(t *testing.T) {
 	}
 	if w, err := c.store.Wallet(); err != nil || w.Tongqian != 21 {
 		t.Errorf("paid twice: %+v %v", w, err)
+	}
+}
+
+// Leaving a duel while the referee thinks (SparEnd on the duel the move
+// was asked of) saves it then; the move's late answer is dropped, not
+// saved and paid as well.
+func TestAMoveAnsweredAfterTheDuelWasLeftIsDropped(t *testing.T) {
+	c := openCore(t)
+	srv := claudetest.New(t,
+		"VALID: yes\nNOTE: Start with 意.\nPLAYED: none\nREPLY: 一心一意 | yī xīn yī yì | wholeheartedly",
+		"VALID: yes\nNOTE: Good.\nPLAYED: 意气风发 | yì qì fēng fā | high-spirited\nREPLY: none")
+	start, err := c.SparStart(srv.URL, "tok", "孙悟空")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SparEnd(start); err != nil {
+		t.Fatal(err)
+	}
+	before, err := c.store.Wallet()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d, err := c.SparPlay(srv.URL, "tok", start, "意气风发"); err == nil {
+		t.Errorf("a move on a duel that was left: %s", d)
+	}
+	if w, err := c.store.Wallet(); err != nil || w != before {
+		t.Errorf("a duel that was left paid: %+v, was %+v (%v)", w, before, err)
+	}
+	if n := len(srv.Requests()); n != 1 {
+		t.Errorf("%d calls to the referee", n)
+	}
+}
+
+// A move that finished the duel saved it; SparEnd on the duel as it was
+// before the move (the screen left as the answer came) saves nothing more.
+func TestADuelFinishedByAMoveIsntSavedAgainOnLeaving(t *testing.T) {
+	c := openCore(t)
+	srv := claudetest.New(t,
+		"VALID: yes\nNOTE: Start with 意.\nPLAYED: none\nREPLY: 一心一意 | yī xīn yī yì | wholeheartedly",
+		"VALID: no\nNOTE: Not a real idiom.\nPLAYED: none\nREPLY: none",
+		"VALID: yes\nNOTE: Good.\nPLAYED: 意气风发 | yì qì fēng fā | high-spirited\nREPLY: none")
+	start, err := c.SparStart(srv.URL, "tok", "孙悟空")
+	if err != nil {
+		t.Fatal(err)
+	}
+	miss, err := c.SparPlay(srv.URL, "tok", start, "意思意思")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := decode[duelJSON](t)(c.SparPlay(srv.URL, "tok", miss, "意气风发")); !d.Over {
+		t.Fatalf("the duel should be won: %+v", d)
+	}
+	if err := c.SparEnd(miss); err != nil {
+		t.Fatal(err)
+	}
+	files, err := os.ReadDir(filepath.Join(c.progress, "pages", "sessions"))
+	if err != nil || len(files) != 1 {
+		t.Errorf("%d sessions saved (%v)", len(files), err)
 	}
 }

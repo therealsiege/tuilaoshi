@@ -93,10 +93,11 @@ func (m Model) scrolled(page string) string {
 		return page
 	}
 	head, body := lines[:2], lines[2:]
-	room := m.height - len(head) - 1
+	room := max(m.height-len(head)-1, 0) // a window a line or two tall has room only for the title
 	top := min(m.scroll, len(body)-room)
 	more := fmt.Sprintf("  ↑↓ scroll · line %d of %d · w the web · esc back", top+1, len(body))
-	return strings.Join(append(append(head, body[top:top+room]...), ui.HelpStyle.UnsetMarginTop().Render(more)), "\n")
+	shown := append(append(head, body[top:top+room]...), ui.HelpStyle.UnsetMarginTop().Render(more))
+	return strings.Join(shown[:min(len(shown), m.height)], "\n")
 }
 
 // pair puts two boxes side by side, or one above the other when the
@@ -218,8 +219,7 @@ func (m Model) renderWeekActivity() string {
 				}
 				if level >= row {
 					line += ui.SuccessStyle.Render(bars[7]) + "  "
-				} else if level == row-1 && d.CardsReviewed > 0 {
-					frac := d.CardsReviewed * maxHeight % maxCards
+				} else if frac := d.CardsReviewed * maxHeight % maxCards; level == row-1 && frac > 0 {
 					barIdx := frac * 7 / maxCards
 					if barIdx > 7 {
 						barIdx = 7
@@ -232,12 +232,10 @@ func (m Model) renderWeekActivity() string {
 			lines = append(lines, line)
 		}
 
-		// Day labels
+		// Day labels, each from the day its counts are
 		dayLine := "  "
-		now := time.Now()
-		for i := 0; i < 7; i++ {
-			day := now.AddDate(0, 0, i-6)
-			dayLine += day.Format("Mo") + " "
+		for _, d := range m.week {
+			dayLine += weekday(d.Date) + " "
 		}
 		lines = append(lines, ui.MutedStyle.Render(dayLine))
 
@@ -250,6 +248,16 @@ func (m Model) renderWeekActivity() string {
 	}
 
 	return lipgloss.JoinVertical(lipgloss.Left, lines...)
+}
+
+// weekday labels a day such as "2026-12-04" by its weekday in two letters,
+// "Fr"; a date it can't read is left blank.
+func weekday(date string) string {
+	day, err := time.Parse(time.DateOnly, date)
+	if err != nil {
+		return "  "
+	}
+	return day.Format("Mon")[:2]
 }
 
 func (m Model) renderSRSDistribution() string {
@@ -397,13 +405,9 @@ func (m Model) renderStreak() string {
 
 // miniBar renders a small horizontal bar for distribution displays.
 func miniBar(count, maxWidth int) string {
-	if count == 0 {
-		return ui.MutedStyle.Render(strings.Repeat("░", 1))
-	}
-	// Scale: use log-ish scaling for visual clarity
-	width := count
-	if width > maxWidth {
-		width = maxWidth
+	width := min(count, maxWidth)
+	if width <= 0 {
+		return ui.MutedStyle.Render(strings.Repeat("░", maxWidth)) // as wide as the rest, so the counts line up
 	}
 	return ui.SuccessStyle.Render(strings.Repeat("█", width)) +
 		ui.MutedStyle.Render(strings.Repeat("░", maxWidth-width))
@@ -413,6 +417,7 @@ func miniBar(count, maxWidth int) string {
 func (m Model) SetSize(w, h int) Model {
 	m.width = w
 	m.height = h
+	m.scroll = min(m.scroll, m.lastScroll()) // a taller window has less to scroll
 	return m
 }
 

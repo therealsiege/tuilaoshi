@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/charmbracelet/lipgloss"
+
 	"github.com/therealsiege/tuilaoshi/internal/ui"
 	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
@@ -42,7 +44,7 @@ func (m Model) viewList() string {
 	}
 	first, last := 0, len(m.items)
 	if room := m.height - 13; m.height > 0 && room < len(m.items) {
-		room = max(room, 3)
+		room = min(max(room, 3), len(m.items)) // never more rows than items
 		first = min(max(m.listCursor-room/2, 0), len(m.items)-room)
 		last = first + room
 	}
@@ -81,27 +83,10 @@ func (m Model) TextView(help string) string {
 	b.WriteString(ui.SubtitleStyle.Render("  " + m.title))
 	b.WriteString("\n\n")
 
-	first, last := m.window()
-	sel := place{-1, -1}
-	if len(m.words) > 0 {
-		sel = m.words[m.cursor]
-	}
-	for li := first; li < last; li++ {
-		b.WriteString("  ")
-		for ti, t := range m.lines[li] {
-			switch {
-			case li == sel.line && ti == sel.tok:
-				b.WriteString(ui.SelectedStyle.Render(t.Text))
-			case t.Word && m.marked[t.Text]:
-				b.WriteString(ui.WarningStyle.Render(t.Text))
-			default:
-				b.WriteString(ui.ChineseStyle.Render(t.Text))
-			}
-		}
-		b.WriteString("\n")
-		if m.showPinyin && li < len(m.pinyin) && m.pinyin[li] != "" {
-			b.WriteString("  " + ui.Pinyin(m.pinyin[li]) + "\n")
-		}
+	rows, sel := m.textRows()
+	first, last := m.window(len(rows), sel)
+	for _, r := range rows[first:last] {
+		b.WriteString(r + "\n")
 	}
 	b.WriteString("\n")
 	b.WriteString(ui.Divider(40))
@@ -112,27 +97,54 @@ func (m Model) TextView(help string) string {
 	return b.String()
 }
 
-// window picks the text lines that fit on screen around the selected word.
-func (m Model) window() (first, last int) {
-	rows := m.height - 16
-	if rows < 6 {
-		rows = 6
-	}
-	if len(m.lines) <= rows {
-		return 0, len(m.lines)
-	}
-	line := 0
+// textRows lays the open text out in screen rows, each text line wrapped
+// to the window between words (with its pinyin under it, wrapped too),
+// and says which row holds the selected word.
+func (m Model) textRows() (rows []string, sel int) {
+	width := m.width - 4 // the indent and a margin; 0 or less is unwrapped
+	at := place{-1, -1}
 	if len(m.words) > 0 {
-		line = m.words[m.cursor].line
+		at = m.words[m.cursor]
 	}
-	first = line - rows/2
-	if first < 0 {
-		first = 0
+	for li, toks := range m.lines {
+		var row strings.Builder
+		cols := 0
+		for ti, t := range toks {
+			w := lipgloss.Width(t.Text)
+			if width > 0 && cols > 0 && cols+w > width && !ui.Hangs(t.Text) {
+				rows = append(rows, "  "+row.String())
+				row.Reset()
+				cols = 0
+			}
+			switch {
+			case li == at.line && ti == at.tok:
+				sel = len(rows)
+				row.WriteString(ui.SelectedStyle.Render(t.Text))
+			case t.Word && m.marked[t.Text]:
+				row.WriteString(ui.WarningStyle.Render(t.Text))
+			default:
+				row.WriteString(ui.ChineseStyle.Render(t.Text))
+			}
+			cols += w
+		}
+		rows = append(rows, "  "+row.String())
+		if m.showPinyin && li < len(m.pinyin) && m.pinyin[li] != "" {
+			for _, p := range ui.WrapDisplay(m.pinyin[li], width) {
+				rows = append(rows, "  "+ui.Pinyin(p))
+			}
+		}
 	}
-	if first+rows > len(m.lines) {
-		first = len(m.lines) - rows
+	return rows, sel
+}
+
+// window picks the rows of n that fit on screen around row sel.
+func (m Model) window(n, sel int) (first, last int) {
+	room := max(m.height-16, 6)
+	if n <= room {
+		return 0, n
 	}
-	return first, first + rows
+	first = min(max(sel-room/2, 0), n-room)
+	return first, first + room
 }
 
 // viewGloss shows the selected word's pinyin and meanings.
@@ -159,7 +171,7 @@ func (m Model) viewGloss() string {
 	b.WriteString("\n")
 	if en := m.currentEnglish(); en != "" {
 		if m.showEnglish {
-			b.WriteString(ui.MutedStyle.Render("  "+en) + "\n")
+			b.WriteString(ui.MutedStyle.Render(ui.WrapIndent(en, m.width)) + "\n")
 		} else {
 			hint := "  e: show this line in English"
 			if m.chapterOpen {
@@ -175,7 +187,7 @@ func (m Model) viewGloss() string {
 		b.WriteString(ui.MutedStyle.Render("  y: pinyin under every line") + "\n")
 	}
 	if m.status != "" {
-		b.WriteString(ui.MutedStyle.Render("  " + m.status))
+		b.WriteString(ui.MutedStyle.Render(ui.WrapIndent(m.status, m.width)))
 		b.WriteString("\n")
 	}
 	return b.String()

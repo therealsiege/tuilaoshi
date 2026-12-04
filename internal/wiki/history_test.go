@@ -208,3 +208,113 @@ func TestReviewingAKnownWordIsNoNewWord(t *testing.T) {
 		t.Errorf("after a new word: learned %d %v, want 1", today.Learned, err)
 	}
 }
+
+// pacific is a learner's zone far from UTC. The iPhone stamped its answers
+// in UTC before #92, and answers synced from another device or made abroad
+// carry other offsets: review times compare by the clock, not as text.
+var pacific = time.FixedZone("UTC-8", -8*60*60)
+
+func TestAnswersStampedInUTCCountOnTheirOwnDay(t *testing.T) {
+	store := newTestStore(t)
+	cards, err := store.DrillableCards()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rice := findCard(t, cards, "vocabulary/food.md#米饭")
+	rice.ReviewInterval = 0                                         // a new word
+	lastNight := time.Date(2026, 12, 3, 22, 0, 0, 0, pacific).UTC() // 2026-12-04T06:00:00Z
+	if err := store.RecordReview(&rice, model.DiffGood, lastNight); err != nil {
+		t.Fatal(err)
+	}
+
+	today := time.Date(2026, 12, 4, 9, 0, 0, 0, pacific)
+	if learned, err := store.firstReviewedToday(today); err != nil || learned != 0 {
+		t.Errorf("a word learned last night counts %d against today's new words (%v), want 0", learned, err)
+	}
+	midnight := time.Date(2026, 12, 4, 0, 0, 0, 0, pacific)
+	if _, total, err := store.ReviewsBetween(midnight, midnight.AddDate(0, 0, 1)); err != nil || total != 0 {
+		t.Errorf("today has %d answers (%v), want 0", total, err)
+	}
+	if _, total, err := store.ReviewsBetween(midnight.AddDate(0, 0, -1), midnight); err != nil || total != 1 {
+		t.Errorf("yesterday has %d answers (%v), want 1", total, err)
+	}
+}
+
+func TestTheLatestAnswerIsLatestByTheClock(t *testing.T) {
+	store := newTestStore(t)
+	// The iPhone answers at 21:00 (stamped in UTC: 2026-11-03T05:00:00Z),
+	// then the Mac at 22:00 (stamped 2026-11-02T22:00:00-08:00).
+	nine := time.Date(2026, 11, 2, 21, 0, 0, 0, pacific)
+	review(t, store, "vocabulary/food.md#米饭", model.DiffGood, nine.UTC())
+	review(t, store, "vocabulary/food.md#米饭", model.DiffGood, nine.Add(time.Hour))
+
+	// Another device's answer at 21:30 is older than this device's last.
+	db, err := store.progress()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback() //nolint:errcheck // read-only
+	if newerSchedule(tx, "vocabulary/food.md#米饭", "2026-11-02", nine.Add(30*time.Minute).Format(time.RFC3339)) {
+		t.Error("an answer at 21:30 replaced the schedule of an answer at 22:00")
+	}
+}
+
+// A later answer on a device in another time zone wins, even though its
+// local date is earlier: the Mac in UTC+8 answers on 12-05 at 01:00
+// (12-04T17:00Z), the iPhone in UTC-5 on 12-04 at 20:00 (12-05T01:00Z).
+// An earlier answer from there still loses.
+func TestALaterAnswerInAnotherZoneIsNewer(t *testing.T) {
+	store := newTestStore(t)
+	shanghai := time.FixedZone("UTC+8", 8*60*60)
+	review(t, store, "vocabulary/food.md#米饭", model.DiffGood, time.Date(2026, 12, 5, 1, 0, 0, 0, shanghai))
+
+	db, err := store.progress()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback() //nolint:errcheck // read-only
+	if !newerSchedule(tx, "vocabulary/food.md#米饭", "2026-12-04", "2026-12-05T01:00:00Z") {
+		t.Error("an answer at 01:00Z lost to an answer at 17:00Z the day before")
+	}
+	if newerSchedule(tx, "vocabulary/food.md#米饭", "2026-12-04", "2026-12-04T09:00:00Z") {
+		t.Error("an answer at 09:00Z replaced an answer at 17:00Z")
+	}
+	// An answer stamped weeks before its date (a date set from a page) doesn't decide.
+	if !newerSchedule(tx, "vocabulary/food.md#米饭", "2026-12-06", "2026-11-01T09:00:00Z") {
+		t.Error("a schedule from a later day lost because its last answer was weeks old")
+	}
+}
+
+// Marking words known is all or nothing: when the study record can't be
+// read, no word is marked, so "Could not mark them known" is true and a
+// retry starts clean.
+func TestMarkKnownMarksNothingWhenItFails(t *testing.T) {
+	store := newTestStore(t)
+	now := time.Date(2026, 11, 25, 9, 0, 0, 0, time.Local)
+	if err := store.writeDoc(studyFile, []byte("assessed: [not, a, date\n")); err != nil {
+		t.Fatal(err)
+	}
+	cards, err := store.DrillableCards()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.MarkKnown(cards, now); err == nil {
+		t.Fatal("marked known over a study record that can't be read")
+	}
+	db, err := store.progress()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var marked int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM schedules`).Scan(&marked); err != nil || marked != 0 {
+		t.Errorf("%d cards scheduled after a failed mark %v", marked, err)
+	}
+}

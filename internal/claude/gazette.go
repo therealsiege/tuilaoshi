@@ -43,11 +43,8 @@ func ParseGazette(reply string) (zh, en string, err error) {
 	field := ""
 	for _, line := range strings.Split(reply, "\n") {
 		line = strings.TrimSpace(line)
-		switch {
-		case strings.HasPrefix(line, "TEXT:"):
-			field, line = "text", strings.TrimSpace(strings.TrimPrefix(line, "TEXT:"))
-		case strings.HasPrefix(line, "ENGLISH:"):
-			field, line = "english", strings.TrimSpace(strings.TrimPrefix(line, "ENGLISH:"))
+		if label, value := replyField(line, "TEXT", "ENGLISH"); label != "" {
+			field, line = strings.ToLower(label), value
 		}
 		switch {
 		case line == "":

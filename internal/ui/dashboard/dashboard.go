@@ -28,7 +28,9 @@ type Model struct {
 	shields      int                // streak shields held
 	missed       int                // words missed this week, which wake the Inner Demon
 	note         string             // what the last key did, when it did nothing
+	unsaved      error              // what the screen just left couldn't save; shown until a key
 	newWords     int                // frequency words that joined the reviews today
+	refreshedOn  string             // the day of the last Refresh, so a new day starts its own count
 	paused       string             // why new frequency words are waiting, or ""
 	newToday     wiki.NewWordsToday // today's new words: allowed, learned, left (gentle start)
 	assessed     bool               // the level check has been taken
@@ -39,6 +41,7 @@ type Model struct {
 	gazetteOpen  bool               // the gazette is being read
 	gazetteEN    bool               // its English is shown, when the window holds one at a time
 	gazetteTop   int                // its first line shown, when scrolled
+	gazetteAsks  int                // Claude asked to print, so a late reply is told apart
 	printing     bool               // Claude is writing this week's issue
 	now          func() time.Time   // the clock, fixed in tests
 	due          int
@@ -59,6 +62,13 @@ func New(store *wiki.Store, tts *audio.Client) Model {
 	}
 }
 
+// Unsaved tells, at camp, what the screen just left couldn't save, until
+// the next key.
+func (m Model) Unsaved(err error) Model {
+	m.unsaved = err
+	return m
+}
+
 func (m Model) Init() tea.Cmd {
 	return func() tea.Msg {
 		return refreshMsg{}
@@ -76,6 +86,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		return m.onGazette(msg), nil
 
 	case tea.KeyMsg:
+		m.unsaved = nil
 		if m.gazetteOpen {
 			return m.updateGazette(msg), nil
 		}
@@ -178,6 +189,9 @@ func (m Model) Refresh() Model {
 	m.xp = m.store.TotalXP()
 	m.wallet, walletErr = m.store.Wallet()
 	m.bounties, m.shields, bountyErr = m.store.Bounties(m.now())
+	if day := m.now().Format("2006-01-02"); day != m.refreshedOn {
+		m.refreshedOn, m.newWords, m.paused = day, 0, ""
+	}
 	if n, err := m.store.IntroduceFrequency(ui.Prefs.NewWords, m.now()); err != nil {
 		bountyErr = err
 	} else if n > 0 {

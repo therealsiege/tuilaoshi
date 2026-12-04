@@ -13,6 +13,9 @@ func TestSyllables(t *testing.T) {
 		"yìdiǎnr":                   {"yì", "diǎn", "r"},
 		"Mary hé lǜchá":             {"hé", "lǜ", "chá"}, // Mary isn't pinyin
 		"Zhōngguó-rén, xuésheng ma": {"Zhōng", "guó", "rén", "xué", "sheng", "ma"},
+		"I live in Běijīng":         {"Běi", "jīng"}, // i, u and ü finals are written yi, wu, yu alone
+		"ui and ing, ong":           nil,
+		"ài ǒu ér è":                {"ài", "ǒu", "ér", "è"},
 	}
 	for in, want := range cases {
 		if got := Syllables(in); !reflect.DeepEqual(got, want) {

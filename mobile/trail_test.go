@@ -204,3 +204,37 @@ func TestACollapsedMasterMeetsNoSoldierWhereHeFell(t *testing.T) {
 		t.Errorf("collapsed stepping into the wild: %+v", o)
 	}
 }
+
+func TestARestThatCollapsesTheMasterMovesTheParty(t *testing.T) {
+	c, _ := openRoad(t)
+	start := point{c.walk.Region.Start.X, c.walk.Region.Start.Y}
+	c.walk.Pos.X -= 3
+	c.walk.Trail.Health[journey.Master], c.walk.Trail.Food, c.walk.Trail.Water = 10, 0, 0
+	tr := must[trailState](t)(c.Rest())
+	if !strings.Contains(tr.Note, "collapses") || tr.Pos != start {
+		t.Errorf("a starving rest: note %q at %v, want carried back to %v", tr.Note, tr.Pos, start)
+	}
+}
+
+// A crossing the purse can't pay for is refused, to choose again: walking on
+// doesn't cross it.
+func TestACrossingThatCantBePaidForIsChosenAgain(t *testing.T) {
+	fixRolls(t, never, never)
+	c, rm := openRoad(t)
+	if w, err := c.store.Wallet(); err != nil || w.Tongqian >= 10 {
+		t.Fatalf("purse %+v %v: want under 10 铜钱 for the boatman", w, err)
+	}
+	cr := rm.Crossing
+	c.walk.Pos.X, c.walk.Pos.Y = cr.X+1, cr.Y
+	step(t, c, -1, 0)
+	if _, err := c.Choose(1); err == nil { // pay a boatman
+		t.Error("an unpaid boatman was taken")
+	}
+	if _, err := c.WalkOn(); err == nil || c.walk.HasCrossed() {
+		t.Fatalf("walked on across an unpaid crossing: %v", err)
+	}
+	must[roadEvent](t)(c.Choose(2)) // wait a day
+	if on := must[stepOutcome](t)(c.WalkOn()); !c.walk.HasCrossed() {
+		t.Errorf("waiting a day should cross: %+v", on)
+	}
+}

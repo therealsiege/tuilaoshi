@@ -78,7 +78,9 @@ var finals = map[string]bool{
 // valid reports whether a plain lower-case string is a pinyin syllable.
 func valid(s string) bool {
 	if finals[s] {
-		return s != "v" && s != "ve" && s != "van" && s != "vn"
+		// Alone, only a, o and e finals are written bare: i, u and ü ones
+		// take y or w (yi, yin, wu, wo, yu), so "in" and "ui" are English.
+		return startsWithVowel(s) && s != "ong"
 	}
 	for _, in := range initials {
 		if f, ok := strings.CutPrefix(s, in); ok && finals[f] && f != "er" {

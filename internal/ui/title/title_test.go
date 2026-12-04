@@ -81,3 +81,50 @@ func TestContinueAndLoad(t *testing.T) {
 		t.Fatalf("loading the older journey: started %v, save %q", isStarted(cmd), store.Save)
 	}
 }
+
+// Deleting the last journey goes back to a menu whose cursor is on New, not
+// on whatever choice now sits where Load was (Quit), so enter doesn't quit.
+func TestDeletingTheLastJourneyLeavesTheCursorOnNew(t *testing.T) {
+	store := uitest.Wiki(t, nil)
+	if _, err := store.NewSave("only", day.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	m := titleFor(t, store)
+	m, _ = m.Update(down)
+	m, _ = m.Update(down) // Load
+	m, _ = m.Update(enter)
+	m, _ = m.Update(press("d"))
+	m, _ = m.Update(press("d"))
+	if m.screen != screenMenu || len(m.saves) != 0 {
+		t.Fatalf("after deleting the only journey: screen %v, %d saves", m.screen, len(m.saves))
+	}
+	if m.menu[m.cursor] != choiceNew {
+		t.Fatalf("cursor on %v, want New", m.menu[m.cursor])
+	}
+	if _, cmd := m.Update(enter); cmd != nil {
+		if _, quit := cmd().(tea.QuitMsg); quit {
+			t.Fatal("enter quits the game")
+		}
+	}
+}
+
+// A second enter on the name, arriving before the app has switched to the
+// started journey (a double press, or key repeat), doesn't start another.
+func TestADoubleEnterOnTheNameStartsOneJourney(t *testing.T) {
+	m := titleFor(t, uitest.Wiki(t, nil))
+	m, _ = m.Update(enter)
+	m, first := m.Update(enter)
+	m, second := m.Update(enter)
+	if !isStarted(first) || isStarted(second) {
+		t.Errorf("started on the first enter %v, again on the second %v", isStarted(first), isStarted(second))
+	}
+	if saves, err := m.store.Saves(); err != nil || len(saves) != 1 {
+		t.Fatalf("a double enter made %d journeys (%v), want 1", len(saves), err)
+	}
+	// Back on the title later, it works again (the cursor stays on New).
+	m = m.Refresh()
+	m, _ = m.Update(enter)
+	if m.screen != screenName {
+		t.Errorf("the title after a refresh doesn't take keys: screen %d", m.screen)
+	}
+}

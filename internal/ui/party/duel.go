@@ -25,6 +25,7 @@ type duel struct {
 }
 
 type duelMsg struct {
+	of      *duel // the duel it answers
 	turn    claude.IdiomTurn
 	attempt string
 	hint    bool
@@ -61,19 +62,24 @@ func (m *Model) move(attempt string, hint bool) tea.Cmd {
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
 		turn, err := mover(ctx, name, chain, attempt, hint)
-		return duelMsg{turn, attempt, hint, err}
+		return duelMsg{d, turn, attempt, hint, err}
 	}
 }
 
 // onDuel applies the referee's answer.
 func (m Model) onDuel(msg duelMsg) Model {
 	d := m.duel
-	if d == nil {
-		return m
+	if d == nil || msg.of != d {
+		return m // that duel was left while the referee thought
 	}
 	d.waiting = false
 	if msg.err != nil {
 		d.Note = "Couldn't reach Claude: " + msg.err.Error()
+		if len(d.Chain) == 0 {
+			// The opener failed: end the duel, as a talk ends, or the
+			// learner's first idiom would be taken for the opener.
+			m.note, m.duel = d.Note, nil
+		}
 		return m
 	}
 	if err := d.Apply(m.store, msg.turn, msg.attempt, msg.hint, time.Now()); err != nil {
