@@ -47,8 +47,14 @@ func (s *Store) WriteSession(sess model.Session) error {
 		return fmt.Errorf("create sessions dir: %w", err)
 	}
 
-	// Sessions started in the same second get their own files.
-	base := sess.StartedAt.Format("2006-01-02-150405")
+	// The file's name dates the session, and it counts on the day it ended,
+	// as its coins do: a screen left open overnight began the day before.
+	// Sessions ended in the same second get their own files.
+	at := sess.EndedAt
+	if at.IsZero() {
+		at = sess.StartedAt
+	}
+	base := at.Format("2006-01-02-150405")
 	path := filepath.Join(sessDir, base+".md")
 	for n := 2; ; n++ {
 		if _, err := os.Stat(path); os.IsNotExist(err) {
