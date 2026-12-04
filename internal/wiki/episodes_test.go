@@ -3,6 +3,7 @@ package wiki
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 	"unicode/utf16"
@@ -128,5 +129,29 @@ func TestSubtitlesInAnyEncodingAreRead(t *testing.T) {
 		if filepath.Ext(ep.Source) == "" && ep.Title != "西游记" {
 			t.Errorf("%s: title %q", ep.Source, ep.Title)
 		}
+	}
+}
+
+func TestCoursesWithBracketsInTheirPathAreRead(t *testing.T) {
+	const srt = "1\n00:00:01,000 --> 00:00:02,000\n你好\n"
+	store := NewStore(filepath.Join(t.TempDir(), "My [Wiki]"))
+	for _, course := range []string{"Course [L1]", "Plain"} {
+		for _, ep := range []string{"01 [intro]", "02"} {
+			dir := filepath.Join(store.Dir, PrivateCoursesDir, course, "episodes", ep)
+			if err := os.MkdirAll(dir, 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "zh.srt"), []byte(srt), 0644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	eps, err := store.CourseEpisodes()
+	var got []string
+	for _, ep := range eps {
+		got = append(got, ep.Source)
+	}
+	if err != nil || strings.Join(got, ",") != "01 [intro],02,01 [intro],02" {
+		t.Errorf("episodes %q, %v", got, err)
 	}
 }
