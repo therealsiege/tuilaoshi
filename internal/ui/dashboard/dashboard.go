@@ -39,6 +39,7 @@ type Model struct {
 	gazetteOpen  bool               // the gazette is being read
 	gazetteEN    bool               // its English is shown, when the window holds one at a time
 	gazetteTop   int                // its first line shown, when scrolled
+	gazetteAsks  int                // Claude asked to print, so a late reply is told apart
 	printing     bool               // Claude is writing this week's issue
 	now          func() time.Time   // the clock, fixed in tests
 	due          int

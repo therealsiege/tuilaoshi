@@ -3,6 +3,7 @@ package dashboard
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -153,5 +154,29 @@ func TestTheGazetteFitsEightyByTwentyFour(t *testing.T) {
 		if n := strings.Count(out, "\n") + 1; n > 24 {
 			t.Errorf("after %q the gazette takes %d lines:\n%s", keys, n, out)
 		}
+	}
+}
+
+// Camp refreshed while Claude was printing, so u asks again: the first
+// ask's late reply is dropped, and the issue being read stays the second.
+func TestALateGazetteFromAnEarlierAskIsDropped(t *testing.T) {
+	m := busyWeek(t)
+	asked := 0
+	m.writer = func(context.Context, string) (string, string, error) {
+		asked++
+		return fmt.Sprintf("第%d期", asked), "issue", nil
+	}
+	m, first := m.Update(press("u"))
+	m = m.Refresh()
+	m, second := m.Update(press("u"))
+	if first == nil || second == nil {
+		t.Fatal("Claude wasn't asked again after the refresh")
+	}
+	late, kept := first(), second()
+	m, _ = m.Update(kept)
+	m, _ = m.Update(late)
+	issues, err := m.store.Gazettes()
+	if err != nil || len(issues) != 1 || issues[0].Text != "第2期" || m.gazette.Text != "第2期" {
+		t.Errorf("issues %+v, open %q, %v", issues, m.gazette.Text, err)
 	}
 }
