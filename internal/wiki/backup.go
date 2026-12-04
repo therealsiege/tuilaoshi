@@ -18,25 +18,51 @@ import (
 
 // Backups: the first time the progress file opens each day, a copy is
 // written to wiki/backups/progress-YYYY-MM-DD.db, and the newest
-// keepBackups are kept. Export writes the progress out as readable files
+// keepBackups are kept. An import is preceded by a copy of its own,
+// wiki/backups/before-import-TIME.db, kept the same way. Export writes the progress out as readable files
 // (the docs under their old YAML names, schedules.yaml, reviews.csv), and
 // Import reads such a folder back in, e.g. on another Mac.
 const (
-	backupsDir  = "backups"
-	keepBackups = 7
+	backupsDir   = "backups"
+	keepBackups  = 7
+	dailyBackup  = "progress-"
+	importBackup = "before-import-"
 )
 
 // backupDaily copies the progress file once a day and prunes old copies.
 func (s *Store) backupDaily(db *sql.DB, now time.Time) error {
-	dir := filepath.Join(s.progressDir(), backupsDir)
-	path := filepath.Join(dir, "progress-"+now.Format(dateFmt)+".db")
+	path := filepath.Join(s.progressDir(), backupsDir, dailyBackup+now.Format(dateFmt)+".db")
 	if _, err := os.Stat(path); err == nil {
 		return nil
 	}
+	return s.backup(db, path, dailyBackup)
+}
+
+// backupBeforeImport copies the progress file as it is now, however
+// recently the day's copy was made.
+func (s *Store) backupBeforeImport(db *sql.DB, now time.Time) error {
+	name := importBackup + now.UTC().Format("20060102T150405.000000000") + ".db"
+	return s.backup(db, filepath.Join(s.progressDir(), backupsDir, name), importBackup)
+}
+
+// backup copies the progress file to path, whole or not at all, and prunes
+// the oldest copies whose names start with prefix.
+func (s *Store) backup(db *sql.DB, path, prefix string) error {
+	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return fmt.Errorf("backup: %w", err)
 	}
-	if _, err := db.Exec(`VACUUM INTO ?`, path); err != nil {
+	// A copy cut short must not pass for a good one, so it gets its name
+	// only once it is whole. One left by a crash is written over.
+	part := path + ".part"
+	if err := os.Remove(part); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("backup: %w", err)
+	}
+	if _, err := db.Exec(`VACUUM INTO ?`, part); err != nil {
+		_ = os.Remove(part) //nolint:errcheck // the copy's error is the one to report
+		return fmt.Errorf("backup: %w", err)
+	}
+	if err := os.Rename(part, path); err != nil {
 		return fmt.Errorf("backup: %w", err)
 	}
 	entries, err := os.ReadDir(dir)
@@ -45,7 +71,7 @@ func (s *Store) backupDaily(db *sql.DB, now time.Time) error {
 	}
 	var copies []string
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), "progress-") && strings.HasSuffix(e.Name(), ".db") {
+		if strings.HasPrefix(e.Name(), prefix) && strings.HasSuffix(e.Name(), ".db") {
 			copies = append(copies, e.Name())
 		}
 	}
@@ -175,7 +201,7 @@ func (s *Store) exportReviews(db *sql.DB, path string) (err error) {
 
 // Import reads an exported folder into the progress file, replacing the
 // docs and schedules it holds and adding reviews not already logged. The
-// day's backup is made first.
+// progress file is copied first, as it is then.
 func (s *Store) Import(dir string) error { return s.importFolder(dir, false) }
 
 // importFolder reads an exported folder in. Merging (sync.go) keeps
@@ -186,7 +212,11 @@ func (s *Store) importFolder(dir string, merge bool) error {
 	if err != nil {
 		return err
 	}
-	if err := s.backupDaily(db, time.Now()); err != nil {
+	backup := s.backupDaily
+	if !merge {
+		backup = s.backupBeforeImport
+	}
+	if err := backup(db, time.Now()); err != nil {
 		return err
 	}
 	tx, err := db.Begin()
