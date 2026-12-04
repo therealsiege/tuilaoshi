@@ -135,3 +135,34 @@ func TestACheckThatFailedToSaveIsSavedAgain(t *testing.T) {
 		t.Errorf("overview.md: %v\n%s", err, data)
 	}
 }
+
+// Leaving the results of a level check that couldn't update overview.md
+// saves them again, and says while they still can't be (#571).
+func TestLeavingTheScreenSavesAnUnsavedCheck(t *testing.T) {
+	m := assessWiki(t)
+	page := filepath.Join(m.store.Dir, "overview.md")
+	good, err := os.ReadFile(page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(page); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	for i := 0; m.phase == phaseAsking && i < 50; i++ {
+		m.selected = m.check.Question.Correct
+		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	}
+	if m = m.Leave(); m.SaveErr() == nil {
+		t.Fatal("left results that still can't be saved without saying so")
+	}
+	if err := os.WriteFile(page, good, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if m = m.Leave(); m.SaveErr() != nil {
+		t.Fatalf("saved on leaving, but still reported: %v", m.SaveErr())
+	}
+	if data, err := os.ReadFile(page); err != nil || !strings.Contains(string(data), "3/3 right at HSK4") {
+		t.Errorf("overview.md: %v\n%s", err, data)
+	}
+}

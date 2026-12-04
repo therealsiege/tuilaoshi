@@ -61,3 +61,41 @@ func TestASessionThatCantBeSavedOnEscIsToldAtCamp(t *testing.T) {
 		t.Error("still shown after a key")
 	}
 }
+
+// A level check whose results can't be saved, left with esc, says so at
+// camp; quit from its results reports it too (#571).
+func TestAnAssessmentThatCantBeSavedIsToldOnLeaving(t *testing.T) {
+	pages := map[string]string{} // no overview.md, so the results can't be saved
+	for _, c := range []string{"书 shu1 book", "水 shui3 water", "火 huo3 fire", "山 shan1 mountain"} {
+		f := strings.Fields(c)
+		pages["characters/"+f[1]+".md"] = "---\ntype: character\nlevel: HSK3\n---\n\n# " + f[0] + " (" + f[1] + ")\n\n- **Character**: " + f[0] + "\n- **Pinyin**: " + f[1] + "\n- **Meaning**: " + f[2] + "\n"
+	}
+	toResults := func() Model {
+		m, err := New(uitest.Wiki(t, pages).Dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m = step(t, m, ui.SwitchTo(ui.ViewAssess)())
+		for i := 0; i < 50 && !strings.Contains(m.View(), "s save again"); i++ {
+			m = step(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+		}
+		if m.currentView != ui.ViewAssess || !strings.Contains(m.View(), "s save again") {
+			t.Fatalf("no unsaved results at %v:\n%s", m.currentView, m.View())
+		}
+		return m
+	}
+
+	m := step(t, toResults(), tea.KeyMsg{Type: tea.KeyEsc})
+	if m.currentView != ui.ViewDashboard {
+		t.Fatalf("esc went to %v", m.currentView)
+	}
+	if m.celebration != nil { // a level reached in the check comes first
+		m = step(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	}
+	if v := m.View(); !strings.Contains(v, "Could not save progress") {
+		t.Errorf("camp doesn't say the results weren't saved:\n%s", v)
+	}
+	if err := toResults().Quit(); err == nil {
+		t.Error("quitting from results that can't be saved reports nothing")
+	}
+}

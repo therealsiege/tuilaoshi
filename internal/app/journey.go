@@ -41,20 +41,26 @@ func (m Model) Leave() Model {
 	m.tts.Stop()
 	audio.StopClip()
 	m.review, m.drill = m.review.Leave(), m.drill.Leave()
-	if m.currentView == ui.ViewBattle {
+	switch m.currentView {
+	case ui.ViewBattle:
 		m.battle = m.battle.Leave()
+	case ui.ViewAssess:
+		m.assess = m.assess.Leave()
 	}
 	return m
 }
 
 // Quit leaves the screen the game stopped on, as Leave does, and reports
-// what couldn't be saved in the drill, review or battle it was in, so it can
-// be told after the window closes.
+// what couldn't be saved in the drill, review, battle or assessment it was
+// in, so it can be told after the window closes.
 func (m Model) Quit() error {
 	m = m.Leave()
 	errs := []error{m.drill.SaveErr(), m.review.SaveErr()}
-	if m.currentView == ui.ViewBattle {
+	switch m.currentView {
+	case ui.ViewBattle:
 		errs = append(errs, m.battle.SaveErr())
+	case ui.ViewAssess:
+		errs = append(errs, m.assess.SaveErr())
 	}
 	if err := errors.Join(errs...); err != nil {
 		return fmt.Errorf("could not save progress: %w", err)
@@ -62,13 +68,16 @@ func (m Model) Quit() error {
 	return nil
 }
 
-// leftUnsaved is what the drill or review just left couldn't save, or nil.
+// leftUnsaved is what the drill, review or assessment just left couldn't
+// save, or nil.
 func (m Model) leftUnsaved(left ui.View) error {
 	switch left {
 	case ui.ViewDrill:
 		return m.drill.SaveErr()
 	case ui.ViewReview:
 		return m.review.SaveErr()
+	case ui.ViewAssess:
+		return m.assess.SaveErr()
 	}
 	return nil
 }
