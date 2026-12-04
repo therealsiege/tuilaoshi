@@ -43,9 +43,11 @@ struct Duel: Decodable, Equatable, Sendable {
     let won: Bool
     let over: Bool
     let note: String
+    /// Why the duel's ending couldn't be saved; SparEnd tries again.
+    var saveError: String?
     var json = ""
 
-    enum CodingKeys: String, CodingKey { case with, chain, last, lives, links, hint, won, over, note }
+    enum CodingKeys: String, CodingKey { case with, chain, last, lives, links, hint, won, over, note, saveError }
 
     /// The engine's rules (internal/camp/duel.go): three lives, six links win.
     static let lives = 3
@@ -86,7 +88,7 @@ extension Engine {
         }
     }
 
-    /// Saves a duel left before it was over.
+    /// Saves a duel left before it was over, or one whose ending couldn't be saved.
     func sparEnd(_ duel: Duel) async throws {
         try await call { try $0.core.sparEnd(duel.json) }
     }
