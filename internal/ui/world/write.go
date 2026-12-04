@@ -39,8 +39,8 @@ func (m Model) submitWriting() (Model, tea.Cmd) {
 	}
 }
 
-// onGrade pays a passing answer once; a failing one can be improved and
-// sent again. An answer whose request was left while it was read is still
+// onGrade pays a passing answer once; a failing one, or one whose pay
+// couldn't be saved, can be sent again. An answer whose request was left while it was read is still
 // paid if it passes.
 func (m Model) onGrade(msg gradeMsg) Model {
 	if m.screen != screenQuest || msg.call != m.calls {
@@ -56,8 +56,10 @@ func (m Model) onGrade(msg gradeMsg) Model {
 		return m
 	}
 	if err := town.PayWriting(m.store, msg.quest, msg.score); err != nil {
-		m.loadErr = err
+		m.loadErr = err // not paid: the answer stays to send again
+		return m
 	}
+	m.loadErr = nil
 	m.answered = msg.score
 	m.input.Blur()
 	return m
