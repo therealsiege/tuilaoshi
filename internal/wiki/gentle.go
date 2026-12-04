@@ -244,11 +244,11 @@ func (s *Store) KeepPageReviews(now time.Time) (int, error) {
 		if introduced.IsZero() {
 			introduced = c.LastReviewed
 		}
-		next := c.NextReview
-		if next.IsZero() {
-			next = c.LastReviewed.AddDate(0, 0, max(c.ReviewInterval, 1))
+		if c.NextReview.IsZero() {
+			c.NextReview = c.LastReviewed.AddDate(0, 0, max(c.ReviewInterval, 1))
 		}
-		if !next.After(now) {
+		next := c.NextReview
+		if c.IsDue(now) { // by calendar day, as DueItems reads it
 			next = now.AddDate(0, 0, overdue/keptPerDay)
 			overdue++
 		}
