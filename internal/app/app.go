@@ -431,34 +431,24 @@ func (m Model) renderCelebrationOverlay(base string) string {
 		Padding(1, 2).
 		Render(celebContent)
 
-	overlayLines := strings.Split(overlay, "\n")
-	overlayHeight := len(overlayLines)
-	// Estimate overlay width from the longest line.
-	overlayWidth := 0
-	for _, line := range overlayLines {
-		if w := lipgloss.Width(line); w > overlayWidth {
-			overlayWidth = w
-		}
-	}
+	return m.placeOverlay(base, strings.Split(overlay, "\n"), lipgloss.Width(overlay))
+}
 
+// placeOverlay draws a popup's lines over the middle of the window, in
+// place of the screen's lines there. A screen shorter than the window is
+// lengthened first, so the popup isn't put past its last line.
+func (m Model) placeOverlay(base string, overlayLines []string, overlayWidth int) string {
 	baseLines := strings.Split(base, "\n")
-	startY := (m.height - overlayHeight) / 2
-	if startY < 0 {
-		startY = 0
+	for len(baseLines) < m.height {
+		baseLines = append(baseLines, "")
 	}
-	startX := (m.width - overlayWidth) / 2
-	if startX < 0 {
-		startX = 0
-	}
-
+	startY := max((m.height-len(overlayLines))/2, 0)
+	startX := max((m.width-overlayWidth)/2, 0)
 	for i, oLine := range overlayLines {
-		targetLine := startY + i
-		if targetLine < len(baseLines) {
-			padded := strings.Repeat(" ", startX) + oLine
-			baseLines[targetLine] = padded
+		if targetLine := startY + i; targetLine < len(baseLines) {
+			baseLines[targetLine] = strings.Repeat(" ", startX) + oLine
 		}
 	}
-
 	return strings.Join(baseLines, "\n")
 }
 
@@ -472,29 +462,5 @@ func (m Model) renderHelpOverlay(base string) string {
 		Width(40).
 		Render(helpContent)
 
-	// Center the overlay
-	overlayWidth := 46 // 40 + padding + borders
-	overlayHeight := strings.Count(overlay, "\n") + 1
-
-	baseLines := strings.Split(base, "\n")
-	startY := (m.height - overlayHeight) / 2
-	if startY < 0 {
-		startY = 0
-	}
-	startX := (m.width - overlayWidth) / 2
-	if startX < 0 {
-		startX = 0
-	}
-
-	// Simple overlay: replace lines in the base view
-	overlayLines := strings.Split(overlay, "\n")
-	for i, oLine := range overlayLines {
-		targetLine := startY + i
-		if targetLine < len(baseLines) {
-			padded := strings.Repeat(" ", startX) + oLine
-			baseLines[targetLine] = padded
-		}
-	}
-
-	return strings.Join(baseLines, "\n")
+	return m.placeOverlay(base, strings.Split(overlay, "\n"), lipgloss.Width(overlay))
 }
