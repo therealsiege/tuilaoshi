@@ -98,3 +98,44 @@ func TestMovedPageKeepsItsSchedules(t *testing.T) {
 		t.Fatalf("schedule is under %q (%v), want %q", id, err, festivalPage+"#月饼")
 	}
 }
+
+// A moved word list takes its words' answers along with their schedules,
+// so the history is still under the card's id (#579).
+func TestMovedPageKeepsItsReviews(t *testing.T) {
+	dir := t.TempDir()
+	const old = "vocabulary/chengyu-duels.md"
+	store := NewStore(dir)
+	db, err := store.progress()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() }) //nolint:errcheck // test cleanup
+	if err := os.MkdirAll(filepath.Join(dir, "vocabulary"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, old), []byte("# Idioms\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO schedules (card_id) VALUES ('` + old + `#画蛇添足')`,
+		`INSERT INTO reviews (card_id, at, rating, interval_was, interval_now) VALUES ('` + old + `#画蛇添足', '2026-12-01T09:00:00Z', 2, 1, 3)`,
+		`INSERT INTO reviews (card_id, at, rating, interval_was, interval_now) VALUES ('vocabulary/food.md#饭', '2026-12-01T09:00:00Z', 2, 1, 3)`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.moveGeneratedPages(db); err != nil {
+		t.Fatal(err)
+	}
+	var moved, other int
+	if err := db.QueryRow(`SELECT count(*) FROM reviews WHERE card_id = ?`, idiomPage+"#画蛇添足").Scan(&moved); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(`SELECT count(*) FROM reviews WHERE card_id = 'vocabulary/food.md#饭'`).Scan(&other); err != nil {
+		t.Fatal(err)
+	}
+	if moved != 1 || other != 1 {
+		t.Errorf("%d answers under the moved card, %d under another page's; want 1 and 1", moved, other)
+	}
+}
