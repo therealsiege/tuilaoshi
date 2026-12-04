@@ -16,11 +16,16 @@ final class Account {
     typealias Remover = @Sendable (_ server: String, _ token: String) async throws -> Void
 
     private(set) var token: String?
+    /// Asks a server for a pairing code, given the server and the token.
+    typealias Pairer = @Sendable (_ server: String, _ token: String) async throws -> String
+
     var error: String?
     /// True once the account was deleted from this iPhone, until the next sign-in.
     private(set) var deleted = false
     private(set) var deleting = false
     private let remove: Remover
+    private let pair: Pairer
+    private(set) var pairing = false
 
     var signedIn: Bool { token != nil }
 
@@ -43,11 +48,21 @@ final class Account {
         arguments.contains("-signed-out") ? nil : read()
     }
 
-    /// Tests pass a remover that doesn't call the server.
-    init(remove: @escaping Remover = Account.removeOnServer) {
+    /// Tests pass a remover and a pairer that don't call the server.
+    init(remove: @escaping Remover = Account.removeOnServer, pair: @escaping Pairer = Account.pairOnServer) {
         token = Self.storedToken()
         claudeInvited = UserDefaults.standard.object(forKey: Self.invitedKey) as? Bool
         self.remove = remove
+        self.pair = pair
+    }
+
+    nonisolated static let pairOnServer: Pairer = { server, token in
+        try await Task.detached { () throws -> String in
+            var e: NSError?
+            let code = MobilePairingCode(server, token, &e)
+            if let e { throw e }
+            return code
+        }.value
     }
 
     nonisolated static let removeOnServer: Remover = { server, token in
@@ -124,16 +139,19 @@ final class Account {
         }
     }
 
-    /// A code the Mac claims with `tuilaoshi -pair CODE`.
-    func pairingCode() async throws -> String {
-        guard let token else { throw CocoaError(.userCancelled) }
-        let server = Self.server
-        return try await Task.detached { () throws -> String in
-            var e: NSError?
-            let code = MobilePairingCode(server, token, &e)
-            if let e { throw e }
-            return code
-        }.value
+    /// A code the Mac claims with `tuilaoshi -pair CODE`, or nil with the
+    /// reason in error. One is asked for at a time.
+    func pairingCode() async -> String? {
+        guard let token, !pairing else { return nil }
+        error = nil
+        pairing = true
+        defer { pairing = false }
+        do {
+            return try await pair(Self.server, token)
+        } catch {
+            self.error = "Couldn't get a pairing code: \(error.localizedDescription)"
+            return nil
+        }
     }
 }
 
@@ -183,7 +201,13 @@ struct AccountSection: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 Button("Sync now") { Task { await engine.syncNow() } }
-                Button("Pair a Mac") { Task { code = try? await account.pairingCode() } }
+                Button("Pair a Mac") {
+                    Task {
+                        // A failure keeps the last code, which may still work.
+                        if let new = await account.pairingCode() { code = new }
+                    }
+                }
+                .disabled(account.pairing)
                 if let code {
                     Text("On the Mac, run:  tuilaoshi -pair \(code)").font(.callout.monospaced()).textSelection(.enabled)
                     Text("The code works once, for 10 minutes.").font(.caption).foregroundStyle(.secondary)

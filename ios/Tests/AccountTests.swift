@@ -69,6 +69,21 @@ final class AccountTests: XCTestCase {
         XCTAssertEqual(account.error, "Couldn't delete the account: server: try again")
         XCTAssertEqual(Keychain.read(), "token-before")
     }
+
+    func testAFailedPairingSaysWhyUntilOneWorks() async {
+        struct Offline: LocalizedError { var errorDescription: String? { "offline" } }
+        let failing = Account(pair: { _, _ in throw Offline() })
+        let none = await failing.pairingCode()
+        XCTAssertNil(none)
+        XCTAssertEqual(failing.error, "Couldn't get a pairing code: offline")
+        XCTAssertFalse(failing.pairing)
+
+        let account = Account(pair: { _, token in "code for \(token)" })
+        account.error = "Couldn't get a pairing code: offline"
+        let code = await account.pairingCode()
+        XCTAssertEqual(code, "code for token-before")
+        XCTAssertNil(account.error)
+    }
 }
 
 private actor Calls {
