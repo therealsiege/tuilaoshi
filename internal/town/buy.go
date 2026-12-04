@@ -67,8 +67,9 @@ func (p Purchase) Laugh() (zh, en string) {
 }
 
 // Buy buys with the measure word said: at the town's price when it is
-// right, a fifth more when not.
-func (p Purchase) Buy(s *wiki.Store, t journey.Town, measure string) (string, error) {
+// right, a fifth more when not. sold is false, with a note saying why,
+// when the purse is short.
+func (p Purchase) Buy(s *wiki.Store, t journey.Town, measure string) (note string, sold bool, err error) {
 	markup := 0
 	if measure != p.Right {
 		markup = WrongMeasureMarkup

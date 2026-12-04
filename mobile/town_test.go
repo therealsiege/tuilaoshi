@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -67,7 +68,7 @@ func TestTheInnAndTheStoreOnThePhone(t *testing.T) {
 		}
 	}
 	got := decode[map[string]any](t)(c.Purchase("changan", wrong))
-	if got["correct"] != false || got["right"] != "包" || !strings.Contains(got["laugh"].(string), "斋饭论包") {
+	if got["correct"] != false || got["sold"] != true || got["right"] != "包" || !strings.Contains(got["laugh"].(string), "斋饭论包") {
 		t.Errorf("a wrong measure word %+v", got)
 	}
 	if _, err := c.Purchase("changan", "包"); err == nil {
@@ -76,6 +77,19 @@ func TestTheInnAndTheStoreOnThePhone(t *testing.T) {
 	tv := decode[townView](t)(c.Town("changan"))
 	if tv.Food != journey.StartFood+journey.FoodBundle || tv.Tongqian != 500-tv.Prices.Food*120/100 {
 		t.Errorf("after buying: food %d, purse %d", tv.Food, tv.Tongqian)
+	}
+}
+
+func TestAShortPurseBuysNothingOnThePhone(t *testing.T) {
+	c := townCore(t, 0)
+	p := decode[purchaseView](t)(c.OpenPurchase("changan", false))
+	right := "包"
+	if !slices.Contains(p.Choices, right) {
+		t.Fatalf("no 包 among %v", p.Choices)
+	}
+	got := decode[map[string]any](t)(c.Purchase("changan", right))
+	if got["correct"] != true || got["sold"] != false || !strings.Contains(got["note"].(string), "not enough") {
+		t.Errorf("a right measure word with an empty purse %+v", got)
 	}
 }
 
