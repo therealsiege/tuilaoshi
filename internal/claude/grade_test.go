@@ -21,6 +21,8 @@ func TestParseWritingGrade(t *testing.T) {
 		{"**SCORE:** 1\n**FEEDBACK:** Try: 我很好。", 1, "Try: 我很好。", true},
 		{"**Score: 2**\nFeedback: Good.", 2, "Good.", true},
 		{"SCORE: 1\nFEEDBACK: Nearly.\nBetter: 他在家。", 1, "Nearly. Better: 他在家。", true},
+		{"SCORE: 1\nFEEDBACK:\nNearly.\n\nBetter: 他在家。", 1, "Nearly. Better: 他在家。", true},
+		{"FEEDBACK: Nearly.\nSCORE: 1", 1, "Nearly.", true},
 		{"SCORE: 7\nFEEDBACK: x", 0, "", false},
 		{"SCORE: good\nFEEDBACK: x", 0, "", false},
 		{"FEEDBACK: cut off before", 0, "", false},
@@ -62,6 +64,22 @@ func TestParseDrillResponse(t *testing.T) {
 		}
 		if tt.ok && got.Feedback != "对！" {
 			t.Errorf("%q: feedback %q", tt.reply, got.Feedback)
+		}
+	}
+}
+
+// The feedback runs to the next label, so the correct answer on the line
+// after FEEDBACK is kept.
+func TestDrillFeedbackOverSeveralLines(t *testing.T) {
+	for reply, want := range map[string]string{
+		"CORRECT: false\nSCORE: 1\nFEEDBACK:\n正确答案是“图书馆”。":                   "正确答案是“图书馆”。",
+		"CORRECT: false\nFEEDBACK: 不对。\n正确答案是“图书馆”。\nThe answer is library.": "不对。 正确答案是“图书馆”。 The answer is library.",
+		"FEEDBACK: 对！\nCORRECT: true\nSCORE: 5":                              "对！",
+		"CORRECT: true\nSCORE: 5\nFEEDBACK:":                                 "CORRECT: true\nSCORE: 5\nFEEDBACK:",
+	} {
+		got, err := parseDrillResponse(reply)
+		if err != nil || got.Feedback != want {
+			t.Errorf("%q: feedback %q, %v", reply, got.Feedback, err)
 		}
 	}
 }

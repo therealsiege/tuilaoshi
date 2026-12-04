@@ -37,10 +37,11 @@ func gradeScore(value string, most int) (int, bool) {
 	return n, true
 }
 
-// ParseWritingGrade reads the SCORE and FEEDBACK lines of a writing grade.
+// ParseWritingGrade reads the SCORE and FEEDBACK of a writing grade; the
+// feedback runs from its label to the next label, over several lines.
 // Without a score it can read the error is ErrNoGrade.
 func ParseWritingGrade(response string) (score int, feedback string, err error) {
-	graded := false
+	graded, inFeedback := false, false
 	for _, line := range strings.Split(response, "\n") {
 		line = strings.TrimSpace(line)
 		switch label, value := gradeField(line); {
@@ -48,10 +49,11 @@ func ParseWritingGrade(response string) (score int, feedback string, err error) 
 			if n, ok := gradeScore(value, maxWritingScore); ok {
 				score, graded = n, true
 			}
+			inFeedback = false
 		case label == "FEEDBACK":
-			feedback = value
-		case feedback != "" && line != "":
-			feedback += " " + line
+			feedback, inFeedback = value, true
+		case inFeedback:
+			feedback = joinLine(feedback, line)
 		}
 	}
 	if !graded {
@@ -60,14 +62,24 @@ func ParseWritingGrade(response string) (score int, feedback string, err error) 
 	return score, feedback, nil
 }
 
-// parseDrillResponse reads the CORRECT, SCORE and FEEDBACK lines of a drill
-// grade. Without a verdict it can read the error is ErrNoGrade; without a
+// joinLine adds a line of feedback after the ones before it.
+func joinLine(feedback, line string) string {
+	if line == "" || feedback == "" {
+		return feedback + line
+	}
+	return feedback + " " + line
+}
+
+// parseDrillResponse reads the CORRECT, SCORE and FEEDBACK of a drill grade;
+// the feedback runs from its label to the next label, over several lines,
+// and is the whole reply when it has none. Without a verdict it can read the error is ErrNoGrade; without a
 // score, the score is what LocalGrade gives that verdict.
 func parseDrillResponse(response string) (model.DrillResult, error) {
-	result := model.DrillResult{Feedback: response}
-	judged, scored := false, false
+	var result model.DrillResult
+	judged, scored, inFeedback := false, false, false
 	for _, line := range strings.Split(response, "\n") {
-		switch label, value := gradeField(strings.TrimSpace(line)); label {
+		line = strings.TrimSpace(line)
+		switch label, value := gradeField(line); label {
 		case "CORRECT":
 			switch strings.ToLower(strings.TrimRight(value, "*. \t")) {
 			case "true", "yes":
@@ -75,13 +87,22 @@ func parseDrillResponse(response string) (model.DrillResult, error) {
 			case "false", "no":
 				result.Correct, judged = false, true
 			}
+			inFeedback = false
 		case "SCORE":
 			if n, ok := gradeScore(value, maxDrillScore); ok {
 				result.Score, scored = n, true
 			}
+			inFeedback = false
 		case "FEEDBACK":
-			result.Feedback = value
+			result.Feedback, inFeedback = value, true
+		default:
+			if inFeedback {
+				result.Feedback = joinLine(result.Feedback, line)
+			}
 		}
+	}
+	if result.Feedback == "" {
+		result.Feedback = response
 	}
 	if !judged {
 		return model.DrillResult{}, ErrNoGrade
