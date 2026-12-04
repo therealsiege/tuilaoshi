@@ -113,5 +113,6 @@ func (m Model) resize(w, h int) Model {
 	m.assess = m.assess.SetSize(w, h)
 	m.festival = m.festival.SetSize(w, h)
 	m.diary = m.diary.SetSize(w, h)
+	m.settings = m.settings.SetSize(w, h)
 	return m
 }
