@@ -1,11 +1,14 @@
 package episode
 
-import "unicode"
+import (
+	"strings"
+	"unicode"
+)
 
 // Shadowing compares a line said back (as whisper heard it) with the line
 // itself, character by character, ignoring punctuation and spaces. A 儿
 // ending (一点儿) counts as said even when unheard: speech-to-text often
-// drops it.
+// drops it. A 儿 said as its own syllable (儿子, 女儿) has to be heard.
 
 // ShadowChar is one character of the line and whether it was heard.
 type ShadowChar struct {
@@ -66,7 +69,7 @@ func CompareShadow(line, heard string) Shadowing {
 		case j < len(b) && lcs[i][j+1] >= lcs[i+1][j]:
 			j++
 		default:
-			s.Chars[i] = ShadowChar{a[i], a[i] == '儿' && i > 0}
+			s.Chars[i] = ShadowChar{a[i], erhua(a, i)}
 			i++
 		}
 	}
@@ -81,6 +84,24 @@ func CompareShadow(line, heard string) Shadowing {
 	}
 	return s
 }
+
+// erhua reports whether a[i] is a 儿 ending (哪儿, 一点儿), which is free,
+// rather than ér said as a syllable of its own: starting a word (儿子,
+// 儿童) or after a character it makes a word with (女儿, 孤儿, 婴儿).
+func erhua(a []rune, i int) bool {
+	if a[i] != '儿' || i == 0 {
+		return false
+	}
+	if i+1 < len(a) && strings.ContainsRune(erStarts, a[i+1]) {
+		return false
+	}
+	return !strings.ContainsRune(erAfter, a[i-1])
+}
+
+const (
+	erStarts = "子童女科歌媳孙戏"       // 儿子, 儿童, 儿女, 儿科, 儿歌, 儿媳, 儿孙, 儿戏
+	erAfter  = "女婴孤幼健胎患宠育托弃男少血" // 女儿, 婴儿, 孤儿, 幼儿, 健儿, 胎儿, 患儿, 宠儿, 育儿, 托儿所, 弃儿, 男儿, 少儿, 混血儿
+)
 
 // shadowMax is the longest line, in characters, offered for shadowing.
 const shadowMax = 24
