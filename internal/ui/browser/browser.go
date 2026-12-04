@@ -197,10 +197,11 @@ func (m *Model) showCurrent() {
 		return
 	}
 	p := m.entries[m.shown[m.cursor]].page
+	r := m.markdown() // first: a new width empties the cache
 	out, ok := m.rendered[p.Path]
 	if !ok {
 		out = p.Body
-		if r := m.markdown(); r != nil {
+		if r != nil {
 			if s, err := r.Render(p.Body); err == nil {
 				out = s
 			}
