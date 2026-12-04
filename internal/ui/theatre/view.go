@@ -23,6 +23,9 @@ func (m Model) View() string {
 	default:
 		b.WriteString(m.listView())
 	}
+	if m.saveErr != nil {
+		b.WriteString("\n" + ui.ErrorStyle.Render("  Could not save: "+m.saveErr.Error()))
+	}
 	if m.note != "" {
 		b.WriteString("\n" + ui.WarningStyle.Render("  "+m.note))
 	}
