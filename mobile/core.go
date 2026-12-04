@@ -44,6 +44,9 @@ type Core struct {
 	duel        *bonds.Duel  // an idiom-chain duel (see duel.go)
 	forge       *forge.Round // a round of the forge (see forge.go)
 	forgeSample bool         // the forge works the sample's characters (UI tests)
+
+	festivalAsk *festivalAsk // the festival question open (see festival.go)
+	festivalDay time.Time    // the day the festivals quiz takes as today (UI tests)
 }
 
 // Open opens the wiki in wikiDir (the app bundle's copy, read-only) with

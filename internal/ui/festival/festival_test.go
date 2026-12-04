@@ -26,7 +26,7 @@ func press(s string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: [
 func TestBeforeAFestivalCountsDown(t *testing.T) {
 	m := festivalOn(t, "2026-11-23")
 	uitest.Golden(t, "upcoming", m.View())
-	if m.on || !strings.Contains(m.View(), "in 29 days") {
+	if m.On || !strings.Contains(m.View(), "in 29 days") {
 		t.Errorf("late November:\n%s", m.View())
 	}
 	if m, _ = m.Update(press("1")); m.asking >= 0 {
@@ -37,11 +37,11 @@ func TestBeforeAFestivalCountsDown(t *testing.T) {
 func TestDuringAFestival(t *testing.T) {
 	m := festivalOn(t, "2026-12-22")
 	uitest.Golden(t, "solstice", m.View())
-	if !m.on || m.added != len(m.occ.Words) {
-		t.Fatalf("on the solstice: on %v, %d words added", m.on, m.added)
+	if !m.On || m.Added != len(m.Occ.Words) {
+		t.Fatalf("on the solstice: on %v, %d words added", m.On, m.Added)
 	}
 	cards, err := m.store.DrillableCards()
-	if err != nil || len(cards) < len(m.occ.Words) {
+	if err != nil || len(cards) < len(m.Occ.Words) {
 		t.Fatalf("festival words aren't review cards: %d %v", len(cards), err)
 	}
 	m, _ = m.Update(press("1"))

@@ -20,13 +20,7 @@ func (m Model) renderLore() string {
 		return b.String()
 	}
 
-	unlocked := 0
-	for _, entry := range m.state.Lore {
-		if entry.Unlocked {
-			unlocked++
-		}
-	}
-	summary := fmt.Sprintf("  %d/%d passages unlocked", unlocked, len(m.state.Lore))
+	summary := fmt.Sprintf("  %d/%d passages unlocked", m.state.LoreUnlocked(), len(m.state.Lore))
 	b.WriteString(ui.MutedStyle.Render(summary))
 	b.WriteString("\n\n")
 
