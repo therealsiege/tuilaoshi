@@ -262,3 +262,29 @@ func TestTheLatestAnswerIsLatestByTheClock(t *testing.T) {
 		t.Error("an answer at 21:30 replaced the schedule of an answer at 22:00")
 	}
 }
+
+// Marking words known is all or nothing: when the study record can't be
+// read, no word is marked, so "Could not mark them known" is true and a
+// retry starts clean.
+func TestMarkKnownMarksNothingWhenItFails(t *testing.T) {
+	store := newTestStore(t)
+	now := time.Date(2026, 11, 25, 9, 0, 0, 0, time.Local)
+	if err := store.writeDoc(studyFile, []byte("assessed: [not, a, date\n")); err != nil {
+		t.Fatal(err)
+	}
+	cards, err := store.DrillableCards()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.MarkKnown(cards, now); err == nil {
+		t.Fatal("marked known over a study record that can't be read")
+	}
+	db, err := store.progress()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var marked int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM schedules`).Scan(&marked); err != nil || marked != 0 {
+		t.Errorf("%d cards scheduled after a failed mark %v", marked, err)
+	}
+}
