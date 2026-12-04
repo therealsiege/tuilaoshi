@@ -42,7 +42,7 @@ func (m Model) viewList() string {
 	}
 	first, last := 0, len(m.items)
 	if room := m.height - 13; m.height > 0 && room < len(m.items) {
-		room = max(room, 3)
+		room = min(max(room, 3), len(m.items)) // never more rows than items
 		first = min(max(m.listCursor-room/2, 0), len(m.items)-room)
 		last = first + room
 	}
