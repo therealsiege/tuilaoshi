@@ -99,3 +99,42 @@ func TestAnAssessmentThatCantBeSavedIsToldOnLeaving(t *testing.T) {
 		t.Error("quitting from results that can't be saved reports nothing")
 	}
 }
+
+// A battle fled with esc whose session can't be saved says so on the map
+// it returns to, and the map's own refresh doesn't hide it (#570).
+func TestABattleFledThatCantBeSavedIsToldOnTheMap(t *testing.T) {
+	t.Setenv("ANTHROPIC_API_KEY", "")
+	store := uitest.Wiki(t, map[string]string{
+		"characters/shu1.md": uitest.OverdueCharacter,
+		"sessions":           "a file where the sessions folder should be",
+	})
+	m, err := New(store.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m = step(t, m, ui.SwitchTo(ui.ViewBattle)())
+	m = step(t, m, tea.KeyMsg{Type: tea.KeyEnter}) // past the intro
+	if strings.Contains(m.battle.View(), "Write in Chinese") {
+		m = step(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("书")})
+		m = step(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	} else {
+		m = step(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("1")})
+	}
+	m = step(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+	if m.currentView != ui.ViewMap {
+		t.Fatalf("esc went to %v", m.currentView)
+	}
+	if m.battle.SaveErr() == nil {
+		t.Fatalf("the fled battle saved: the test can't see the notice\n%s", m.battle.View())
+	}
+	if m.celebration != nil { // a level reached in the battle comes first
+		m = step(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	}
+	if v := m.View(); !strings.Contains(v, "Could not save progress") {
+		t.Errorf("the map doesn't say the battle wasn't saved:\n%s", v)
+	}
+	m = step(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("p")})
+	if strings.Contains(m.View(), "Could not save progress") {
+		t.Errorf("the notice outlived a key:\n%s", m.View())
+	}
+}
