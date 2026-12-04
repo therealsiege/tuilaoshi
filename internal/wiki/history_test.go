@@ -263,6 +263,36 @@ func TestTheLatestAnswerIsLatestByTheClock(t *testing.T) {
 	}
 }
 
+// A later answer on a device in another time zone wins, even though its
+// local date is earlier: the Mac in UTC+8 answers on 12-05 at 01:00
+// (12-04T17:00Z), the iPhone in UTC-5 on 12-04 at 20:00 (12-05T01:00Z).
+// An earlier answer from there still loses.
+func TestALaterAnswerInAnotherZoneIsNewer(t *testing.T) {
+	store := newTestStore(t)
+	shanghai := time.FixedZone("UTC+8", 8*60*60)
+	review(t, store, "vocabulary/food.md#米饭", model.DiffGood, time.Date(2026, 12, 5, 1, 0, 0, 0, shanghai))
+
+	db, err := store.progress()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback() //nolint:errcheck // read-only
+	if !newerSchedule(tx, "vocabulary/food.md#米饭", "2026-12-04", "2026-12-05T01:00:00Z") {
+		t.Error("an answer at 01:00Z lost to an answer at 17:00Z the day before")
+	}
+	if newerSchedule(tx, "vocabulary/food.md#米饭", "2026-12-04", "2026-12-04T09:00:00Z") {
+		t.Error("an answer at 09:00Z replaced an answer at 17:00Z")
+	}
+	// An answer stamped weeks before its date (a date set from a page) doesn't decide.
+	if !newerSchedule(tx, "vocabulary/food.md#米饭", "2026-12-06", "2026-11-01T09:00:00Z") {
+		t.Error("a schedule from a later day lost because its last answer was weeks old")
+	}
+}
+
 // Marking words known is all or nothing: when the study record can't be
 // read, no word is marked, so "Could not mark them known" is true and a
 // retry starts clean.
