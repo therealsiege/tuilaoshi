@@ -6,8 +6,10 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"github.com/therealsiege/tuilaoshi/internal/claude"
+	"github.com/therealsiege/tuilaoshi/internal/model"
 	"github.com/therealsiege/tuilaoshi/internal/ui/input"
 	"github.com/therealsiege/tuilaoshi/internal/ui/uitest"
 )
@@ -71,5 +73,29 @@ func TestALateGradeIsDropped(t *testing.T) {
 	m, _ = m.Update(cmd())
 	if m.state != stateDifficulty || !m.result.Correct || m.total != 1 {
 		t.Errorf("its own grade: state %v, %+v, total %d", m.state, m.result, m.total)
+	}
+}
+
+// Claude's feedback is wrapped to the window, as in review: long feedback,
+// and Chinese two columns a character, is not cut at the right edge.
+func TestFeedbackIsWrappedToTheWindow(t *testing.T) {
+	store := uitest.Wiki(t, map[string]string{"characters/shu1.md": uitest.OverdueCharacter})
+	m := New(store, claude.NewServer("http://127.0.0.1:1", "tok", nil), nil, input.NewDict()).SetSize(60, 40)
+	m, _ = m.Update(loadCardsMsg{})
+	m.input.SetValue("a book")
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	feedback := "Close: 书 (shū) is a book, and 书本、书籍、图书馆 all build on it, so remember the radical 乙 hiding inside the shape of the character."
+	m, _ = m.Update(evalResultMsg{asked: m.asked, result: model.DrillResult{Correct: true, Feedback: feedback}})
+	if m.state != stateDifficulty {
+		t.Fatalf("state %v, want difficulty", m.state)
+	}
+	v := m.View()
+	for _, line := range strings.Split(v, "\n") {
+		if w := lipgloss.Width(line); w > 60 {
+			t.Errorf("line %d columns wide in a 60-column window: %q", w, line)
+		}
+	}
+	if !strings.Contains(v, "图书馆") || !strings.Contains(v, "character.") {
+		t.Errorf("feedback lost:\n%s", v)
 	}
 }
