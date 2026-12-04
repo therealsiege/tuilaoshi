@@ -126,6 +126,9 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 
 		switch msg.Type {
 		case tea.KeyEnter:
+			if m.input.Composing() {
+				break // the input picks the syllable's character; the next enter sends
+			}
 			if m.state == stateWaiting {
 				return m, nil
 			}

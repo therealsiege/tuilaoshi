@@ -262,7 +262,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 				return m.Update(evalResultMsg{asked: m.asked, result: result})
 			}
 
-			if key.Matches(msg, m.gkeys.Enter) {
+			if key.Matches(msg, m.gkeys.Enter) && !m.input.Composing() { // composing, enter picks the character
 				answer := m.input.Value()
 				if answer == "" {
 					return m, nil
