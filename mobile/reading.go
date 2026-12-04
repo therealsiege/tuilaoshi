@@ -109,6 +109,9 @@ func episodeLines(e model.Episode) []readingLine {
 // decks, and carries its pinyin: from the line's own pinyin, else the
 // glosses, else the characters' readings in the decks.
 func (c *Core) Reading(id string) (string, error) {
+	c.mu.Lock()
+	c.forgotten = map[string]bool{} // a new visit: its words can be marked again
+	c.mu.Unlock()
 	kind, key, _ := strings.Cut(id, ":")
 	var title, audio string
 	var lines []readingLine
@@ -262,17 +265,28 @@ func (c *Core) decks() (map[string][]model.Card, error) {
 
 // MarkUnknown records that the learner didn't know a word met in reading:
 // each of its deck cards is reviewed as "Again", so it comes back tomorrow.
-// It reports false when the word isn't in the decks.
+// A card is sent once a visit to a text (Reading), so a double tap or a
+// retry after a failed save doesn't count it again. It reports false when
+// the word isn't in the decks.
 func (c *Core) MarkUnknown(word string) (bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	decks, err := c.decks()
 	if err != nil {
 		return false, err
 	}
+	if c.forgotten == nil {
+		c.forgotten = map[string]bool{}
+	}
 	for _, cd := range decks[word] {
+		if c.forgotten[cd.ID] {
+			continue
+		}
 		card := cd
 		if err := c.store.RecordForgotten(&card, time.Now()); err != nil {
 			return false, err
 		}
+		c.forgotten[cd.ID] = true
 	}
 	return len(decks[word]) > 0, nil
 }
