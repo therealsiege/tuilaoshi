@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/therealsiege/tuilaoshi/internal/model"
 )
@@ -18,14 +19,17 @@ const (
 	maxDrillScore   = 5
 )
 
-// gradeField splits a line of a grade, such as "SCORE: 2" or
-// "**Score:** 2/2", into its label in capitals and its value.
+// gradeField splits a line of a grade, such as "SCORE: 2", "**Score:** 2/2"
+// or "SCORE：2", into its label in capitals and its value. It splits at the
+// first colon, ASCII or fullwidth, so a colon in the value stays there.
 func gradeField(line string) (label, value string) {
-	label, value, ok := strings.Cut(line, ":")
-	if !ok {
+	i := strings.IndexAny(line, ":：")
+	if i < 0 {
 		return "", ""
 	}
-	return strings.ToUpper(strings.Trim(label, "*# \t")), strings.TrimLeft(value, "* \t")
+	label, value = line[:i], line[i:]
+	_, size := utf8.DecodeRuneInString(value)
+	return strings.ToUpper(strings.Trim(label, "*# \t")), strings.TrimLeft(value[size:], "* \t")
 }
 
 // gradeScore reads a score from 0 to most, as in "2", "2/2" or "2**".

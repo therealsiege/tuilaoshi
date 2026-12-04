@@ -95,3 +95,25 @@ func TestABlankGradeIsAnError(t *testing.T) {
 		t.Errorf("writing: %v", err)
 	}
 }
+
+// A label written with a fullwidth colon, as in a reply full of Chinese, is
+// read like one written with ":"; a colon in the value stays in the value.
+func TestAFullwidthColonIsALabel(t *testing.T) {
+	score, feedback, err := ParseWritingGrade("SCORE：2\nFEEDBACK：很好。")
+	if err != nil || score != 2 || feedback != "很好。" {
+		t.Errorf("writing: %d %q %v", score, feedback, err)
+	}
+	got, err := parseDrillResponse("**CORRECT：** false\nSCORE：1\nFEEDBACK：正确答案是“图书馆”。")
+	if err != nil || got.Correct || got.Score != 1 || got.Feedback != "正确答案是“图书馆”。" {
+		t.Errorf("drill: %+v %v", got, err)
+	}
+	if _, f, err := ParseWritingGrade("SCORE: 1\nFEEDBACK: 正确答案：图书馆"); err != nil || f != "正确答案：图书馆" {
+		t.Errorf("colon in the value: %q %v", f, err)
+	}
+	if _, f, err := ParseWritingGrade("SCORE：1\nFEEDBACK：Try: 我很好。"); err != nil || f != "Try: 我很好。" {
+		t.Errorf("ASCII colon in a fullwidth value: %q %v", f, err)
+	}
+	if turn, judged, replied := parseIdiomTurn("VALID：yes\nREPLY：none"); !turn.Valid || !judged || !replied {
+		t.Errorf("idiom: %+v %v %v", turn, judged, replied)
+	}
+}
