@@ -93,10 +93,11 @@ func (m Model) scrolled(page string) string {
 		return page
 	}
 	head, body := lines[:2], lines[2:]
-	room := m.height - len(head) - 1
+	room := max(m.height-len(head)-1, 0) // a window a line or two tall has room only for the title
 	top := min(m.scroll, len(body)-room)
 	more := fmt.Sprintf("  ↑↓ scroll · line %d of %d · w the web · esc back", top+1, len(body))
-	return strings.Join(append(append(head, body[top:top+room]...), ui.HelpStyle.UnsetMarginTop().Render(more)), "\n")
+	shown := append(append(head, body[top:top+room]...), ui.HelpStyle.UnsetMarginTop().Render(more))
+	return strings.Join(shown[:min(len(shown), m.height)], "\n")
 }
 
 // pair puts two boxes side by side, or one above the other when the
