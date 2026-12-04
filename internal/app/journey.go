@@ -34,6 +34,7 @@ func (m Model) enterTown(id string) (tea.Model, tea.Cmd) {
 // Leave keeps the answers given so far on a screen left, or the game quit,
 // before its session ends.
 func (m Model) Leave() Model {
+	m.tts.Stop()
 	m.review, m.drill = m.review.Leave(), m.drill.Leave()
 	if m.currentView == ui.ViewBattle {
 		m.battle = m.battle.Leave()
