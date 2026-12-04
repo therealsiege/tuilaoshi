@@ -6,6 +6,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	rpgengine "github.com/therealsiege/tuilaoshi/internal/rpg"
+	"github.com/therealsiege/tuilaoshi/internal/ui"
+	"github.com/therealsiege/tuilaoshi/internal/ui/input"
 	"github.com/therealsiege/tuilaoshi/internal/ui/uitest"
 )
 
@@ -53,5 +55,27 @@ func TestBlankTypedAnswerIsIgnored(t *testing.T) {
 	m, _ := enter(writeBattle(t))
 	if m.state != stateFighting || m.battle.Answered != 0 {
 		t.Errorf("enter on an empty answer: state %s, answered %d", stateNames[m.state], m.battle.Answered)
+	}
+}
+
+// Esc while pinyin is being turned into a character cancels the
+// candidates; it doesn't flee the battle unsaved.
+func TestEscWhileComposingStaysInTheFight(t *testing.T) {
+	m := writeBattle(t)
+	m.input = input.NewWithDict(input.NewFromCards(nil))
+	m.input.SetMode(input.ModeChinese)
+	m.input.Focus()
+	m = typeText(m, "shu")
+	if !m.InputComposing() {
+		t.Fatal("typing shu isn't composing")
+	}
+	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if cmd != nil {
+		if sw, ok := cmd().(ui.SwitchViewMsg); ok {
+			t.Fatalf("esc while composing fled to %v", sw.Target)
+		}
+	}
+	if m.state != stateFighting || m.InputComposing() {
+		t.Errorf("after esc: state %s, composing %v", stateNames[m.state], m.InputComposing())
 	}
 }
