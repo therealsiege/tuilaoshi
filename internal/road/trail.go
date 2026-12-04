@@ -112,11 +112,15 @@ func (w *Walk) Rest(weather string) (string, error) {
 // SaveTrail records the trail.
 func (w Walk) SaveTrail() error { return w.Store.SaveTrail(w.Trail) }
 
-// FoodLow reports whether the 斋饭 is down to two days' filling rations.
-func (w Walk) FoodLow() bool { return w.Trail.Food < 3*len(w.Members)*2 }
+// FoodLow reports whether the 斋饭 is down to two days' eating at the
+// rations and weather.
+func (w Walk) FoodLow() bool { return w.Trail.Food < 2*w.Trail.DailyFood(len(w.Members)) }
 
-// WaterLow reports whether the water is down to two days' drinking.
-func (w Walk) WaterLow() bool { return w.Trail.Water < len(w.Members)*2 }
+// WaterLow reports whether the water is down to two days' drinking on this
+// terrain in this weather.
+func (w Walk) WaterLow() bool {
+	return w.Trail.Water < 2*w.Trail.DailyWater(len(w.Members), w.Region.Region.Terrain)
+}
 
 // SandalDaysLeft is how many more days the party's sandals last; 0 or
 // less when worn out.
