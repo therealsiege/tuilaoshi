@@ -119,8 +119,8 @@ func TestStorytellerErrorIsShown(t *testing.T) {
 	m, _ = typeKey(m, "s")
 	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	m, _ = m.Update(cmd())
-	if m.telling || !strings.Contains(m.status, "overloaded") || len(m.chapters) != 0 {
-		t.Errorf("after an error: telling %v, status %q, chapters %d", m.telling, m.status, len(m.chapters))
+	if m.telling.Load() || !strings.Contains(m.status, "overloaded") || len(m.chapters) != 0 {
+		t.Errorf("after an error: telling %v, status %q, chapters %d", m.telling.Load(), m.status, len(m.chapters))
 	}
 }
 
@@ -186,7 +186,33 @@ func TestAChapterToldAfterLeavingTheShelfKeepsTheReading(t *testing.T) {
 	if m = press(m, tea.KeyEsc); m.story {
 		t.Error("esc from the reading went to the storyteller's shelf")
 	}
-	if m = m.openShelf(); len(m.chapters) != 1 || m.telling {
-		t.Errorf("the chapter isn't on the shelf: %d told, telling %v", len(m.chapters), m.telling)
+	if m = m.openShelf(); len(m.chapters) != 1 || m.telling.Load() {
+		t.Errorf("the chapter isn't on the shelf: %d told, telling %v", len(m.chapters), m.telling.Load())
+	}
+}
+
+// Leaving and coming back while the storyteller is still telling doesn't
+// ask him for the same chapter again: the first telling is still running.
+func TestComingBackWhileHeTellsDoesntAskTwice(t *testing.T) {
+	var asked []int
+	m := storyteller(t, &asked)
+	m, _ = typeKey(m, "s")
+	m, first := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if first == nil {
+		t.Fatal("enter didn't ask for a chapter")
+	}
+	m = m.Refresh() // away to another screen and back; the reply goes elsewhere
+	m, _ = typeKey(m, "s")
+	if !strings.Contains(m.View(), "clears his throat") {
+		t.Errorf("the shelf forgot he is telling:\n%s", m.View())
+	}
+	if _, again := m.Update(tea.KeyMsg{Type: tea.KeyEnter}); again != nil {
+		t.Fatal("enter asked for the chapter a second time")
+	}
+	first() // the first telling ends, saved, while the learner is here
+	m = m.Refresh()
+	m, _ = typeKey(m, "s")
+	if len(asked) != 1 || len(m.chapters) != 1 || strings.Contains(m.View(), "clears his throat") {
+		t.Errorf("asked %v, %d told:\n%s", asked, len(m.chapters), m.View())
 	}
 }

@@ -71,7 +71,7 @@ func (m Model) updateShelf(k tea.KeyMsg) (Model, tea.Cmd) {
 func (m Model) tell() (Model, tea.Cmd) {
 	n, ok := m.nextChapter()
 	switch {
-	case m.telling:
+	case m.telling.Load():
 		return m, nil
 	case n > wiki.StoryChapters:
 		m.status = "The tale is told: all 100 chapters. Read them again any time."
@@ -83,10 +83,12 @@ func (m Model) tell() (Model, tea.Cmd) {
 		m.status = "The storyteller " + claude.NeedsKey
 		return m, nil
 	}
-	m.telling, m.status = true, ""
-	teller, store, known, now := m.teller, m.store, m.known, m.now()
+	m.telling.Store(true)
+	m.status = ""
+	teller, store, known, now, telling := m.teller, m.store, m.known, m.now(), m.telling
 	return m, func() tea.Msg {
 		told, err := camp.TellStory(context.Background(), store, teller, n, known, now)
+		telling.Store(false) // even if this reply goes to another screen
 		return toldMsg{chapter: told, err: err}
 	}
 }
@@ -94,7 +96,6 @@ func (m Model) tell() (Model, tea.Cmd) {
 // onTold opens a freshly told chapter, if the learner is still at the
 // shelf; one who has gone on finds it there, as it was saved when told.
 func (m Model) onTold(msg toldMsg) Model {
-	m.telling = false
 	if msg.err != nil {
 		m.status = "The storyteller lost his voice: " + msg.err.Error()
 		return m
@@ -184,7 +185,7 @@ func (m Model) viewShelf() string {
 		b.WriteString("\n")
 	}
 	b.WriteString("\n")
-	if m.telling {
+	if m.telling.Load() {
 		b.WriteString(ui.MutedStyle.Render("  The storyteller clears his throat… 说书人清了清嗓子"))
 		b.WriteString("\n\n")
 	} else if m.status != "" {
