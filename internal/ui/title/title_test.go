@@ -81,3 +81,29 @@ func TestContinueAndLoad(t *testing.T) {
 		t.Fatalf("loading the older journey: started %v, save %q", isStarted(cmd), store.Save)
 	}
 }
+
+// Deleting the last journey goes back to a menu whose cursor is on New, not
+// on whatever choice now sits where Load was (Quit), so enter doesn't quit.
+func TestDeletingTheLastJourneyLeavesTheCursorOnNew(t *testing.T) {
+	store := uitest.Wiki(t, nil)
+	if _, err := store.NewSave("only", day.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	m := titleFor(t, store)
+	m, _ = m.Update(down)
+	m, _ = m.Update(down) // Load
+	m, _ = m.Update(enter)
+	m, _ = m.Update(press("d"))
+	m, _ = m.Update(press("d"))
+	if m.screen != screenMenu || len(m.saves) != 0 {
+		t.Fatalf("after deleting the only journey: screen %v, %d saves", m.screen, len(m.saves))
+	}
+	if m.menu[m.cursor] != choiceNew {
+		t.Fatalf("cursor on %v, want New", m.menu[m.cursor])
+	}
+	if _, cmd := m.Update(enter); cmd != nil {
+		if _, quit := cmd().(tea.QuitMsg); quit {
+			t.Fatal("enter quits the game")
+		}
+	}
+}
