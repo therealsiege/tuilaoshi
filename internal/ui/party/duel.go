@@ -25,6 +25,7 @@ type duel struct {
 }
 
 type duelMsg struct {
+	of      *duel // the duel it answers
 	turn    claude.IdiomTurn
 	attempt string
 	hint    bool
@@ -61,15 +62,15 @@ func (m *Model) move(attempt string, hint bool) tea.Cmd {
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
 		turn, err := mover(ctx, name, chain, attempt, hint)
-		return duelMsg{turn, attempt, hint, err}
+		return duelMsg{d, turn, attempt, hint, err}
 	}
 }
 
 // onDuel applies the referee's answer.
 func (m Model) onDuel(msg duelMsg) Model {
 	d := m.duel
-	if d == nil {
-		return m
+	if d == nil || msg.of != d {
+		return m // that duel was left while the referee thought
 	}
 	d.waiting = false
 	if msg.err != nil {
