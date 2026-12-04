@@ -24,6 +24,7 @@ import (
 type Grader = camp.Grader
 
 type gradeMsg struct {
+	text     string // the entry that was graded
 	score    int
 	feedback string
 	err      error
@@ -136,13 +137,17 @@ func (m Model) submit() (Model, tea.Cmd) {
 	grader, prompt := m.grader, camp.DiaryTask(m.day)
 	return m, func() tea.Msg {
 		score, fb, err := grader(context.Background(), prompt, camp.DiaryCriteria, text)
-		return gradeMsg{score, fb, err}
+		return gradeMsg{text, score, fb, err}
 	}
 }
 
 // onGrade keeps a passing entry and lifts the party's spirits; one that
-// doesn't pass stays open to revise.
+// doesn't pass stays open to revise. A grade that comes back once today's
+// entry is kept (sent again after leaving and reopening the diary) is dropped.
 func (m Model) onGrade(msg gradeMsg) Model {
+	if m.written {
+		return m
+	}
 	m.grading = false
 	if msg.err != nil {
 		m.note = "Couldn't reach Claude: " + msg.err.Error()
@@ -152,7 +157,7 @@ func (m Model) onGrade(msg gradeMsg) Model {
 	if msg.score == 0 {
 		return m
 	}
-	e := wiki.DiaryEntry{Date: m.now().Format("2006-01-02"), Day: m.day, Text: strings.TrimSpace(m.input.Value()), Score: msg.score, Feedback: msg.feedback}
+	e := wiki.DiaryEntry{Date: m.now().Format("2006-01-02"), Day: m.day, Text: msg.text, Score: msg.score, Feedback: msg.feedback}
 	m.loadErr = camp.KeepDiaryEntry(m.store, e)
 	m.entries = append(m.entries, e)
 	m.written, m.passed = true, msg.score
