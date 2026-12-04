@@ -47,17 +47,21 @@ func withFrequency(cards, all []model.Card) []model.Card {
 
 // Difficulty is the battles' difficulty for the learner's setting
 // (wiki.Settings.Difficulty): adapted to recent accuracy (pct, percent
-// right), or held gentler or sterner.
+// right), or held gentler or sterner. pct is -1 when no accuracy set it:
+// the setting chose, or too few answers to adapt to.
 func Difficulty(store *wiki.Store, setting string) (d rpg.Difficulty, pct int) {
-	pct, answered := store.RecentAccuracy(rpg.RecentAnswers)
-	d = rpg.DifficultyFor(pct, answered)
 	switch setting { // the learner's setting overrides adapting
 	case "gentler":
-		d = rpg.Easier
+		return rpg.Easier, -1
 	case "sterner":
-		d = rpg.Harder
+		return rpg.Harder, -1
 	}
-	return d, pct
+	right, answered := store.RecentAnswers(rpg.RecentAnswers)
+	d = rpg.DifficultyFor(right, answered)
+	if !rpg.Adapts(answered) {
+		return d, -1
+	}
+	return d, rpg.Percent(right, answered)
 }
 
 // Abilities puts in play the enemy's abilities, the party's who can help
