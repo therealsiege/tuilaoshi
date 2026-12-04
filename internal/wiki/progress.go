@@ -163,7 +163,36 @@ func (s *Store) writeDoc(name string, body []byte) error {
 	if err != nil {
 		return err
 	}
-	_, err = db.Exec(`INSERT INTO docs (name, body, updated) VALUES (?, ?, ?)
+	return putDoc(db, name, body)
+}
+
+// writeYAMLs saves several records together: all of them, or none.
+func (s *Store) writeYAMLs(docs map[string]any) error {
+	db, err := s.progress()
+	if err != nil {
+		return err
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
+	for name, v := range docs {
+		data, err := yaml.Marshal(v)
+		if err != nil {
+			return fmt.Errorf("encode %s: %w", name, err)
+		}
+		if err := putDoc(tx, name, data); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func putDoc(db interface {
+	Exec(string, ...any) (sql.Result, error)
+}, name string, body []byte) error {
+	_, err := db.Exec(`INSERT INTO docs (name, body, updated) VALUES (?, ?, ?)
 		ON CONFLICT(name) DO UPDATE SET body = excluded.body, updated = excluded.updated`,
 		name, string(body), time.Now().Format(time.RFC3339))
 	if err != nil {
