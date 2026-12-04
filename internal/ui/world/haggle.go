@@ -81,6 +81,9 @@ func (m Model) onHaggle(msg haggleMsg) Model {
 		return m // that haggle was left, or its answer already came
 	}
 	h.waiting = false
+	if h.Bought {
+		return m // bought at the price on offer before he answered
+	}
 	if msg.err != nil {
 		h.Unsay() // a failed call costs nothing
 		m.note = "Couldn't reach Claude: " + msg.err.Error()
