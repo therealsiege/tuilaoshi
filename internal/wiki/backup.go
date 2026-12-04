@@ -100,7 +100,7 @@ func (s *Store) Export(dir string) error {
 		}
 	}
 	rows, err := db.Query(`SELECT s.card_id, s.introduced, s.last_reviewed, s.review_interval, s.next_review, s.reps, s.lapses, s.stability, s.difficulty,
-		COALESCE((SELECT MAX(r.at) FROM reviews r WHERE r.card_id = s.card_id), '') FROM schedules s ORDER BY s.card_id`)
+		COALESCE((SELECT r.at FROM reviews r WHERE r.card_id = s.card_id ORDER BY julianday(r.at) DESC, r.id DESC LIMIT 1), '') FROM schedules s ORDER BY s.card_id`)
 	if err != nil {
 		return err
 	}
