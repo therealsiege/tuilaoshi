@@ -211,6 +211,13 @@ func TestToneSageNeedsFourTonesAndTheNeutral(t *testing.T) {
 	}
 }
 
+func TestToneSageReadsTonesWrittenAsNumbers(t *testing.T) {
+	pages := []model.Page{char("妈", "ma1", "女", 7), char("麻", "ma2", "麻", 7), char("马", "ma3", "马", 7), char("骂", "ma4", "口", 7), char("吗", "ma", "口", 7)}
+	if !earnedBy(t, pages, "Tone Sage") {
+		t.Error("all five mastered, tones as numbers: not earned")
+	}
+}
+
 func TestCharacterSetsAreEveryCharacterMastered(t *testing.T) {
 	for name, set := range map[string][]string{"Five Elements Complete": fiveElements, "Twelve Zodiac Animals": zodiacAnimals, "Four Great Novels": fourNovels} {
 		var pages []model.Page

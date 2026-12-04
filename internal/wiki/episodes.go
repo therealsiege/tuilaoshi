@@ -1,6 +1,7 @@
 package wiki
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -12,6 +13,10 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
+
+	"golang.org/x/text/encoding/simplifiedchinese"
+	xunicode "golang.org/x/text/encoding/unicode"
 
 	"github.com/therealsiege/tuilaoshi/internal/model"
 )
@@ -52,7 +57,7 @@ func (s *Store) PrivateEpisodes() ([]model.Episode, error) {
 			ep, err = readEpisodeDir(path)
 		case ext == ".srt" || ext == ".txt":
 			var data []byte
-			data, err = os.ReadFile(path)
+			data, err = readText(path)
 			ep = ParseSubtitles(e.Name(), data)
 		default:
 			continue
@@ -189,7 +194,7 @@ func readEpisodeDir(dir string) (model.Episode, error) {
 		}
 		path := filepath.Join(dir, e.Name())
 		if e.Name() == titleFile || e.Name() == pinyinSubs {
-			data, err := os.ReadFile(path)
+			data, err := readText(path)
 			if err != nil {
 				return model.Episode{}, err
 			}
@@ -204,7 +209,7 @@ func readEpisodeDir(dir string) (model.Episode, error) {
 			audio = path
 			continue
 		}
-		data, err := os.ReadFile(path)
+		data, err := readText(path)
 		if err != nil {
 			return model.Episode{}, err
 		}
@@ -228,6 +233,36 @@ func readEpisodeDir(dir string) (model.Episode, error) {
 		matchPinyin(ep.Lines, parseCues(pinyinData))
 	}
 	return ep, nil
+}
+
+// readText reads a subtitle or title file as UTF-8 text, whatever it was
+// saved as: UTF-16 with a byte order mark, UTF-8, or else GB18030 (which
+// reads GBK and GB2312 too), as Chinese subtitles often are.
+func readText(path string) ([]byte, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return decodeText(data), nil
+}
+
+// decodeText turns text in any of readText's encodings into UTF-8; text it
+// can't decode is returned as it is.
+func decodeText(data []byte) []byte {
+	var out []byte
+	var err error
+	switch {
+	case bytes.HasPrefix(data, []byte{0xFF, 0xFE}) || bytes.HasPrefix(data, []byte{0xFE, 0xFF}):
+		out, err = xunicode.UTF16(xunicode.LittleEndian, xunicode.ExpectBOM).NewDecoder().Bytes(data)
+	case utf8.Valid(data):
+		return data
+	default:
+		out, err = simplifiedchinese.GB18030.NewDecoder().Bytes(data)
+	}
+	if err != nil {
+		return data
+	}
+	return out
 }
 
 var (

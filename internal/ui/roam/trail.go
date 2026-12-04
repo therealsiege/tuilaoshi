@@ -58,7 +58,7 @@ func (m Model) trailKey(k tea.KeyMsg) (Model, bool) {
 	default:
 		return m, false
 	}
-	m.trail = w.Trail
+	m.trail, m.pos = w.Trail, w.Pos // a rest may carry a collapsed master back
 	if err != nil {
 		m.loadErr = err
 	}

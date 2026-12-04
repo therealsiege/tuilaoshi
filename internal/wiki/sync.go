@@ -76,7 +76,8 @@ func newerSchedule(tx *sql.Tx, id, lastReviewed, lastAt string) bool {
 		return lastReviewed > mine
 	}
 	var myAt string
-	if err := tx.QueryRow(`SELECT COALESCE(MAX(at), '') FROM reviews WHERE card_id = ?`, id).Scan(&myAt); err != nil {
+	if err := tx.QueryRow(`SELECT COALESCE((SELECT at FROM reviews WHERE card_id = ? ORDER BY julianday(at) DESC, id DESC LIMIT 1), '')`,
+		id).Scan(&myAt); err != nil {
 		return false
 	}
 	theirs, err1 := time.Parse(time.RFC3339, lastAt)

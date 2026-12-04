@@ -159,6 +159,7 @@ struct RoadView: View {
         do {
             let t = try await engine.trail(c)
             (trail, note) = (t, t.note)
+            if let p = t.pos { pos = p }
         } catch { banner = StepOutcome(blocked: error.localizedDescription, at: pos) }
     }
 

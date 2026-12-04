@@ -172,3 +172,93 @@ func TestReviewHabitsReadTheLearnersClock(t *testing.T) {
 		t.Errorf("50 reviews of 书 counted %d", h.MostOneChar)
 	}
 }
+
+func TestReviewingAKnownWordIsNoNewWord(t *testing.T) {
+	store := newTestStore(t)
+	now := time.Date(2026, 11, 25, 9, 0, 0, 0, time.Local)
+	cards, err := store.DrillableCards()
+	if err != nil || len(cards) < 2 {
+		t.Fatalf("%d cards %v", len(cards), err)
+	}
+	if _, err := store.MarkKnown(cards[:1], now); err != nil {
+		t.Fatal(err)
+	}
+	later := now.AddDate(0, 0, knownUntil+1)
+	known, err := store.DrillableCards()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range known {
+		if known[i].ID == cards[0].ID {
+			if err := store.RecordReview(&known[i], model.DiffGood, later); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	today, err := store.NewToday(later)
+	if err != nil || today.Learned != 0 {
+		t.Errorf("after reviewing a known word: learned %d %v, want 0", today.Learned, err)
+	}
+	fresh := cards[1]
+	fresh.ReviewInterval = 0 // a new word, never scheduled
+	if err := store.RecordReview(&fresh, model.DiffGood, later); err != nil {
+		t.Fatal(err)
+	}
+	if today, err = store.NewToday(later); err != nil || today.Learned != 1 {
+		t.Errorf("after a new word: learned %d %v, want 1", today.Learned, err)
+	}
+}
+
+// pacific is a learner's zone far from UTC. The iPhone stamped its answers
+// in UTC before #92, and answers synced from another device or made abroad
+// carry other offsets: review times compare by the clock, not as text.
+var pacific = time.FixedZone("UTC-8", -8*60*60)
+
+func TestAnswersStampedInUTCCountOnTheirOwnDay(t *testing.T) {
+	store := newTestStore(t)
+	cards, err := store.DrillableCards()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rice := findCard(t, cards, "vocabulary/food.md#米饭")
+	rice.ReviewInterval = 0                                         // a new word
+	lastNight := time.Date(2026, 12, 3, 22, 0, 0, 0, pacific).UTC() // 2026-12-04T06:00:00Z
+	if err := store.RecordReview(&rice, model.DiffGood, lastNight); err != nil {
+		t.Fatal(err)
+	}
+
+	today := time.Date(2026, 12, 4, 9, 0, 0, 0, pacific)
+	if learned, err := store.firstReviewedToday(today); err != nil || learned != 0 {
+		t.Errorf("a word learned last night counts %d against today's new words (%v), want 0", learned, err)
+	}
+	midnight := time.Date(2026, 12, 4, 0, 0, 0, 0, pacific)
+	if _, total, err := store.ReviewsBetween(midnight, midnight.AddDate(0, 0, 1)); err != nil || total != 0 {
+		t.Errorf("today has %d answers (%v), want 0", total, err)
+	}
+	if _, total, err := store.ReviewsBetween(midnight.AddDate(0, 0, -1), midnight); err != nil || total != 1 {
+		t.Errorf("yesterday has %d answers (%v), want 1", total, err)
+	}
+}
+
+func TestTheLatestAnswerIsLatestByTheClock(t *testing.T) {
+	store := newTestStore(t)
+	// The iPhone answers at 21:00 (stamped in UTC: 2026-11-03T05:00:00Z),
+	// then the Mac at 22:00 (stamped 2026-11-02T22:00:00-08:00).
+	nine := time.Date(2026, 11, 2, 21, 0, 0, 0, pacific)
+	review(t, store, "vocabulary/food.md#米饭", model.DiffGood, nine.UTC())
+	review(t, store, "vocabulary/food.md#米饭", model.DiffGood, nine.Add(time.Hour))
+
+	// Another device's answer at 21:30 is older than this device's last.
+	db, err := store.progress()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback() //nolint:errcheck // read-only
+	if newerSchedule(tx, "vocabulary/food.md#米饭", "2026-11-02", nine.Add(30*time.Minute).Format(time.RFC3339)) {
+		t.Error("an answer at 21:30 replaced the schedule of an answer at 22:00")
+	}
+}
