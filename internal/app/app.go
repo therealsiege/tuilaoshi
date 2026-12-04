@@ -172,8 +172,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.showHelp = false
 		switch msg.Target {
 		case ui.ViewDashboard:
-			m.dashboard = m.dashboard.Refresh()
-			m.checkCelebrations()
+			m = m.toCamp()
 			return m, m.dashboard.Init()
 		case ui.ViewDrill:
 			m.drill = m.drill.Refresh()
@@ -299,10 +298,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.battle = m.battle.Leave()
 					return m, ui.SwitchTo(ui.ViewMap)
 				}
-				m = m.Leave()
-				m.currentView = ui.ViewDashboard
-				m.dashboard = m.dashboard.Refresh()
-				m.checkCelebrations()
+				m = m.Leave().toCamp()
 				return m, m.dashboard.Init()
 			}
 		}

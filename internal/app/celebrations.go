@@ -10,6 +10,15 @@ import (
 	"github.com/therealsiege/tuilaoshi/internal/ui/celebrate"
 )
 
+// toCamp shows the dashboard, refreshed, with any milestone reached since
+// the last look celebrated.
+func (m Model) toCamp() Model {
+	m.currentView = ui.ViewDashboard
+	m.dashboard = m.dashboard.Refresh()
+	m.checkCelebrations()
+	return m
+}
+
 // checkCelebrations compares current journey state against previous snapshots
 // and triggers a celebration when a rank-up or boss defeat is detected.
 func (m *Model) checkCelebrations() {
