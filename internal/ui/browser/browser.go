@@ -134,7 +134,7 @@ func (m Model) updateSearch(k tea.KeyMsg) (Model, tea.Cmd) {
 	switch k.Type {
 	case tea.KeyRunes, tea.KeySpace:
 		m.query += string(k.Runes)
-		if k.Type == tea.KeySpace {
+		if k.Type == tea.KeySpace && len(k.Runes) == 0 { // a terminal's space carries its ' '
 			m.query += " "
 		}
 		m.applySearch()
