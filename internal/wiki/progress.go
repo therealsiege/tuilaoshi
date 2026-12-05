@@ -62,6 +62,10 @@ CREATE TABLE IF NOT EXISTS uploads (
 	device  TEXT PRIMARY KEY, -- the name this install syncs under
 	updated TEXT NOT NULL     -- when the server took its last upload, as the server gave it
 );
+CREATE TABLE IF NOT EXISTS local ( -- this device's own state, never exported
+	key   TEXT PRIMARY KEY,
+	value TEXT NOT NULL
+);
 `
 
 // progress opens the progress file, creating it on first use and bringing
