@@ -461,7 +461,7 @@ func TestRankBarIsOneShortBelowTheNextRank(t *testing.T) {
 // quest counts them too, and says learn (#548).
 func TestDemonSlayerCountsWhatTheBossStageCounts(t *testing.T) {
 	counts := Counts{Learned: 120}
-	boss := &Bosses(counts, nil)[0]
+	boss := &Bosses(counts, clearedThrough(Bosses(counts, nil)[0].Stage-1))[0]
 	if !CountsLearning(boss.Stage) || !boss.Unlocked {
 		t.Fatalf("boss at stage %d not open on %d learned", boss.Stage, counts.Learned)
 	}
@@ -475,4 +475,29 @@ func TestDemonSlayerCountsWhatTheBossStageCounts(t *testing.T) {
 		return
 	}
 	t.Error("no Demon Slayer quest")
+}
+
+// A boss with enough characters is still locked while an earlier stage is
+// uncleared, as its stage is, and its quest isn't done (#657).
+func TestBossLockedUntilEarlierStagesClear(t *testing.T) {
+	counts := Counts{Learned: 500, Mastered: 500}
+	cleared := clearedThrough(3)
+	boss := &Bosses(counts, cleared)[0]
+	if boss.Stage <= 4 {
+		t.Fatalf("first boss at stage %d; the test needs it past stage 4", boss.Stage)
+	}
+	if s := Stages(counts, cleared)[boss.Stage-1]; s.Status != StageLocked {
+		t.Fatalf("stage %d is %v, want locked", boss.Stage, s.Status)
+	}
+	if boss.Unlocked {
+		t.Errorf("boss at stage %d reads unlocked with only 1-3 cleared", boss.Stage)
+	}
+	for _, q := range buildQuests(counts, 0, boss) {
+		if q.Name == "Demon Slayer" && q.Done {
+			t.Errorf("quest %+v is done while the boss's stage is locked", q)
+		}
+	}
+	if !Bosses(counts, clearedThrough(boss.Stage-1))[0].Unlocked {
+		t.Error("boss still locked once every earlier stage is cleared")
+	}
 }

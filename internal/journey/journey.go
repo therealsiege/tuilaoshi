@@ -372,7 +372,7 @@ func buildQuests(counts Counts, streak, reviewedToday int, nextBoss *Boss) []Que
 			Desc:    fmt.Sprintf("Unlock %s %s: %s %d characters, then win the fight", nextBoss.Name, nextBoss.English, verb, nextBoss.Required),
 			Target:  nextBoss.Required,
 			Current: have,
-			Done:    have >= nextBoss.Required,
+			Done:    nextBoss.Unlocked,
 		})
 	}
 
