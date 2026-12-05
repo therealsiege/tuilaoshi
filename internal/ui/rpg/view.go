@@ -386,9 +386,7 @@ func (m Model) renderStakes() string {
 		}
 		b.WriteString(m.renderBaiguIntro())
 		if journey.SceneFor(m.stage.Number) == nil {
-			for _, line := range strings.Split(ui.WrapText(m.stage.Desc, 70), "\n") {
-				b.WriteString(ui.MutedStyle.Render("  "+line) + "\n")
-			}
+			b.WriteString(ui.MutedStyle.Render(ui.WrapIndent(m.stage.Desc, m.width)) + "\n")
 		}
 		if m.lastFoe() {
 			b.WriteString(ui.WarningStyle.Render("  Win to clear this tribulation."))
