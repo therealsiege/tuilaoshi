@@ -128,6 +128,7 @@ struct RumourState: Decodable, Sendable {
         let foe, foeEnglish: String?
         let core: Bool
         let bounty: Int
+        let unsaved: String? // what of the settled verdict couldn't be saved
     }
     let note, title, english, situation, situationEnglish: String?
     let facts, factsEnglish: [String]?
