@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -127,5 +129,31 @@ func TestScannedGrammar(t *testing.T) {
 	}
 	if e := g[1].Examples; len(e) != 1 || e[0].English != "I didn't get up until nine." {
 		t.Errorf("wrapped English %+v", e)
+	}
+}
+
+// A page whose cache was cut off mid-write (ctrl-c, a crash) is read
+// again, not failed on every run; the write itself leaves no half file
+// (#826).
+func TestACutOffPageCacheIsReadAgain(t *testing.T) {
+	s := scanned{path: "book.pdf", cache: t.TempDir()}
+	if s.cached(1) {
+		t.Error("a page never read is cached")
+	}
+	if err := s.cachePage(1, ocrPage{Width: 10, Height: 20}); err != nil {
+		t.Fatal(err)
+	}
+	if !s.cached(1) {
+		t.Error("a page read isn't cached")
+	}
+	if err := os.WriteFile(s.pageCache(2), []byte(`{"width":10,"obs":[`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if s.cached(2) {
+		t.Error("a page cut off mid-write counts as cached")
+	}
+	left, err := filepath.Glob(filepath.Join(filepath.Dir(s.pageCache(1)), "*"))
+	if err != nil || len(left) != 2 {
+		t.Errorf("the cache holds only the two pages: %v %v", left, err)
 	}
 }
