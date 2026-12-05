@@ -71,9 +71,14 @@ func (s *Store) NewSave(name string, now time.Time) (string, error) {
 	if taken {
 		id += fmt.Sprintf("-%d", now.Nanosecond())
 	}
+	was := s.Save
 	s.Save = id
 	stamp := now.Format(time.RFC3339)
-	return id, s.writeJourney(journeyRecord{Name: name, Created: stamp, Played: stamp, Cleared: map[int]string{}})
+	if err := s.writeJourney(journeyRecord{Name: name, Created: stamp, Played: stamp, Cleared: map[int]string{}}); err != nil {
+		s.Save = was // the journey never started; the one before is still in play
+		return "", err
+	}
+	return id, nil
 }
 
 // UseSave makes a saved journey the one being played, marking it played now.
@@ -88,13 +93,17 @@ func (s *Store) UseSave(id string, now time.Time) error {
 	if !ok {
 		return fmt.Errorf("no saved journey %s", id)
 	}
+	was := s.Save
 	s.Save = id
 	rec, err := s.readJourney()
-	if err != nil {
-		return err
+	if err == nil {
+		rec.Played = now.Format(time.RFC3339)
+		err = s.writeJourney(rec)
 	}
-	rec.Played = now.Format(time.RFC3339)
-	return s.writeJourney(rec)
+	if err != nil {
+		s.Save = was // not opened; the one before is still in play
+	}
+	return err
 }
 
 // DeleteSave removes a saved journey. Study progress is untouched.
@@ -102,10 +111,13 @@ func (s *Store) DeleteSave(id string) error {
 	if id == "" || strings.ContainsAny(id, `/\`) {
 		return errors.New("bad save id")
 	}
+	if err := s.deleteSaveDoc(savesDir+"/"+id+".yaml", time.Now()); err != nil {
+		return err // still there, and still in play if it was
+	}
 	if s.Save == id {
 		s.Save = ""
 	}
-	return s.deleteSaveDoc(savesDir+"/"+id+".yaml", time.Now())
+	return nil
 }
 
 // adoptOldJourney moves a journey kept as journey.yaml into the saves,
