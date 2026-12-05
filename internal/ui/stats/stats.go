@@ -22,7 +22,8 @@ type Model struct {
 	week    [7]wiki.DailyStats
 	streak  int
 	pages   []model.Page
-	hist    history // the review log: week ahead, retention, hard words (ahead.go)
+	cards   []cardStat // every card, a vocabulary page's words one by one (cards.go)
+	hist    history    // the review log: week ahead, retention, hard words (ahead.go)
 	now     func() time.Time
 	loadErr error  // why the wiki could not be read, shown above the numbers
 	spider  spider // the web of studied words, shown with w (webview.go)
@@ -276,13 +277,8 @@ func (m Model) renderSRSDistribution() string {
 	}
 	bucketOrder := []string{"1d", "2-3d", "4-7d", "8-14d", "15-30d", "30d+"}
 
-	for _, p := range m.pages {
-		switch p.Type {
-		case "character", "vocabulary", "grammar":
-		default:
-			continue
-		}
-		iv := p.ReviewInterval
+	for _, c := range m.cards {
+		iv := c.interval
 		if iv <= 0 {
 			continue
 		}
@@ -304,7 +300,7 @@ func (m Model) renderSRSDistribution() string {
 
 	for _, name := range bucketOrder {
 		count := buckets[name]
-		lines = append(lines, fmt.Sprintf("  %-7s %s %d", name, miniBar(count, 15), count))
+		lines = append(lines, fmt.Sprintf("  %-7s %s %d", name, miniBar(count, 12), count)) // room for 5 digits
 	}
 
 	return lipgloss.JoinVertical(lipgloss.Left, lines...)
@@ -316,11 +312,8 @@ func (m Model) renderMasteryLevels() string {
 	lines = append(lines, "")
 
 	levels := map[string]int{}
-	for _, p := range m.pages {
-		switch p.Type {
-		case "character", "vocabulary", "grammar":
-			levels[reviewLevel(p.ReviewInterval)]++
-		}
+	for _, c := range m.cards {
+		levels[reviewLevel(c.interval)]++
 	}
 
 	styles := map[string]lipgloss.Style{
@@ -343,7 +336,7 @@ func (m Model) renderMasteryLevels() string {
 			pct = fmt.Sprintf(" (%d%%)", count*100/total)
 		}
 		label := styles[name].Render(fmt.Sprintf("  %-10s", name))
-		lines = append(lines, fmt.Sprintf("%s %s %d%s", label, miniBar(count, 15), count, ui.MutedStyle.Render(pct)))
+		lines = append(lines, fmt.Sprintf("%s %s %d%s", label, miniBar(count, 12), count, ui.MutedStyle.Render(pct)))
 	}
 
 	// "Mastered" means one thing across the app: the journey's rule.
@@ -429,9 +422,12 @@ func (m Model) Refresh() Model {
 	m.streak = m.store.Streak()
 	m.week = m.store.WeekStats()
 	m.pages, pagesErr = m.store.ListPages()
+	cards, cardsErr := m.store.DrillableCardsOf(m.pages)
+	scheduled, schedErr := m.store.Scheduled()
+	m.cards = cardStats(m.pages, cards, scheduled)
 	var histErr error
 	m.hist, histErr = loadHistory(m.store, m.now())
-	m.loadErr = errors.Join(statsErr, pagesErr, histErr)
+	m.loadErr = errors.Join(statsErr, pagesErr, cardsErr, schedErr, histErr)
 	if m.spider.on {
 		m = m.loadWeb()
 	}

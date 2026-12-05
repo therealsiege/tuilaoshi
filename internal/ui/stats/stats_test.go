@@ -1,6 +1,7 @@
 package stats
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -72,11 +73,11 @@ func TestHardWordsAndTheWeekAhead(t *testing.T) {
 }
 
 func TestKnownByLevel(t *testing.T) {
-	m := Model{pages: []model.Page{
-		{Type: "character", Level: "HSK1", ReviewInterval: journey.LearnedInterval()},
-		{Type: "character", Level: "HSK1"},
-		{Type: "vocabulary", Level: "HSK4", ReviewInterval: 90},
-		{Type: "grammar", Level: "HSK4", ReviewInterval: 90},
+	m := Model{cards: []cardStat{
+		{typ: model.CardCharacter, level: "HSK1", interval: journey.LearnedInterval()},
+		{typ: model.CardCharacter, level: "HSK1"},
+		{typ: model.CardVocabulary, level: "HSK4", interval: 90},
+		{typ: model.CardGrammar, level: "HSK4", interval: 90},
 	}}
 	out := strings.Join(m.renderKnownByLevel(), "\n")
 	if !strings.Contains(out, "HSK1") || !strings.Contains(out, "1/2") || !strings.Contains(out, "1/1") || strings.Contains(out, "HSK2") {
@@ -191,5 +192,39 @@ func TestTheNumbersInAWindowOneOrTwoLinesTall(t *testing.T) {
 			}
 			m, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
 		}
+	}
+}
+
+// A vocabulary page's words are scheduled one by one: learning them moves
+// the progress panels, and a word not yet reviewed is new, whatever the
+// page's own interval says.
+func TestLearnedVocabularyWordsCountInProgress(t *testing.T) {
+	store := uitest.Wiki(t, map[string]string{"vocabulary/greetings.md": "---\ntype: vocabulary\nlevel: HSK1\nreview_interval: 2\n---\n\n# Greetings\n\n| Word | Pinyin | English |\n|------|--------|---------|\n| 你好 | nǐ hǎo | hello |\n| 再见 | zàijiàn | goodbye |\n| 谢谢 | xièxie | thanks |\n"})
+	now := time.Date(2026, 11, 25, 9, 0, 0, 0, time.Local)
+	cards, err := store.DrillableCards()
+	if err != nil || len(cards) != 3 {
+		t.Fatalf("cards %v %v", cards, err)
+	}
+	for i := range cards {
+		if cards[i].Chinese == "谢谢" { // never reviewed: new, not its page's 2 days
+			continue
+		}
+		for at := now; cards[i].ReviewInterval < 40; at = cards[i].NextReview {
+			if err := store.RecordReview(&cards[i], model.DiffEasy, at); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	m := New(store)
+	m.now = func() time.Time { return now }
+	m = m.Refresh()
+	if out := uitest.Plain(m.renderMasteryLevels()); !regexp.MustCompile(`Long-term\s+\S+ 2 `).MatchString(out) || !regexp.MustCompile(`New\s+\S+ 1 `).MatchString(out) {
+		t.Errorf("two words learned and one new, mastery levels:\n%s", out)
+	}
+	if out := uitest.Plain(m.renderSRSDistribution()); !strings.Contains(out, "30d+") || !regexp.MustCompile(`30d\+\s+\S+ 2`).MatchString(out) || !regexp.MustCompile(`2-3d\s+\S+ 0`).MatchString(out) {
+		t.Errorf("both words past 30 days, distribution:\n%s", out)
+	}
+	if out := uitest.Plain(strings.Join(m.renderKnownByLevel(), "\n")); !strings.Contains(out, "2/3") {
+		t.Errorf("known by level:\n%s", out)
 	}
 }
