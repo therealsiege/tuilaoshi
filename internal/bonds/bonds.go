@@ -88,7 +88,9 @@ func DuelRefusal(m Member) string {
 const TalkWords = 3
 
 // StudyWords picks words still being learned (review interval under two
-// weeks), or any words when there are too few.
+// weeks), or any words when there are too few. Pass the cards being
+// studied (wiki.Store.StudyCards): an unreviewed card's frontmatter
+// interval doesn't make it a word being learned.
 func StudyWords(cards []model.Card, rng *rand.Rand) []model.Card {
 	var learning, all []model.Card
 	for _, c := range cards {

@@ -51,7 +51,7 @@ func (m Model) startTalk() (Model, tea.Cmd) {
 		m.note = "Talking needs ANTHROPIC_API_KEY (in ~/.config/tuilaoshi/env)."
 		return m, nil
 	}
-	cards, err := m.store.DrillableCards()
+	cards, err := m.store.StudyCards(time.Now()) // the words on their saved schedules, and today's new ones
 	if err != nil {
 		m.loadErr = err
 	}
