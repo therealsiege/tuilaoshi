@@ -1,0 +1,43 @@
+name: iOS build
+
+# Builds the iPhone app, Debug and Release, with signing off, so a Swift
+# compile error or a Release-only break (code behind #if DEBUG) shows on
+# the pull request. Runs only when the app or its engine can change.
+on:
+  push:
+    branches: [master]
+    paths: ["ios/**", "mobile/**", "internal/**", "go.mod", "go.sum", ".github/workflows/ios.yml"]
+  pull_request:
+    paths: ["ios/**", "mobile/**", "internal/**", "go.mod", "go.sum", ".github/workflows/ios.yml"]
+
+jobs:
+  build:
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        configuration: [Debug, Release]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Tools (gomobile and gobind at go.mod's version, xcodegen)
+        run: |
+          go install golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind
+          brew install xcodegen
+
+      - name: The engine as an xcframework
+        run: make ios-core
+
+      - name: Build the app (${{ matrix.configuration }})
+        run: |
+          cd ios && xcodegen generate
+          xcodebuild build -project TuiLaoShi.xcodeproj -scheme TuiLaoShi \
+            -configuration ${{ matrix.configuration }} \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath DerivedData -quiet \
+            CODE_SIGNING_ALLOWED=NO
