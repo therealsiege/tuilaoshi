@@ -132,6 +132,8 @@ final class Engine {
             }
             // UI tests meet a soldier on every step onto wild ground.
             if args.contains("-force-encounter") { handle?.core.forceEncounters(true) }
+            // UI tests fix which villager is the Fiery Eyes demon (-rumour-demon N, Debug only).
+            if let d = Account.testArgument("-rumour-demon"), let n = Int(d) { handle?.core.setRumourDemon(n) }
             _ = try? await settings()
             await syncNow()
             await refresh()

@@ -282,8 +282,21 @@ func (c *Core) OpenRumour(server, token, id string) (string, error) {
 	if note != "" {
 		return marshal(rumourView{Note: note})
 	}
+	if c.demon != nil && *c.demon >= 0 && *c.demon < len(r.Mystery.Villagers) {
+		r.Demon = *c.demon
+	}
 	v.rumour = r
 	return marshal(toRumour(r))
+}
+
+// SetRumourDemon makes villager n (from 0) the demon of every mystery
+// opened from now on, so the app's UI tests know whom to accuse
+// (-rumour-demon, Debug builds only). A villager a mystery doesn't have
+// leaves its demon chosen at random.
+func (c *Core) SetRumourDemon(n int) {
+	c.mu.Lock()
+	c.demon = &n
+	c.mu.Unlock()
 }
 
 // AskVillager puts a question in Chinese to villager who (from 0), played
