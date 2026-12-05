@@ -365,6 +365,12 @@ func (r *Run) NextFoe() error {
 	if !r.Result.Won || r.For.Stage == nil || r.For.LastFoe {
 		return errors.New("there is no next foe")
 	}
+	// The next foe starts a fresh session: save this one first, or wait, so
+	// a fight that couldn't be saved as it ended isn't dropped.
+	if err := r.save(&r.Result.Paid); err != nil {
+		r.Result.Err = err
+		return err
+	}
 	hp := r.Battle.Player.HP
 	r.Foe++
 	r.For.LastFoe = r.Foe >= len(r.Gauntlet)
@@ -379,9 +385,10 @@ func (r *Run) NextFoe() error {
 }
 
 // Leave flees the battle: the wounds and the answers so far are kept.
+// An ended battle whose session couldn't be saved tries again.
 func (r *Run) Leave() error {
 	if r.Result != nil {
-		return nil
+		return r.save(&r.Result.Paid)
 	}
 	var paid Paid
 	var wounds error
