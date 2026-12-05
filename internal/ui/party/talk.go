@@ -143,12 +143,16 @@ func (m Model) updateTalk(k tea.KeyMsg) (Model, tea.Cmd) {
 func (m Model) talkView() string {
 	t := m.talk
 	var b strings.Builder
-	b.WriteString(ui.TitleStyle.MarginBottom(0).Render("谈心 Talking with "+t.With.Name+" "+t.With.English) + "\n")
+	b.WriteString(m.title("谈心 Talking with "+t.With.Name+" "+t.With.English) + "\n")
 	var words []string
 	for _, w := range t.Words {
-		words = append(words, ui.ChineseStyle.Render(w.Chinese)+" "+w.Pinyin+" "+ui.MutedStyle.Render(w.English))
+		english := strings.Fields(w.English) // each word muted, so a wrap keeps the colour
+		for i, e := range english {
+			english[i] = ui.MutedStyle.Render(e)
+		}
+		words = append(words, ui.ChineseStyle.Render(w.Chinese)+" "+w.Pinyin+" "+strings.Join(english, " "))
 	}
-	b.WriteString("  Use these: " + strings.Join(words, " · ") + "\n\n")
+	b.WriteString(ui.WrapIndent("Use these: "+strings.Join(words, " · "), m.width) + "\n\n")
 
 	width := m.talkWidth()
 	var lines []string
@@ -173,7 +177,7 @@ func (m Model) talkView() string {
 	}
 	b.WriteString("\n  " + m.input.View() + "\n")
 	if m.note != "" {
-		b.WriteString(ui.WarningStyle.Render("  "+m.note) + "\n")
+		b.WriteString(ui.WarningStyle.Render(ui.WrapIndent(m.note, m.width)) + "\n")
 	}
 	b.WriteString(ui.HelpStyle.Width(max(m.width, 0)).Render(fmt.Sprintf("  enter send · ctrl+space pinyin/English · esc end · bond from talk today, up to %d", wiki.TalkCap)))
 	return b.String()
