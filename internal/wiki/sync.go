@@ -2,6 +2,7 @@ package wiki
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -50,6 +51,33 @@ func (s *Store) Sync(root, name string) error {
 		return fmt.Errorf("sync: %w", err)
 	}
 	return os.Rename(tmp, mine)
+}
+
+// Uploaded returns when the server took this install's last upload as
+// device, as the server gave it, or "" if this install never sent one.
+func (s *Store) Uploaded(device string) (string, error) {
+	db, err := s.progress()
+	if err != nil {
+		return "", err
+	}
+	var at string
+	err = db.QueryRow(`SELECT updated FROM uploads WHERE device = ?`, device).Scan(&at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return at, err
+}
+
+// SetUploaded remembers when the server took an upload as device. It never
+// travels in an export.
+func (s *Store) SetUploaded(device, at string) error {
+	db, err := s.progress()
+	if err != nil {
+		return err
+	}
+	_, err = db.Exec(`INSERT INTO uploads (device, updated) VALUES (?, ?)
+		ON CONFLICT(device) DO UPDATE SET updated = excluded.updated`, device, at)
+	return err
 }
 
 // newerDoc reports whether a doc saved at stamp is newer than this Mac's.
