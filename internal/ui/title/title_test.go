@@ -7,6 +7,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 
 	"github.com/therealsiege/tuilaoshi/internal/ui/uitest"
 	"github.com/therealsiege/tuilaoshi/internal/wiki"
@@ -156,5 +157,29 @@ func TestTitleLinesFitTheWindow(t *testing.T) {
 		fits("load list")
 		m, _ = m.Update(press("d"))
 		fits("delete question")
+	}
+}
+
+// Styled, as in a terminal, a detail that wraps keeps every line inside the
+// window: each wrapped line is styled on its own, so the first isn't padded
+// out to the width of the indented lines under it.
+func TestAWrappedDetailFitsTheWindowStyled(t *testing.T) {
+	old := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(old) })
+	store := uitest.Wiki(t, nil)
+	if _, err := store.NewSave("一二三四五六七八九十一二三四五", day.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	m := titleFor(t, store).SetSize(60, 24)
+	for _, screen := range []string{"menu", "load list"} {
+		for _, l := range strings.Split(m.View(), "\n") {
+			if lw := lipgloss.Width(l); lw > 60 {
+				t.Errorf("%s: a %d-column line: %q", screen, lw, uitest.Plain(l))
+			}
+		}
+		m, _ = m.Update(down)
+		m, _ = m.Update(down)
+		m, _ = m.Update(enter)
 	}
 }

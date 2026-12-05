@@ -34,7 +34,7 @@ func (m Model) View() string {
 			"No Claude key: reviews, flashcards, battles and the road work offline;",
 			"chat, talks, duels, writing and the diary need ANTHROPIC_API_KEY in ~/.config/tuilaoshi/env.",
 		} {
-			b.WriteString(ui.MutedStyle.Render(m.wrapUnder(s, indent, indent)) + "\n")
+			b.WriteString(styleLines(ui.MutedStyle, m.wrapUnder(s, indent, indent)) + "\n")
 		}
 		b.WriteString("\n")
 	}
@@ -70,7 +70,7 @@ func (m Model) menuView() string {
 		} else {
 			line = "  " + line
 		}
-		line += "  " + ui.MutedStyle.Render(m.wrapUnder(detail, 0, menuDetailCol))
+		line += "  " + styleLines(ui.MutedStyle, m.wrapUnder(detail, 0, menuDetailCol))
 		b.WriteString("      " + line + "\n")
 	}
 	b.WriteString("\n" + ui.HelpStyle.Render("      ↑↓ choose · enter select · q quit"))
@@ -81,7 +81,7 @@ func (m Model) loadView() string {
 	var b strings.Builder
 	b.WriteString(ui.SubtitleStyle.Render("      Saved journeys") + "\n\n")
 	for i, s := range m.saves {
-		line := nameCell(s.Name) + "  " + ui.MutedStyle.Render(m.wrapUnder(describe(s, m.now()), 0, loadDetailCol))
+		line := nameCell(s.Name) + "  " + styleLines(ui.MutedStyle, m.wrapUnder(describe(s, m.now()), 0, loadDetailCol))
 		if i == m.pick {
 			line = ui.SelectedStyle.UnsetPadding().UnsetMargins().Render("▸ ") + line
 		} else {
@@ -92,7 +92,7 @@ func (m Model) loadView() string {
 	b.WriteString("\n")
 	if m.confirm {
 		ask := fmt.Sprintf("Press d again to delete %q. Your study progress stays.", m.saves[m.pick].Name)
-		b.WriteString(ui.WarningStyle.Render(m.wrapUnder(ask, indent, indent)) + "\n")
+		b.WriteString(styleLines(ui.WarningStyle, m.wrapUnder(ask, indent, indent)) + "\n")
 	}
 	b.WriteString(ui.HelpStyle.Render("      ↑↓ choose · enter load · d delete · esc back"))
 	return b.String()
@@ -149,4 +149,14 @@ func (m Model) wrapUnder(text string, lead, col int) string {
 		w = max(m.width-col, 1)
 	}
 	return strings.Repeat(" ", lead) + strings.Join(ui.WrapDisplay(text, w), "\n"+strings.Repeat(" ", col))
+}
+
+// styleLines styles each line of text on its own: styling the block would
+// pad every line to the widest, pushing a wrapped first line past the window.
+func styleLines(st lipgloss.Style, text string) string {
+	lines := strings.Split(text, "\n")
+	for i, l := range lines {
+		lines[i] = st.Render(l)
+	}
+	return strings.Join(lines, "\n")
 }
