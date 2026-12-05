@@ -17,14 +17,15 @@ import (
 
 // spider is the web's place on the progress screen.
 type spider struct {
-	on     bool // the web is shown instead of the numbers
-	g      camp.Web
-	centre int      // the word in the middle, -1 for an empty web
-	trail  []string // centres walked from, for going back
-	sel    int      // the chosen strand from the centre
-	walk   walk     // the quick review of a cluster, while one runs
-	note   string   // a line under the web, e.g. nothing to revive
-	err    error    // why the words or a review could not be read or saved
+	on      bool // the web is shown instead of the numbers
+	g       camp.Web
+	centre  int      // the word in the middle, -1 for an empty web
+	trail   []string // centres walked from, for going back
+	sel     int      // the chosen strand from the centre
+	walk    walk     // the quick review of a cluster, while one runs
+	note    string   // a line under the web, e.g. nothing to revive
+	err     error    // why the words or a review could not be read or saved
+	unsaved error    // the last walk's session that couldn't be saved
 }
 
 // Walking reports whether a walk of the web is under way; it uses esc
