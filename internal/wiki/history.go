@@ -94,6 +94,17 @@ func (s *Store) Retention(now time.Time, days int) (right, total int, err error)
 	return right, total, err
 }
 
+// Scheduled is the set of cards with a schedule the game saved; the rest
+// are new, whatever their page's frontmatter says.
+func (s *Store) Scheduled() (map[string]bool, error) {
+	schedules, err := s.readSchedules()
+	ids := make(map[string]bool, len(schedules))
+	for id := range schedules {
+		ids[id] = true
+	}
+	return ids, err
+}
+
 // reviewed reports which cards have a saved schedule.
 func (s *Store) reviewed() (map[string]bool, error) {
 	schedules, err := s.readSchedules()

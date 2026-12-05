@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/therealsiege/tuilaoshi/internal/journey"
+	"github.com/therealsiege/tuilaoshi/internal/model"
 	"github.com/therealsiege/tuilaoshi/internal/ui"
 	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
@@ -164,18 +165,18 @@ func (m Model) renderHardWords() string {
 // hskLevels are the levels the known-words lines count.
 var hskLevels = []string{"HSK1", "HSK2", "HSK3", "HSK4", "HSK5", "HSK6"}
 
-// renderKnownByLevel counts, for each HSK level, the character and
-// vocabulary pages learned (interval at the journey's learned mark) of all
-// the pages at that level.
+// renderKnownByLevel counts, for each HSK level, the characters and
+// vocabulary words learned (interval at the journey's learned mark) of all
+// those at that level.
 func (m Model) renderKnownByLevel() []string {
 	known, all := map[string]int{}, map[string]int{}
-	for _, p := range m.pages {
-		if p.Type != "character" && p.Type != "vocabulary" {
+	for _, c := range m.cards {
+		if c.typ != model.CardCharacter && c.typ != model.CardVocabulary {
 			continue
 		}
-		all[p.Level]++
-		if p.ReviewInterval >= journey.LearnedInterval() {
-			known[p.Level]++
+		all[c.level]++
+		if c.interval >= journey.LearnedInterval() {
+			known[c.level]++
 		}
 	}
 	lines := []string{"", ui.SubtitleStyle.Render("  Known by level")}
