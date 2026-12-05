@@ -4,20 +4,71 @@ on:
   push:
     branches: [master]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# A new push to a PR cancels its run still going; master's runs always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  pull-requests: read
 
 jobs:
   check:
+    # Drafts don't run: sessions run make check and lint through test-slot
+    # first, then mark the PR ready. A skipped job still reports success.
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
+      # A PR that changes only docs or Markdown skips the build and tests, but
+      # the job still runs and passes, so a required check is satisfied. The
+      # two docs the tests read count as code. On master everything runs.
+      - name: What changed
+        id: changes
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          code=true
+          if files=$(gh pr diff "$PR" --name-only -R "$GITHUB_REPOSITORY"); then
+            code=false
+            while IFS= read -r f; do
+              case "$f" in
+                docs/features.md | docs/battle-states.md) code=true ;;
+                *.md | docs/*) ;;
+                *) code=true ;;
+              esac
+            done <<< "$files"
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "code changed: $code"
+
       - uses: actions/checkout@v4
+        if: steps.changes.outputs.code != 'false'
 
       - uses: actions/setup-go@v5
+        if: steps.changes.outputs.code != 'false'
         with:
           go-version-file: go.mod
 
       - name: Format, file length, vet, build, test
+        if: steps.changes.outputs.code != 'false'
         run: make check
 
+      # golangci-lint's own analysis cache; setup-go already caches modules
+      # and the build cache.
+      - uses: actions/cache@v4
+        if: steps.changes.outputs.code != 'false'
+        with:
+          path: ~/.cache/golangci-lint
+          key: golangci-lint-${{ runner.os }}-${{ hashFiles('go.sum', '.golangci.yml', 'Makefile') }}
+          restore-keys: golangci-lint-${{ runner.os }}-
+
       - name: Lint
+        if: steps.changes.outputs.code != 'false'
         run: make lint
