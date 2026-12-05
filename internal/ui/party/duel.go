@@ -79,6 +79,9 @@ func (m Model) onDuel(msg duelMsg) Model {
 			// The opener failed: end the duel, as a talk ends, or the
 			// learner's first idiom would be taken for the opener.
 			m.note, m.duel = d.Note, nil
+		} else if !msg.hint && m.input.Value() == "" {
+			// Give the idiom back to send again (#639).
+			m.input.SetValue(msg.attempt)
 		}
 		return m
 	}
