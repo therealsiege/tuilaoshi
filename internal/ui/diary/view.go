@@ -15,6 +15,9 @@ func (m Model) View() string {
 	var b strings.Builder
 	b.WriteString(ui.TitleStyle.MarginBottom(0).Render("日记 Travel diary") + "  " + ui.MutedStyle.Render(fmt.Sprintf("第%d天 day %d on the road", m.day, m.day)) + "\n\n")
 	b.WriteString(ui.LoadError(m.loadErr))
+	if m.saveErr != nil {
+		b.WriteString(ui.ErrorStyle.Render(ui.WrapIndent("Could not save the entry: "+m.saveErr.Error(), m.width)) + "\n\n")
+	}
 	if !m.written || m.passed > 0 {
 		b.WriteString("  " + ui.ChineseStyle.Render("今天走到了哪里？遇到了什么？心情怎么样？写两三句话。") + "\n")
 		b.WriteString(m.muted("Where did you go today, what happened, how did you feel? Two or three sentences.") + "\n")
