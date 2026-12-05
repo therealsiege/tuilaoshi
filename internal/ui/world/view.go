@@ -185,20 +185,27 @@ func (m Model) wrap(style lipgloss.Style, text string) string {
 func (m Model) questView() string {
 	q := m.towns[m.town].Quests[m.quest]
 	var b strings.Builder
-	b.WriteString(ui.TitleStyle.MarginBottom(0).Render(q.Title) + "  " + ui.MutedStyle.Render(q.Giver+" · "+q.GiverEnglish) + "\n\n")
-	for _, line := range strings.Split(strings.TrimSpace(q.Text), "\n") {
-		b.WriteString("  " + ui.ChineseStyle.Render(line) + "\n")
+	title, giver := ui.TitleStyle.MarginBottom(0).Render(q.Title), q.Giver+" · "+q.GiverEnglish
+	if m.width > 0 && lipgloss.Width(title)+2+lipgloss.Width(giver) > m.width {
+		b.WriteString(title + "\n" + m.lines(ui.MutedStyle, giver, "  ", 76) + "\n") // the giver under the title
+	} else {
+		b.WriteString(title + "  " + ui.MutedStyle.Render(giver) + "\n\n")
 	}
-	b.WriteString("\n  " + ui.SubtitleStyle.Render(q.Question) + "\n")
+	for _, line := range strings.Split(strings.TrimSpace(q.Text), "\n") {
+		b.WriteString(m.lines(ui.ChineseStyle, line, "  ", 76))
+	}
+	b.WriteString("\n" + m.lines(ui.SubtitleStyle, q.Question, "  ", 76))
 	for i, c := range m.choices {
-		line := fmt.Sprintf("  %d  %s", i+1, c)
+		style, mark := lipgloss.NewStyle(), ""
 		switch {
 		case m.answered >= 0 && i == m.right:
-			line = ui.SuccessStyle.Render(line + "  ✓")
+			style, mark = ui.SuccessStyle, "  ✓"
 		case m.answered == i:
-			line = ui.ErrorStyle.Render(line + "  ✗")
+			style, mark = ui.ErrorStyle, "  ✗"
 		}
-		b.WriteString(line + "\n")
+		// The choice hangs under itself, its number in front, its mark after.
+		choice := strings.TrimSuffix(strings.TrimPrefix(m.lines(style, c, "     ", 76), "     "), "\n")
+		b.WriteString(style.Render(fmt.Sprintf("  %d  ", i+1)) + choice + style.Render(mark) + "\n")
 	}
 	if m.answered < 0 {
 		b.WriteString("\n" + ui.HelpStyle.Render("  1-4 answer · esc back"))
@@ -206,13 +213,11 @@ func (m Model) questView() string {
 	}
 	b.WriteString("\n")
 	if m.answered == m.right {
-		b.WriteString(ui.SuccessStyle.Render(fmt.Sprintf("  Right! %s pays you %d 铜钱.", q.Giver, q.Pay(1))) + "\n")
+		b.WriteString(m.lines(ui.SuccessStyle, fmt.Sprintf("Right! %s pays you %d 铜钱.", q.Giver, q.Pay(1)), "  ", 76))
 	} else {
-		b.WriteString(ui.WarningStyle.Render("  Not quite. Come back tomorrow and read it again.") + "\n")
+		b.WriteString(m.lines(ui.WarningStyle, "Not quite. Come back tomorrow and read it again.", "  ", 76))
 	}
-	for _, line := range strings.Split(ui.WrapText(strings.TrimSpace(q.English), 72), "\n") {
-		b.WriteString(ui.MutedStyle.Render("  "+line) + "\n")
-	}
+	b.WriteString(m.lines(ui.MutedStyle, strings.Join(strings.Fields(q.English), " "), "  ", 72))
 	b.WriteString("\n" + ui.HelpStyle.Render("  enter back to the notice board"))
 	return b.String()
 }
