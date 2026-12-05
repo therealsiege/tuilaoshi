@@ -57,6 +57,7 @@ func Open(wikiDir, progressDir string) (*Core, error) {
 	s.Progress = progressDir
 	s.Pages = filepath.Join(progressDir, "pages") // the bundled wiki is read-only
 	s.Content = contentDir(progressDir)           // courses downloaded from the server, over the bundle's
+	s.Fixed = true                                // pages change only through the store or a download
 	set, err := s.Settings()
 	if err != nil {
 		return nil, fmt.Errorf("open progress: %w", err)

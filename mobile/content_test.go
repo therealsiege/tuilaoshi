@@ -77,6 +77,22 @@ func TestThePhoneDownloadsTheCourseAndReadsIt(t *testing.T) {
 	if c.HasDownloadedContent() {
 		t.Fatal("nothing downloaded yet")
 	}
+	listed := func() bool {
+		t.Helper()
+		pages, err := c.store.ListPages()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range pages {
+			if strings.HasSuffix(p.Path, "test-course/vocabulary/lesson-01.md") {
+				return true
+			}
+		}
+		return false
+	}
+	if listed() { // and the phone's store now keeps its page list
+		t.Fatal("a course page listed before the download")
+	}
 
 	var h heard
 	out, err := c.DownloadContent(srv.URL, "good", &h)
@@ -89,6 +105,9 @@ func TestThePhoneDownloadsTheCourseAndReadsIt(t *testing.T) {
 	}
 	if !c.HasDownloadedContent() {
 		t.Fatal("a whole download should be in place")
+	}
+	if !listed() {
+		t.Error("the downloaded course's page isn't listed: the download should tell the store")
 	}
 	if _, err := os.Stat(filepath.Join(progress, "content.partial")); !os.IsNotExist(err) {
 		t.Error("the partial folder should have become the content folder")
@@ -124,5 +143,31 @@ func TestDownloadSaysWhySignedOutOffOrRefused(t *testing.T) {
 	}
 	if c.HasDownloadedContent() {
 		t.Error("a failed download must not take the bundle's place")
+	}
+}
+
+// The phone's store lists its pages from memory: a page written outside
+// it is listed once the engine is told, as a download tells it.
+func TestAPageArrivingOutsideADownloadIsListedWhenTold(t *testing.T) {
+	progress := t.TempDir()
+	c, err := Open(fixtureWiki(t), progress)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() }) //nolint:errcheck // test
+	if n, err := c.DueCount(); err != nil || n != 1 {
+		t.Fatalf("before: %d due %v", n, err)
+	}
+	page := filepath.Join(contentDir(progress), "private", "courses", "test-course", "characters", "ren2.md")
+	if err := os.MkdirAll(filepath.Dir(page), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := "---\ntype: character\nlevel: HSK1\nreview_interval: 1\nnext_review: 2020-01-02\n---\n\n# 人\n\n- **Character**: 人\n- **Pinyin**: rén\n- **Meaning**: person\n"
+	if err := os.WriteFile(page, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c.PagesChanged()
+	if n, err := c.DueCount(); err != nil || n != 2 {
+		t.Errorf("after: %d due %v, want the course's card too", n, err)
 	}
 }

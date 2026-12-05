@@ -93,6 +93,7 @@ func (s *Store) WriteSession(sess model.Session) error {
 	if err := os.WriteFile(path, []byte(b.String()), 0644); err != nil {
 		return err
 	}
+	s.PagesChanged()
 	return s.payForSession(sess)
 }
 
