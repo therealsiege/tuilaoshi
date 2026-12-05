@@ -403,3 +403,39 @@ func TestAnIllDiscipleSitsOutBattles(t *testing.T) {
 		t.Errorf("an ill 孙悟空 still helps: reveals %d\n%s", m.battle.Effects.Reveals, m.View())
 	}
 }
+
+// A word missed against one soldier and answered right against the next
+// isn't rescheduled again from the stage's old copy of it: the stage's
+// foes share one record of what they rescheduled, as one battle does
+// (#601).
+func TestTheNextFoeKeepsTheMissesBeforeIt(t *testing.T) {
+	m := skipScene(New(stageWiki(t, 6, 0), nil, nil).RoadFight())
+	if len(m.gauntlet) == 0 {
+		t.Fatal("stage 1 has no soldiers")
+	}
+	m, _ = enter(m)
+	q := &rpgengine.CombatQuestion{Card: m.cards[0], Category: "meaning"}
+	m.recordAnswer(q, "wrong", false)
+	if m.saveErr != nil {
+		t.Fatal(m.saveErr)
+	}
+	m, _ = right(m)
+	enemyDown(&m)
+	m, _ = animationEnds(m)
+	m, _ = enter(m) // on to the next soldier
+	if m.state != stateIntro || m.foe != 1 {
+		t.Fatalf("next foe: state %s, foe %d", stateNames[m.state], m.foe)
+	}
+	before, err := m.store.ReviewCount()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.recordAnswer(q, q.Card.English, true)
+	after, err := m.store.ReviewCount()
+	if err != nil || m.saveErr != nil {
+		t.Fatal(err, m.saveErr)
+	}
+	if after != before {
+		t.Errorf("%s missed against the first soldier was rescheduled again from its old copy (%d reviews, then %d)", q.Card.ID, before, after)
+	}
+}
