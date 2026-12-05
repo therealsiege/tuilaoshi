@@ -6,6 +6,7 @@ package settings
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/key"
@@ -21,6 +22,25 @@ type option struct {
 	choices     []string
 	get         func(wiki.Settings) string
 	set         func(*wiki.Settings, string)
+}
+
+// shown is the choices offered for the setting's value in s. A number the
+// list lacks (the iPhone steps new words one at a time) takes its place
+// among them in order, so it shows as chosen and ←/→ go to its neighbours.
+func (o option) shown(s wiki.Settings) []string {
+	cur := o.get(s)
+	n, err := strconv.Atoi(cur)
+	if err != nil || slices.Contains(o.choices, cur) {
+		return o.choices
+	}
+	at := len(o.choices)
+	for j, c := range o.choices {
+		if v, err := strconv.Atoi(c); err == nil && v > n {
+			at = j
+			break
+		}
+	}
+	return slices.Insert(slices.Clone(o.choices), at, cur)
 }
 
 var options = []option{
@@ -139,9 +159,10 @@ func (m Model) step(by int) Model {
 		m.set, m.loadErr = set, nil
 	}
 	o := options[m.cursor]
-	i := slices.Index(o.choices, o.get(m.set))
+	choices := o.shown(m.set)
+	i := slices.Index(choices, o.get(m.set))
 	next := m.set
-	o.set(&next, o.choices[(i+by+len(o.choices))%len(o.choices)])
+	o.set(&next, choices[(i+by+len(choices))%len(choices)])
 	if err := m.store.SaveSettings(next); err != nil {
 		m.saved, m.saveErr = false, err
 		return m
@@ -159,7 +180,7 @@ func (m Model) View() string {
 	b.WriteString(ui.LoadError(m.loadErr))
 	for i, o := range options {
 		var choices []string
-		for _, c := range o.choices {
+		for _, c := range o.shown(m.set) {
 			if c == o.get(m.set) {
 				choices = append(choices, ui.SelectedStyle.UnsetPadding().UnsetMargins().Render(" "+c+" "))
 			} else {
