@@ -21,6 +21,9 @@ import (
 // replace it.
 var shadowListen = audio.Shadow
 
+// stopShadow stops a recording under way; tests replace it.
+var stopShadow = audio.StopShadow
+
 // shadowReady says what shadowing still needs; tests replace it.
 var shadowReady = audio.ShadowReady
 
@@ -95,6 +98,7 @@ func (m Model) updateShadow(k tea.KeyMsg) (Model, tea.Cmd) {
 	s := &m.shadow
 	switch {
 	case k.Type == tea.KeyEsc:
+		stopShadow() // the microphone closes and the recording goes (#749)
 		m.screen, m.note = screenEpisode, ""
 		if s.tries > 0 {
 			m.note = fmt.Sprintf("Shadowed %d %s; best %d%%.", s.tries, plural(s.tries, "line", "lines"), s.best)
