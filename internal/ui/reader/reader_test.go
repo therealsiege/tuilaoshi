@@ -2,6 +2,8 @@ package reader
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -269,5 +271,33 @@ func TestAShortListInAShortWindowDraws(t *testing.T) {
 		if out := m.View(); !strings.Contains(out, "▸") || strings.Contains(out, "above") {
 			t.Errorf("height %d:\n%s", h, out)
 		}
+	}
+}
+
+// A selected episode gone from the list on the next visit leaves the
+// cursor on the new last item, not back at the top.
+func TestTheListCursorStaysNearWhenTheListShrinks(t *testing.T) {
+	srt := "1\n00:00:01,000 --> 00:00:02,000\n菜单在这里。\n"
+	store := uitest.Wiki(t, map[string]string{
+		"vocabulary/food.md": food, "readings/restaurant.md": restaurant,
+		"private/episodes/ep01.srt": srt, "private/episodes/ep02.srt": srt,
+	})
+	m := New(store).SetSize(80, 30).Refresh()
+	if len(m.items) != 3 {
+		t.Fatalf("%d items, want 3", len(m.items))
+	}
+	for range len(m.items) - 1 {
+		m = press(m, tea.KeyDown)
+	}
+	last := m.items[len(m.items)-1].title
+	for _, ep := range []string{"ep01.srt", "ep02.srt"} {
+		if strings.Contains(last, strings.TrimSuffix(ep, ".srt")) {
+			if err := os.Remove(filepath.Join(store.Dir, "private", "episodes", ep)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if m = m.Refresh(); len(m.items) != 2 || m.listCursor != 1 {
+		t.Errorf("%d items, cursor %d; want the new last item (1)", len(m.items), m.listCursor)
 	}
 }
