@@ -1,6 +1,7 @@
 package wiki
 
 import (
+	"errors"
 	"fmt"
 	"time"
 )
@@ -84,12 +85,24 @@ func (s *Store) WriteDiary(e DiaryEntry) error {
 	return s.writeJourney(rec)
 }
 
+// ErrDiaryWritten is returned when the entry's day is already in the diary.
+var ErrDiaryWritten = errors.New("today's diary entry is written; write the next one tomorrow")
+
 // WriteDiaryWithTrail adds an entry to the travel diary and stores the
 // journey's trail state in one write, so neither is kept without the other.
+// An entry whose day is already in the diary (kept by another send while
+// this one was graded) is refused with ErrDiaryWritten, and nothing is saved.
 func (s *Store) WriteDiaryWithTrail(e DiaryEntry, trail any) error {
+	day, err := time.ParseInLocation(dateFmt, e.Date, time.Local)
+	if err != nil {
+		return fmt.Errorf("diary entry date %q: %w", e.Date, err)
+	}
 	rec, err := s.readJourney()
 	if err != nil {
 		return err
+	}
+	if DiaryWritten(rec.Diary, day) {
+		return ErrDiaryWritten
 	}
 	rec.Diary = append(rec.Diary, e)
 	if err := rec.Trail.Encode(trail); err != nil {
