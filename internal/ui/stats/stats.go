@@ -388,7 +388,7 @@ func (m Model) renderStreak() string {
 	}
 
 	// Daily goal progress
-	goal := 10 // target cards per day
+	goal := wiki.DailyGoal // the answers the daily bonus pays at
 	reviewed := m.daily.CardsReviewed
 	if reviewed >= goal {
 		parts = append(parts, ui.SuccessStyle.Render(fmt.Sprintf("  Daily goal: %d/%d cards", reviewed, goal)))
