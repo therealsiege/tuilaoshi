@@ -2,6 +2,7 @@ package rpg
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -83,7 +84,11 @@ func (m Model) reveal() Model {
 func (m Model) renderAbilities() string {
 	out := ""
 	for _, a := range m.abilities {
-		out += ui.MutedStyle.Render("  · "+a) + "\n"
+		w := []string{a} // a window of unknown width isn't wrapped
+		if m.width > 0 {
+			w = ui.WrapDisplay(a, min(72, max(m.width-5, 16)))
+		}
+		out += ui.MutedStyle.Render("  · "+strings.Join(w, "\n    ")) + "\n"
 	}
 	if out != "" {
 		out += "\n"
