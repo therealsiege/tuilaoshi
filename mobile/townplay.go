@@ -84,7 +84,8 @@ func (c *Core) OpenQuest(id, questID string) (string, error) {
 
 // AnswerQuest answers a reading request with a choice, as JSON: correct,
 // the right answer, the notice's English and the pay. Right pays once;
-// wrong closes the request until tomorrow.
+// wrong closes the request until tomorrow. A hunt or a writing request
+// isn't answered this way and is refused.
 func (c *Core) AnswerQuest(id, questID, choice string) (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -95,6 +96,9 @@ func (c *Core) AnswerQuest(id, questID, choice string) (string, error) {
 	q, err := quest(t, questID)
 	if err != nil {
 		return "", err
+	}
+	if q.Hunting() || q.Writing() || len(q.Choices) == 0 {
+		return "", fmt.Errorf("request %q isn't answered with a choice", questID)
 	}
 	if err := c.questOpen(q); err != nil {
 		return "", err
