@@ -49,6 +49,7 @@ type Model struct {
 	note          string
 	width, height int
 	loadErr       error
+	saveErr       error // why the entry in unsaved couldn't be saved
 }
 
 // New creates the diary; with no Claude client, entries can't be graded.
@@ -84,13 +85,16 @@ func (m Model) Refresh() (Model, tea.Cmd) {
 	if m.unsaved != nil && m.unsaved.Date != m.now().Format("2006-01-02") {
 		m.unsaved = nil // a day old: write today's
 	}
+	if m.unsaved == nil {
+		m.saveErr = nil
+	}
 	entries, err := m.store.Diary()
 	cleared, clearErr := m.store.ClearedStages()
 	t, _, trailErr := journey.LoadTrail(m.store, cleared)
 	m.entries, m.day, m.loadErr = entries, t.Day, firstErr(err, clearErr, trailErr)
 	m.written = wiki.DiaryWritten(entries, m.now())
 	if m.written {
-		m.unsaved = nil
+		m.unsaved, m.saveErr = nil, nil
 		m.input.Blur()
 		return m, nil
 	}
@@ -180,11 +184,11 @@ const unsavedNote = "The entry couldn't be saved: enter saves it again."
 // kept and the entry waits on the screen for enter to try again.
 func (m Model) keep(e wiki.DiaryEntry) Model {
 	if err := camp.KeepDiaryEntry(m.store, e); err != nil {
-		m.loadErr, m.unsaved, m.note = err, &e, unsavedNote
+		m.saveErr, m.unsaved, m.note = err, &e, unsavedNote
 		return m
 	}
 	m.entries = append(m.entries, e)
-	m.written, m.passed, m.unsaved, m.loadErr, m.note = true, e.Score, nil, nil, ""
+	m.written, m.passed, m.unsaved, m.saveErr, m.note = true, e.Score, nil, nil, ""
 	m.feedback = e.Feedback
 	m.input.Blur()
 	return m
