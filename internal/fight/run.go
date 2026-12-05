@@ -328,6 +328,17 @@ func (r *Run) end() {
 	r.Result = res
 }
 
+// saveResult saves a finished battle whose save failed, from where it
+// stopped, and keeps the result's error in step: nil once it lands.
+func (r *Run) saveResult() error {
+	if r.saved {
+		return nil
+	}
+	err := r.save(&r.Result.Paid)
+	r.Result.Err = err
+	return err
+}
+
 // joinAt is who joins the party for clearing stage n.
 func joinAt(n int) []journey.Companion {
 	var out []journey.Companion
@@ -366,6 +377,9 @@ func (r *Run) NextFoe() error {
 	if !r.Result.Won || r.For.Stage == nil || r.For.LastFoe {
 		return errors.New("there is no next foe")
 	}
+	if err := r.saveResult(); err != nil { // the next fight starts a new session
+		return fmt.Errorf("the last fight isn't saved yet: %w", err)
+	}
 	hp := r.Battle.Player.HP
 	r.Foe++
 	r.For.LastFoe = r.Foe >= len(r.Gauntlet)
@@ -379,10 +393,11 @@ func (r *Run) NextFoe() error {
 	return err
 }
 
-// Leave flees the battle: the wounds and the answers so far are kept.
+// Leave flees the battle: the wounds and the answers so far are kept. A
+// battle over whose save failed is saved again (#254).
 func (r *Run) Leave() error {
 	if r.Result != nil {
-		return nil
+		return r.saveResult()
 	}
 	var paid Paid
 	var wounds error
