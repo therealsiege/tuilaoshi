@@ -73,6 +73,9 @@ func IsValidSyllable(s string) bool {
 		return false
 	}
 
+	if final == "ue" { // ü, written u after j, q, x and y
+		return strings.ContainsAny(s[:1], "jqxy")
+	}
 	return validFinals[final]
 }
 
