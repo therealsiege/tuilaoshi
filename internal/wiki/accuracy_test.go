@@ -8,10 +8,10 @@ import (
 	"github.com/therealsiege/tuilaoshi/internal/model"
 )
 
-func TestRecentAccuracyReadsTheNewestSessions(t *testing.T) {
+func TestRecentAnswersReadsTheNewestSessions(t *testing.T) {
 	store := NewStore(t.TempDir())
-	if pct, n := store.RecentAccuracy(60); pct != 0 || n != 0 {
-		t.Errorf("no sessions: %d%% of %d", pct, n)
+	if right, n := store.RecentAnswers(60); right != 0 || n != 0 {
+		t.Errorf("no sessions: %d right of %d", right, n)
 	}
 	now := time.Now()
 	sessions := []struct{ right, wrong int }{{0, 40}, {30, 0}, {27, 3}} // oldest first
@@ -20,8 +20,8 @@ func TestRecentAccuracyReadsTheNewestSessions(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if pct, n := store.RecentAccuracy(60); pct != 95 || n != 60 {
-		t.Errorf("last 60 answers: %d%% of %d, want 95%% of 60", pct, n)
+	if right, n := store.RecentAnswers(60); right != 57 || n != 60 {
+		t.Errorf("last 60 answers: %d right of %d, want 57 of 60", right, n)
 	}
 }
 
