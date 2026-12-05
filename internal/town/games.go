@@ -80,13 +80,22 @@ func NextRiddle(s *wiki.Store, t journey.Town, now time.Time) (journey.Riddle, s
 	return journey.RiddleFor(t.ID, Day(now), done), "", nil
 }
 
-// FinishRiddle ends the town's riddle: solved, it pays.
-func FinishRiddle(s *wiki.Store, t journey.Town, now time.Time, solved bool) error {
+// FinishRiddle ends the town's riddle: solved, it pays, unless its tries
+// were already used up (a right guess after the last miss, when ending it
+// then couldn't be saved). It reports whether it ended solved.
+func FinishRiddle(s *wiki.Store, t journey.Town, now time.Time, solved bool) (bool, error) {
+	if solved {
+		misses, err := s.RiddleMisses(t.ID, now)
+		if err != nil {
+			return false, err
+		}
+		solved = misses < journey.RiddleTries
+	}
 	pay := 0
 	if solved {
 		pay = RiddlePay(now)
 	}
-	return s.FinishRiddle(t.ID, now, wiki.Wallet{Tongqian: pay})
+	return solved, s.FinishRiddle(t.ID, now, wiki.Wallet{Tongqian: pay})
 }
 
 // The travel rescript (通关文牒): at a kingdom's gate the officer asks four
