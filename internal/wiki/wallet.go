@@ -67,14 +67,9 @@ func (s *Store) payForSession(sess model.Session) error {
 		s.shieldGap(&study, now)
 		study.PaidDay, study.PaidCards = today, nil
 	}
-	pay := Wallet{}
-	for _, it := range sess.Items {
-		if it.Correct && !slices.Contains(study.PaidCards, it.CardID) {
-			study.PaidCards = append(study.PaidCards, it.CardID)
-			pay.Tongqian++
-		}
-	}
-	fresh := pay.Tongqian
+	var fresh int
+	study.PaidCards, fresh = payCards(study.PaidCards, sess)
+	pay := Wallet{Tongqian: fresh}
 	tally(&study, &rec, today, sess.Type+"_right", fresh)
 	if study.DailyPaid != today {
 		// Write first so the stats below count this session.
@@ -92,6 +87,35 @@ func (s *Store) payForSession(sess model.Session) error {
 		return err
 	}
 	return s.writeJourney(rec)
+}
+
+// payCards adds to paid, the cards already paid for today, those answered
+// right in sess that aren't yet, and returns how many it added: a copper each.
+func payCards(paid []string, sess model.Session) ([]string, int) {
+	n := 0
+	for _, it := range sess.Items {
+		if it.Correct && !slices.Contains(paid, it.CardID) {
+			paid = append(paid, it.CardID)
+			n++
+		}
+	}
+	return paid, n
+}
+
+// FreshAnswers is how many of sess's right answers saving it would pay
+// for: cards not yet paid for today. A daily bonus paid in the same save
+// isn't one, so a battle can tell a fresh win from a bonus (#694).
+func (s *Store) FreshAnswers(sess model.Session) (int, error) {
+	study, err := s.readStudy()
+	if err != nil {
+		return 0, err
+	}
+	var paid []string
+	if study.PaidDay == time.Now().Format(dateFmt) {
+		paid = slices.Clone(study.PaidCards)
+	}
+	_, n := payCards(paid, sess)
+	return n, nil
 }
 
 // Spend takes coins from the purse, or returns ErrCantAfford.
