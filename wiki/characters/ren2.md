@@ -5,8 +5,8 @@ status: active
 last_reviewed: 2026-11-08
 tags: [HSK1, common, noun]
 introduced: 2026-11-06
-review_interval: 2
-next_review: 2026-11-10
+review_interval: 1
+next_review: 2026-11-09
 ---
 
 # 人 Person
