@@ -89,19 +89,20 @@ func (m Model) View() string {
 	// Two-pane layout: list on the left, detail on the right
 	leftPane := m.renderList()
 	rightPane := m.renderDetail()
+	listW, detailW := m.paneWidths()
 
 	leftBox := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(ui.ColorMuted).
 		Padding(0, 1).
-		Width(28).
+		Width(listW).
 		Render(leftPane)
 
 	rightBox := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(ui.ColorSecondary).
 		Padding(1, 2).
-		Width(38).
+		Width(detailW).
 		Render(rightPane)
 
 	b.WriteString(lipgloss.JoinHorizontal(lipgloss.Top, leftBox, "  ", rightBox))
@@ -113,6 +114,20 @@ func (m Model) View() string {
 	b.WriteString(ui.HelpStyle.Render("  ↑↓ select radical | esc dashboard | ? help"))
 
 	return b.String()
+}
+
+// paneWidths gives the list and detail boxes their widths inside their
+// borders: 28 and 38 when the window has room (72 columns with borders and
+// the gap), else the detail shrinks first, then the list, so both fit.
+func (m Model) paneWidths() (list, detail int) {
+	const chrome = 2 + 2 + 2 // each box's two borders, and the gap
+	list, detail = 28, 38
+	if m.width <= 0 {
+		return list, detail
+	}
+	detail = min(max(m.width-chrome-list, 24), detail) // 24: five examples beside its padding
+	list = min(max(m.width-chrome-detail, 16), list)
+	return list, detail
 }
 
 // renderList renders the scrollable radical list on the left.
