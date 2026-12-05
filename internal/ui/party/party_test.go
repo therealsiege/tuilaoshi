@@ -267,3 +267,23 @@ func TestALongChineseReplyKeepsToTheWindow(t *testing.T) {
 		t.Errorf("the reply isn't all shown:\n%s", view)
 	}
 }
+
+// A long line typed in a talk scrolls inside the window instead of
+// running past it, in a window resized after the talk opened too.
+func TestALongTypedLineKeepsToTheWindow(t *testing.T) {
+	m := partyWith(t, "cleared: {8: \"2026-11-01\"}\n").SetSize(100, 30)
+	m.talker = func(_ context.Context, _ string, _ []claude.ChatMessage, _ string) (string, error) {
+		return "你好！\nBOND: 0", nil
+	}
+	m, cmd := m.Update(press("t"))
+	m = runTalk(t, m, cmd)
+	m = m.SetSize(60, 30)
+	for range 120 {
+		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
+	}
+	for _, line := range strings.Split(m.View(), "\n") {
+		if w := lipgloss.Width(line); w > 60 {
+			t.Errorf("a line %d wide in a 60-column window: %q", w, line)
+		}
+	}
+}

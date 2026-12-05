@@ -150,10 +150,7 @@ func (m Model) talkView() string {
 	}
 	b.WriteString("  Use these: " + strings.Join(words, " · ") + "\n\n")
 
-	width := 76
-	if m.width > 0 {
-		width = max(m.width-8, 30)
-	}
+	width := m.talkWidth()
 	var lines []string
 	for _, h := range t.Shown() { // the opener stays hidden
 		who := ui.ChineseStyle.Render(t.With.Name + "：")
@@ -174,12 +171,18 @@ func (m Model) talkView() string {
 	for _, l := range lines {
 		b.WriteString("  " + l + "\n")
 	}
-	in := m.input
-	in.SetWidth(max(width-4, 10))
-	b.WriteString("\n  " + in.View() + "\n")
+	b.WriteString("\n  " + m.input.View() + "\n")
 	if m.note != "" {
 		b.WriteString(ui.WarningStyle.Render("  "+m.note) + "\n")
 	}
 	b.WriteString(ui.HelpStyle.Width(max(m.width, 0)).Render(fmt.Sprintf("  enter send · ctrl+space pinyin/English · esc end · bond from talk today, up to %d", wiki.TalkCap)))
 	return b.String()
+}
+
+// talkWidth is the columns a talk's lines wrap to.
+func (m Model) talkWidth() int {
+	if m.width > 0 {
+		return max(m.width-8, 30)
+	}
+	return 76
 }
