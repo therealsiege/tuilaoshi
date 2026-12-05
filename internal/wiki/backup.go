@@ -265,7 +265,32 @@ func (s *Store) importFolder(dir string, merge bool) error {
 		}
 		stamp := time.Now().Format(time.RFC3339)
 		if merge {
-			if stamp = updated[name]; stamp == "" || !newerDoc(tx, name, stamp) {
+			stamp = updated[name]
+			if stamp == "" {
+				return nil
+			}
+			newer := newerDoc(tx, name, stamp)
+			var ours, oursAt string
+			switch err := tx.QueryRow(`SELECT body, updated FROM docs WHERE name = ?`, name).Scan(&ours, &oursAt); {
+			case errors.Is(err, sql.ErrNoRows):
+				if !newer {
+					return nil
+				}
+			case err != nil:
+				return err
+			case fieldMerged(name):
+				// Both devices may have played since the last sync: keep
+				// what each did (syncmerge.go).
+				if body, err = mergeDoc(name, []byte(ours), body, newer); err != nil {
+					return fmt.Errorf("%s: %w", name, err)
+				}
+				if string(body) == ours {
+					return nil
+				}
+				if !newer {
+					stamp = oursAt
+				}
+			case !newer:
 				return nil
 			}
 		}
