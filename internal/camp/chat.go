@@ -50,14 +50,19 @@ func SpokenChinese(text string) string {
 	var segments []string
 	var current strings.Builder
 	inChinese := false
+	han := 0 // characters in the run; punctuation after them doesn't count
 	flush := func() {
-		if seg := strings.TrimSpace(current.String()); len([]rune(seg)) >= 2 {
-			segments = append(segments, seg)
+		if han >= 2 {
+			segments = append(segments, strings.TrimSpace(current.String()))
 		}
 		current.Reset()
+		han = 0
 	}
 	for _, r := range text {
 		if unicode.Is(unicode.Han, r) || unicode.Is(unicode.P, r) && inChinese { // keep Chinese punctuation
+			if unicode.Is(unicode.Han, r) {
+				han++
+			}
 			current.WriteRune(r)
 			inChinese = true
 			continue
