@@ -30,6 +30,7 @@ type overheard struct {
 	order []int // the choices as shown: indices into Choices, 0 the right one
 	chose int   // the shown choice picked, -1 until answered
 	heard bool  // spoken aloud, so the Chinese is hidden until answered
+	mute  error // why the demons couldn't be spoken; their lines then show
 }
 
 // right reports whether the answer given was the right one.
@@ -57,6 +58,15 @@ func (m Model) speakPlot() tea.Cmd {
 		lines = append(lines, audio.Line{Text: l.Text, Voice: v})
 	}
 	return ui.SpeakLinesCmd(m.tts, lines)
+}
+
+// onSpeech shows the demons' lines when they couldn't be spoken, rather
+// than leaving the learner to answer what was never heard (#742).
+func (m Model) onSpeech(msg ui.SpeechDoneMsg) Model {
+	if p := m.plot; p != nil && msg.Err != nil && p.heard && p.chose < 0 {
+		p.heard, p.mute = false, msg.Err
+	}
+	return m
 }
 
 // Replay speaks the overheard demons again, in their two voices; nil when
@@ -94,6 +104,9 @@ func (m Model) plotView() string {
 	b.WriteString(ui.SubtitleStyle.Render(fmt.Sprintf("  Night %d on the road · 妖怪密谋", m.trail.Day)) + "\n")
 	if !answered {
 		b.WriteString(ui.MutedStyle.Render("  The fire burns low. In the dark, two demons are whispering...") + "\n\n")
+	}
+	if p.mute != nil {
+		b.WriteString(m.wrapped(ui.WarningStyle, "Their voices couldn't be played ("+p.mute.Error()+"), so here is what they said.", "  ") + "\n")
 	}
 	for _, l := range p.Lines {
 		if p.heard && !answered {
