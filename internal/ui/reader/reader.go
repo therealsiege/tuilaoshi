@@ -78,6 +78,7 @@ type Model struct {
 	pinyin      []string                // each line's pinyin, when known
 	showPinyin  bool                    // show the pinyin under every line
 	audio       string                  // the episode's original audio, if any
+	clipErr     error                   // why the last line's audio couldn't play
 	clips       []clip                  // where each line is spoken in it
 	status      string                  // result of the last mark
 
@@ -156,7 +157,7 @@ func (m Model) Refresh() Model {
 	for _, c := range cards {
 		m.decks[c.Chinese] = append(m.decks[c.Chinese], c)
 	}
-	m.open, m.saveErr, m.status = false, nil, ""
+	m.open, m.saveErr, m.status, m.clipErr = false, nil, "", nil
 	if m.listCursor >= len(m.items) {
 		m.listCursor = 0
 	}
@@ -198,7 +199,7 @@ func (m Model) OpenText(title string, lines []string, vocab []model.Card) Model 
 		m.lines = append(m.lines, toks)
 		m.pinyin = append(m.pinyin, strings.Join(py, " "))
 	}
-	m.open, m.cursor, m.marked, m.forgotten, m.status, m.saveErr = true, 0, map[string]bool{}, map[string]bool{}, "", nil
+	m.open, m.cursor, m.marked, m.forgotten, m.status, m.saveErr, m.clipErr = true, 0, map[string]bool{}, map[string]bool{}, "", nil, nil
 	return m
 }
 
@@ -309,9 +310,7 @@ func (m Model) sentenceCard() Model {
 
 func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	if done, ok := msg.(clipDoneMsg); ok {
-		if done.err != nil {
-			m.status = done.err.Error()
-		}
+		m.clipErr = done.err // shown above every view, after esc too
 		return m, nil
 	}
 	if told, ok := msg.(toldMsg); ok {
@@ -366,6 +365,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	case k.String() == "y":
 		m.showPinyin = !m.showPinyin
 	case k.String() == "p":
+		m.clipErr = nil
 		return m, m.playLine()
 	}
 	return m, nil

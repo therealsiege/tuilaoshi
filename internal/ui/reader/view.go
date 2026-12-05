@@ -38,6 +38,10 @@ func (m Model) header() string {
 		b.WriteString(ui.ErrorStyle.Render(fmt.Sprintf("  Could not save progress: %v", m.saveErr)))
 		b.WriteString("\n\n")
 	}
+	if m.clipErr != nil {
+		b.WriteString(ui.ErrorStyle.Render(ui.WrapIndent("Couldn't play the line: "+m.clipErr.Error(), m.width)))
+		b.WriteString("\n\n")
+	}
 	return b.String()
 }
 
