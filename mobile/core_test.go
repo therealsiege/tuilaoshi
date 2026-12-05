@@ -393,3 +393,23 @@ func TestSpiderWeb(t *testing.T) {
 		t.Errorf("walk = %s, %v", cards, err)
 	}
 }
+
+// Settings saved whose re-reading fails still take their scheduler at
+// once, and the save isn't reported as failed.
+func TestSavedSettingsTakeTheirSchedulerWhenTheRereadFails(t *testing.T) {
+	c, err := Open(fixtureWiki(t), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close() //nolint:errcheck // test
+	run := onProgress(t, c)
+	for _, on := range []string{"INSERT", "UPDATE"} { // every save is an upsert
+		run(`CREATE TRIGGER spoil_` + on + ` AFTER ` + on + ` ON docs WHEN NEW.name = 'settings.yaml' BEGIN UPDATE docs SET body = '[' WHERE name = 'settings.yaml'; END`)
+	}
+	if err := c.SaveSettings(`{"speech":true,"effects":true,"toneColours":true,"reviewChunk":20,"newWords":10,"difficulty":"adaptive","scheduler":"fsrs"}`); err != nil {
+		t.Errorf("a save that was written: %v", err)
+	}
+	if c.store.Scheduler != "fsrs" {
+		t.Errorf("store scheduler %q after choosing fsrs", c.store.Scheduler)
+	}
+}
