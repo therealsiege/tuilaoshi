@@ -1,5 +1,11 @@
 package wiki
 
+import (
+	"fmt"
+
+	"gopkg.in/yaml.v3"
+)
+
 // studyFile keeps the day's study bookkeeping, shared by every journey:
 // which words have already paid today, the daily bonus, bounty progress
 // and streak shields. Study belongs to the learner, not to one journey.
@@ -27,3 +33,32 @@ func (s *Store) readStudy() (studyRecord, error) {
 }
 
 func (s *Store) writeStudy(rec studyRecord) error { return s.writeYAML(studyFile, rec) }
+
+// writeStudyAndJourney saves the study bookkeeping and the journey in one
+// transaction: both or neither.
+func (s *Store) writeStudyAndJourney(study studyRecord, rec journeyRecord) error {
+	sb, err := yaml.Marshal(study)
+	if err != nil {
+		return fmt.Errorf("encode %s: %w", studyFile, err)
+	}
+	jb, err := yaml.Marshal(rec)
+	if err != nil {
+		return fmt.Errorf("encode %s: %w", s.journeyDoc(), err)
+	}
+	db, err := s.progress()
+	if err != nil {
+		return err
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
+	if err := putDoc(tx, studyFile, sb); err != nil {
+		return err
+	}
+	if err := putDoc(tx, s.journeyDoc(), jb); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
