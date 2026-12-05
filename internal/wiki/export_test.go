@@ -1,6 +1,9 @@
 package wiki
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -82,5 +85,59 @@ func TestImportKeepsTwoReviewsOfACardInOneSecond(t *testing.T) {
 		if n := count(); n != 2 {
 			t.Errorf("import %d: %d reviews of the card, want both of the 2 made in one second", i+1, n)
 		}
+	}
+}
+
+// A copy through a FAT or exFAT stick can add AppleDouble files ("._x.yaml")
+// beside the export; importing it brings in the journeys, not those files.
+func TestImportSkipsTheFilesACopyAddsBeside(t *testing.T) {
+	here := NewStore(t.TempDir())
+	if _, err := here.NewSave("Wukong", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	out := t.TempDir()
+	if err := here.Export(out); err != nil {
+		t.Fatal(err)
+	}
+	junk := []byte("\x00\x05\x16\x07\x00\x02\x00\x00Mac OS X")
+	saves, err := filepath.Glob(filepath.Join(out, "saves", "*.yaml"))
+	if err != nil || len(saves) != 1 {
+		t.Fatalf("exported saves %v %v", saves, err)
+	}
+	if err := os.WriteFile(filepath.Join(out, "saves", "._"+filepath.Base(saves[0])), junk, 0644); err != nil {
+		t.Fatal(err)
+	}
+	there := NewStore(t.TempDir())
+	if err := there.Import(out); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := there.Saves(); err != nil || len(got) != 1 {
+		t.Errorf("saves after import %+v %v, want the one journey", got, err)
+	}
+}
+
+// A file of the export that isn't YAML (a hand edit gone wrong) stops the
+// import with its name, and nothing is read in: one unreadable save would
+// otherwise hide every journey on the title screen.
+func TestImportRefusesAFileThatIsNotYAML(t *testing.T) {
+	here := NewStore(t.TempDir())
+	if _, err := here.NewSave("Wukong", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	out := t.TempDir()
+	if err := here.Export(out); err != nil {
+		t.Fatal(err)
+	}
+	bad := filepath.Join(out, "saves", "broken.yaml")
+	if err := os.WriteFile(bad, []byte("name: \"Wukong\nlevel: [3\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	there := NewStore(t.TempDir())
+	err := there.Import(out)
+	if err == nil || !strings.Contains(err.Error(), "saves/broken.yaml") {
+		t.Fatalf("import of a broken file: %v, want an error naming it", err)
+	}
+	if got, err := there.Saves(); err != nil || len(got) != 0 {
+		t.Errorf("saves after a refused import %+v %v, want none", got, err)
 	}
 }
