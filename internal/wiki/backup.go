@@ -231,8 +231,19 @@ func (s *Store) importFolder(dir string, merge bool) error {
 		}
 	}
 	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+		if err != nil {
 			return err
+		}
+		// The export writes no dot-files; a copy may add some beside it
+		// (AppleDouble "._x.yaml" on a FAT stick, .Trashes, .git).
+		if path != dir && strings.HasPrefix(d.Name(), ".") {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if d.IsDir() {
+			return nil
 		}
 		rel, err := filepath.Rel(dir, path)
 		if err != nil {
@@ -245,6 +256,12 @@ func (s *Store) importFolder(dir string, merge bool) error {
 		body, err := os.ReadFile(path)
 		if err != nil {
 			return err
+		}
+		// A doc that doesn't parse would break whatever reads it (one bad
+		// save hides every journey), so it stops the import instead.
+		var parsed any
+		if err := yaml.Unmarshal(body, &parsed); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
 		}
 		stamp := time.Now().Format(time.RFC3339)
 		if merge {
