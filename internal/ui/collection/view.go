@@ -47,7 +47,7 @@ func (m Model) View() string {
 		}
 		b.WriteString(style.Render("  "+m.note) + "\n")
 	}
-	b.WriteString(ui.HelpStyle.Render("  ↑↓ choose a set · tab enemies / characters · enter claim · esc back"))
+	b.WriteString(ui.HelpStyle.Render(ui.WrapIndent("↑↓ choose a set · tab enemies / characters · enter claim · esc back", m.width)))
 	return b.String()
 }
 

@@ -17,8 +17,8 @@ func (m Model) View() string {
 	case stateLoading:
 		b.WriteString(ui.MutedStyle.Render("  The forge heats up… (looking up new characters' parts)") + "\n")
 	case stateEmpty:
-		b.WriteString(ui.MutedStyle.Render("  Nothing to forge: no characters under review with known parts.") + "\n")
-		b.WriteString(ui.MutedStyle.Render("  New characters' parts come from Claude (needs ANTHROPIC_API_KEY).") + "\n")
+		b.WriteString(ui.MutedStyle.Render(ui.WrapIndent("Nothing to forge: no characters under review with known parts.", m.width)) + "\n")
+		b.WriteString(ui.MutedStyle.Render(ui.WrapIndent("New characters' parts come from Claude (needs ANTHROPIC_API_KEY).", m.width)) + "\n")
 	case stateForging, stateResult:
 		b.WriteString(m.puzzleView())
 	}
