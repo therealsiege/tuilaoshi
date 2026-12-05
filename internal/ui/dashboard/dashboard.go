@@ -181,7 +181,16 @@ func (m Model) SetSize(w, h int) Model {
 
 // Refresh reloads data from the wiki store.
 func (m Model) Refresh() Model {
-	var dueErr, journeyErr, walletErr, bountyErr error
+	var dueErr, journeyErr, walletErr, bountyErr, introErr error
+	if day := m.now().Format("2006-01-02"); day != m.refreshedOn {
+		m.refreshedOn, m.newWords, m.paused = day, 0, ""
+	}
+	// The day's frequency words first, so today's counts include them.
+	if n, err := m.store.IntroduceFrequency(ui.Prefs.NewWords, m.now()); err != nil {
+		introErr = err
+	} else if n > 0 {
+		m.newWords = n
+	}
 	due, dueErr := wiki.DueItems(m.store, m.now())
 	m.due = len(due)
 	var newErr error
@@ -192,14 +201,6 @@ func (m Model) Refresh() Model {
 	m.xp = m.store.TotalXP()
 	m.wallet, walletErr = m.store.Wallet()
 	m.bounties, m.shields, bountyErr = m.store.Bounties(m.now())
-	if day := m.now().Format("2006-01-02"); day != m.refreshedOn {
-		m.refreshedOn, m.newWords, m.paused = day, 0, ""
-	}
-	if n, err := m.store.IntroduceFrequency(ui.Prefs.NewWords, m.now()); err != nil {
-		bountyErr = err
-	} else if n > 0 {
-		m.newWords = n
-	}
 	if ui.Prefs.NewWords > 0 && m.newWords == 0 {
 		why, err := m.store.NewWordsPaused(ui.Prefs.NewWords, m.now())
 		m.paused, bountyErr = why, errors.Join(bountyErr, err)
@@ -213,6 +214,6 @@ func (m Model) Refresh() Model {
 	letter, letterErr := m.loadLetter()
 	m.letter, bountyErr = letter, errors.Join(bountyErr, letterErr)
 	m.journeyState, journeyErr = journey.Calculate(m.store)
-	m.loadErr = errors.Join(dueErr, journeyErr, walletErr, bountyErr)
+	m.loadErr = errors.Join(introErr, dueErr, journeyErr, walletErr, bountyErr)
 	return m
 }
