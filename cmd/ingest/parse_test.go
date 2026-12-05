@@ -103,3 +103,23 @@ func TestLegacyFont(t *testing.T) {
 		t.Errorf("decoded %q", got)
 	}
 }
+
+// A narrated quote, a name and a verb of saying before the colon, is prose,
+// not a dialogue turn by "妈妈说" (#647).
+func TestANarratedQuoteIsNotATurn(t *testing.T) {
+	if who, _, ok := turn("妈妈说：“快起床！”"); ok {
+		t.Errorf("a narrated quote taken for a turn by %q", who)
+	}
+	if who, speech, ok := turn("妈妈：快起床！"); !ok || who != "妈妈" || speech != "快起床！" {
+		t.Errorf("a turn: %q %q %t", who, speech, ok)
+	}
+	lines, narrative := textUnits([]string{"早上妈妈叫我。", "妈妈说：“快起床！”", "我问：“几点了？”", "她说已经七点了。"})
+	if !narrative {
+		t.Fatalf("prose with narrated quotes read as dialogue: %+v", lines)
+	}
+	for _, l := range lines {
+		if l.Speaker != "" {
+			t.Errorf("a prose line with speaker %q: %q", l.Speaker, l.Chinese)
+		}
+	}
+}
