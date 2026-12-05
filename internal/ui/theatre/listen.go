@@ -114,6 +114,15 @@ func (m Model) record(right bool, answer string) Model {
 	return m
 }
 
+// Leave keeps a listening drill's answers when the theatre is left
+// another way than esc, as when the game quits mid drill.
+func (m Model) Leave() Model {
+	if m.screen == screenListen {
+		return m.endListen()
+	}
+	return m
+}
+
 // endListen saves the drill's answers and returns to the episode.
 func (m Model) endListen() Model {
 	m.screen = screenEpisode
