@@ -95,6 +95,7 @@ func (m Model) updateShadow(k tea.KeyMsg) (Model, tea.Cmd) {
 	s := &m.shadow
 	switch {
 	case k.Type == tea.KeyEsc:
+		stopClip()
 		m.screen, m.note = screenEpisode, ""
 		if s.tries > 0 {
 			m.note = fmt.Sprintf("Shadowed %d %s; best %d%%.", s.tries, plural(s.tries, "line", "lines"), s.best)
@@ -109,6 +110,7 @@ func (m Model) updateShadow(k tea.KeyMsg) (Model, tea.Cmd) {
 	case k.Type == tea.KeySpace || k.Type == tea.KeyEnter:
 		l := m.eps[m.ep].Lines[s.line]
 		d := recordFor(l.Start, l.End, len([]rune(l.Chinese)))
+		stopClip() // the microphone mustn't hear the native speaker (#747)
 		s.phase = shadowRecording
 		m.takes++
 		take, listen := m.takes, shadowListen
