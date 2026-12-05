@@ -6,7 +6,7 @@
 //
 // A rule that changes progress returns the note to show the learner and
 // any error reading or writing the progress; a note can come back with an
-// error, as when the purse paid but the trail couldn't be saved.
+// error, as when a sack was bought but the gazette couldn't record it.
 package town
 
 import (
@@ -47,18 +47,24 @@ func WithTrail(s *wiki.Store, change func(*journey.Trail, []string)) error {
 	return s.SaveTrail(t)
 }
 
-// pay takes the price from the purse for something, and gives it back when
-// what it paid for couldn't be saved. ok is false when the purse is short.
-func pay(s *wiki.Store, price int, get func() error) (ok bool, err error) {
-	err = s.Spend(wiki.Wallet{Tongqian: price})
-	switch {
+// buy changes the party's trail for what the price pays for, and saves
+// the trail and takes the price from the purse in one write, so neither is
+// saved without the other. ok is false when the purse is short.
+func buy(s *wiki.Store, price int, change func(*journey.Trail, []string)) (ok bool, err error) {
+	cleared, err := s.ClearedStages()
+	if err != nil {
+		return false, err
+	}
+	t, members, err := journey.LoadTrail(s, cleared)
+	if err != nil {
+		return false, err
+	}
+	change(&t, members)
+	switch err := s.SaveTrailPaying(t, -price); {
 	case errors.Is(err, wiki.ErrCantAfford):
 		return false, nil
 	case err != nil:
 		return false, err
-	}
-	if err := get(); err != nil {
-		return false, errors.Join(err, s.Earn(wiki.Wallet{Tongqian: price}))
 	}
 	return true, nil
 }
@@ -101,11 +107,9 @@ func Rest(s *wiki.Store, t journey.Town) (string, error) {
 func Buy(s *wiki.Store, t journey.Town, markup int) (note string, sold bool, err error) {
 	price := t.Price(journey.FoodPrice) * (100 + markup) / 100
 	food := 0
-	ok, err := pay(s, price, func() error {
-		return WithTrail(s, func(tr *journey.Trail, _ []string) {
-			tr.Food += journey.FoodBundle
-			food = tr.Food
-		})
+	ok, err := buy(s, price, func(tr *journey.Trail, _ []string) {
+		tr.Food += journey.FoodBundle
+		food = tr.Food
 	})
 	switch {
 	case err != nil:
@@ -125,9 +129,7 @@ func BuySandals(s *wiki.Store, t journey.Town, markup int) (note string, sold bo
 		return "", false, err
 	}
 	price := t.Price(journey.SandalPrice) * members * (100 + markup) / 100
-	ok, err := pay(s, price, func() error {
-		return WithTrail(s, func(tr *journey.Trail, _ []string) { tr.NewSandals() })
-	})
+	ok, err := buy(s, price, func(tr *journey.Trail, _ []string) { tr.NewSandals() })
 	switch {
 	case err != nil:
 		return "", false, err
