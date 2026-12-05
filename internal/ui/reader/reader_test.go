@@ -203,8 +203,8 @@ func TestPlaysTheLineFromTheOriginalAudio(t *testing.T) {
 
 	playClip = func(string, clip) error { return fmt.Errorf("no speakers") }
 	_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("p")})
-	if m, _ = m.Update(cmd()); m.status != "no speakers" {
-		t.Errorf("status %q; want the playback error", m.status)
+	if m, _ = m.Update(cmd()); !strings.Contains(m.View(), "Couldn't play the line: no speakers") {
+		t.Errorf("the playback error isn't shown:\n%s", m.View())
 	}
 }
 
@@ -269,5 +269,23 @@ func TestAShortListInAShortWindowDraws(t *testing.T) {
 		if out := m.View(); !strings.Contains(out, "▸") || strings.Contains(out, "above") {
 			t.Errorf("height %d:\n%s", h, out)
 		}
+	}
+}
+
+// A line whose audio fails says so as an error, still there when the
+// learner has closed the text before the player gave up.
+func TestAFailedClipIsShownAfterTheTextIsClosed(t *testing.T) {
+	orig := playClip
+	t.Cleanup(func() { playClip = orig })
+	playClip = func(string, clip) error { return fmt.Errorf("no speakers") }
+	m := New(uitest.Wiki(t, map[string]string{"vocabulary/food.md": food})).SetSize(80, 30).Refresh()
+	m = m.OpenEpisode(model.Episode{Title: "ep", Audio: "/ep/audio.mp3", Lines: []model.DialogueLine{
+		{Chinese: "猴王出世", Start: time.Second, End: 4 * time.Second},
+	}})
+	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("p")})
+	m = press(m, tea.KeyEsc)
+	m, _ = m.Update(cmd())
+	if v := m.View(); !strings.Contains(v, "Couldn't play the line: no speakers") {
+		t.Errorf("the failed clip isn't shown after esc:\n%s", v)
 	}
 }
