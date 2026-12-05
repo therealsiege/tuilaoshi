@@ -11,7 +11,7 @@ import (
 
 // Sync between Macs: each Mac exports its progress, as readable files, to
 // its own folder in a shared one (iCloud Drive, say), and merges every
-// other Mac's folder in: the newer copy of each save and doc wins, a
+// other Mac's folder in: the newer copy of each save and doc wins (or a save's later deletion), a
 // card's schedule is the one reviewed last, and reviews are added once.
 // The live database never sits in the shared folder.
 
@@ -54,6 +54,9 @@ func (s *Store) Sync(root, name string) error {
 
 // newerDoc reports whether a doc saved at stamp is newer than this Mac's.
 func newerDoc(tx *sql.Tx, name, stamp string) bool {
+	if at, err := time.Parse(time.RFC3339, stamp); err == nil && deletedSince(tx, name, at) {
+		return false
+	}
 	var mine string
 	if err := tx.QueryRow(`SELECT updated FROM docs WHERE name = ?`, name).Scan(&mine); err != nil {
 		return true // this Mac has none
