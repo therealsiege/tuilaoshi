@@ -360,6 +360,10 @@ func (m Model) renderBosses() string {
 				if remaining > 0 {
 					b.WriteString("\n")
 					b.WriteString(ui.MutedStyle.Render(fmt.Sprintf("     Need %d more characters", remaining)))
+				} else if !boss.Unlocked {
+					// Enough characters, but an earlier stage is still to clear.
+					b.WriteString("\n")
+					b.WriteString(ui.MutedStyle.Render(fmt.Sprintf("     Clear tribulation %d first", m.state.Progress.Tribulation)))
 				} else {
 					b.WriteString("\n")
 					b.WriteString(ui.WarningStyle.Render(fmt.Sprintf("     Unlocked! Fight it at tribulation %d (f)", boss.Stage)))
