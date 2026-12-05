@@ -152,6 +152,9 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	if g, ok := msg.(gateGradeMsg); ok {
 		return m.onGateGrade(g), nil
 	}
+	if s, ok := msg.(ui.SpeechDoneMsg); ok {
+		return m.onSpeech(s), nil
+	}
 	k, ok := msg.(tea.KeyMsg)
 	if !ok {
 		if m.Typing() {
