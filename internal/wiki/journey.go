@@ -23,6 +23,7 @@ type journeyRecord struct {
 	Cleared      map[int]string    `yaml:"cleared"`
 	Seen         []int             `yaml:"seen,omitempty"` // stages whose story scene has been shown
 	Coins        Wallet            `yaml:"coins,omitempty"`
+	Purse        *Purse            `yaml:"purse,omitempty"`         // the ledger behind Coins, for sync (syncmerge.go)
 	Owned        []string          `yaml:"owned,omitempty"`         // gear bought at the shrine, by id
 	Worn         map[string]string `yaml:"worn,omitempty"`          // slot -> gear id
 	Defeated     []string          `yaml:"defeated,omitempty"`      // enemies beaten at least once, for the collection
@@ -67,10 +68,23 @@ func (s *Store) readJourney() (journeyRecord, error) {
 	if rec.Cleared == nil {
 		rec.Cleared = map[int]string{}
 	}
+	rec.Purse = ledgerOf(rec) // a purse from before the ledger is its base
 	return rec, err
 }
 
+// writeJourney saves a journey, putting any change to its coins down in
+// the purse's ledger as this device's.
 func (s *Store) writeJourney(rec journeyRecord) error {
+	switch {
+	case rec.Purse == nil:
+		rec.Purse = &Purse{Base: rec.Coins}
+	case rec.Purse.sum() != rec.Coins:
+		id, err := s.deviceID()
+		if err != nil {
+			return err
+		}
+		rec.Purse = rec.Purse.account(id, rec.Coins)
+	}
 	return s.writeYAML(s.journeyDoc(), rec)
 }
 

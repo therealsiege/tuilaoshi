@@ -54,6 +54,10 @@ CREATE TABLE IF NOT EXISTS usage (
 	output INTEGER NOT NULL DEFAULT 0,
 	PRIMARY KEY (day, model)
 );
+CREATE TABLE IF NOT EXISTS local ( -- this device's own state, never exported
+	key   TEXT PRIMARY KEY,
+	value TEXT NOT NULL
+);
 `
 
 // progress opens the progress file, creating it on first use and bringing
