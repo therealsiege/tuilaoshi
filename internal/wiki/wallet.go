@@ -76,10 +76,16 @@ func (s *Store) payForSession(sess model.Session) error {
 	}
 	fresh := pay.Tongqian
 	tally(&study, &rec, today, sess.Type+"_right", fresh)
-	// The session's file is already written, so the day's stats count it;
-	// the streak counts the shields just spent from what is in hand.
-	if study.DailyPaid != today && s.TodayStats().CardsReviewed >= DailyGoal {
-		pay.Tongqian += dailyBonus + min(s.streakWith(study.Shielded), streakBonusCap)
+	// The session's file is written after its pay, so the day's stats and
+	// the streak count it here, with the shields just spent from what is
+	// in hand.
+	answered, studied := s.TodayStats().CardsReviewed, slices.Clone(study.Shielded)
+	if day := sess.StartedAt.Format(dateFmt); day == today {
+		answered += len(sess.Items)
+		studied = append(studied, day)
+	}
+	if study.DailyPaid != today && answered >= DailyGoal {
+		pay.Tongqian += dailyBonus + min(s.streakWith(studied), streakBonusCap)
 		study.DailyPaid = today
 	}
 	rec.Wounds = max(rec.Wounds-studyHeal*fresh, 0) // recall restores the pilgrim
