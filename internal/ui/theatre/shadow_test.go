@@ -79,3 +79,24 @@ func TestARecordingLeftBehindIsDropped(t *testing.T) {
 		t.Errorf("a recording from another line was scored: phase %d, tries %d", m.shadow.phase, m.shadow.tries)
 	}
 }
+
+// Esc while recording stops the recording: the microphone closes at once
+// rather than listening on for the rest of the take (#749).
+func TestEscStopsAShadowRecording(t *testing.T) {
+	m := theatreWith(t, 0)
+	defer func(r func() string) { shadowReady = r }(shadowReady)
+	defer func(s func()) { stopShadow = s }(stopShadow)
+	playClip = func(string, time.Duration, time.Duration) error { return nil }
+	shadowReady = func() string { return "" }
+	stopped := false
+	stopShadow = func() { stopped = true }
+	m, _ = m.Update(enter)
+	m, _ = m.Update(press("s"))
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeySpace})
+	if m.shadow.phase != shadowRecording {
+		t.Fatal("not recording")
+	}
+	if m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc}); !stopped || m.screen == screenShadow {
+		t.Errorf("esc while recording: stopped %v, screen %d", stopped, m.screen)
+	}
+}
