@@ -136,7 +136,7 @@ func bridgeLesson(lines []bline, number int) Lesson {
 			l.Texts = append(l.Texts, t)
 		}
 	}
-	l.Grammar = append(bridgePoints(parts["usage"]), bridgePoints(parts["grammar"])...)
+	l.Grammar = append(bridgePoints(parts["usage"], true), bridgePoints(parts["grammar"], false)...)
 	for i := range l.Grammar {
 		l.Grammar[i].Number = i + 1
 	}
@@ -228,14 +228,14 @@ func bridgeWords(lines []bline) []Word {
 	return words
 }
 
-// pointMark is the numbering of a point's heading: "1.", "１．", "①", "一、".
-var pointMark = regexp.MustCompile(`^(?:\d{1,2}\s*[.、．]|[①-⑳]|[一二三四五六七八九十]+\s*[、.．])\s*`)
-
 // bridgePoints reads the points of a section on words in use or grammar,
-// each a heading at the margin, explanation in Chinese indented, and
-// examples indented further.
-func bridgePoints(lines []bline) []GrammarPoint {
+// each a numbered heading at the margin, explanation in Chinese wrapped to
+// the margin, and examples indented further. A word in use is its point's
+// heading; a grammar point's pattern is found from its heading and
+// explanation, if they name one.
+func bridgePoints(lines []bline, words bool) []GrammarPoint {
 	var points []GrammarPoint
+	var headings []string       // as printed
 	margin := map[int]float64{} // the margin of each page
 	for _, b := range lines {
 		if m, ok := margin[b.Page]; (!ok || b.X < m) && hanOf(b.Text) > 0 {
@@ -248,9 +248,11 @@ func bridgePoints(lines []bline) []GrammarPoint {
 			continue
 		}
 		x := b.X - margin[b.Page]
+		title, heading := bridgeHeading(t, x)
 		switch {
-		case x < 0.025 && hanOf(t) <= 14 && !endsSentence(t):
-			points = append(points, GrammarPoint{Title: cleanChinese(pointMark.ReplaceAllString(t, ""))})
+		case heading:
+			points = append(points, GrammarPoint{Title: title})
+			headings = append(headings, t)
 		case len(points) == 0:
 		case x >= 0.08:
 			p := &points[len(points)-1]
@@ -268,8 +270,14 @@ func bridgePoints(lines []bline) []GrammarPoint {
 		}
 	}
 	var kept []GrammarPoint
-	for _, p := range points {
-		if p.Title != "" && (len(p.Examples) > 0 || p.Explanation != "") {
+	for i, p := range points {
+		if len(p.Examples) > 0 || p.Explanation != "" {
+			if words {
+				p.Pattern = dots.ReplaceAllString(p.Title, "…")
+			} else {
+				p.Pattern = bridgePattern(headings[i], p.Explanation)
+			}
+			p.NoPattern = p.Pattern == ""
 			kept = append(kept, p)
 		}
 	}

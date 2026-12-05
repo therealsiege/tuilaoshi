@@ -64,6 +64,9 @@ func build(o options, src source, lessons []Lesson, tmp string) error {
 			}
 			r.grammarPages++
 		}
+		if err := w.dropOldGrammar(*l); err != nil {
+			return err
+		}
 		for k := range l.Texts {
 			if err := w.episode(*l, k); err != nil {
 				return fmt.Errorf("lesson %d text %d: %w", l.Number, k+1, err)
@@ -117,7 +120,7 @@ func grammarLinks(wikiDir string) map[string]string {
 // linkFor finds the wiki page of a point's pattern, by its longest key.
 func (w writer) linkFor(g *GrammarPoint) string {
 	best, link := 0, ""
-	for _, k := range hanKeys(g.Title) {
+	for _, k := range g.keys() {
 		if l, ok := w.links[k]; ok && len(k) > best {
 			best, link = len(k), l
 		}
