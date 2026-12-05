@@ -64,6 +64,9 @@ func (m Model) Init() tea.Cmd { return nil }
 // SetSize updates the terminal dimensions.
 func (m Model) SetSize(w, h int) Model {
 	m.width, m.height = w, h
+	// On the real input, not a copy at draw time: its scrolling is kept as
+	// keys are typed, so a long line stays inside the window.
+	m.input.SetWidth(max(m.talkWidth()-4, 10))
 	return m
 }
 
