@@ -268,7 +268,9 @@ func (m Model) compactSide() string {
 	lines = append(lines, row)
 	lines = append(lines, strings.TrimRight(m.hpBar(), "\n")+"  "+ui.WarningStyle.Render(fmt.Sprintf("%d 铜钱 · %d 元宝", m.wallet.Tongqian, m.wallet.Yuanbao)))
 	if len(m.cleared) == 0 {
-		lines = append(lines, ui.MutedStyle.Render("Walk west (←) to the red ! to fight; study at camp (c) to open the rest."))
+		for _, l := range ui.WrapDisplay("Walk west (←) to the red ! to fight; study at camp (c) to open the rest.", width) {
+			lines = append(lines, ui.MutedStyle.Render(l))
+		}
 	}
 	return "  " + strings.Join(lines, "\n  ") + "\n"
 }

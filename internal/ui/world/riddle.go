@@ -100,7 +100,7 @@ func (m Model) riddleView() string {
 		title = "元宵灯会 The Lantern Festival fair in " + m.towns[m.town].Name
 	}
 	b.WriteString(ui.TitleStyle.MarginBottom(0).Render(title) + "\n\n")
-	b.WriteString("  " + ui.MutedStyle.Render("A paper lantern sways, a riddle on it. 猜一个字: guess the character.") + "\n\n")
+	b.WriteString(m.lines(ui.MutedStyle, "A paper lantern sways, a riddle on it. 猜一个字: guess the character.", "  ", 76) + "\n")
 	b.WriteString("      " + ui.ChineseStyle.Render("谜面："+r.Riddle) + "\n\n")
 	if m.answered < 0 {
 		b.WriteString("  " + m.input.View() + "\n\n")
@@ -111,9 +111,9 @@ func (m Model) riddleView() string {
 	b.WriteString(m.lines(ui.MutedStyle, r.English, "  ", 76))
 	b.WriteString(m.lines(ui.MutedStyle, r.Explain, "  ", 76) + "\n")
 	if m.answered > 0 {
-		b.WriteString(ui.SuccessStyle.Render(fmt.Sprintf("  猜中了！The lantern keeper pays you %d 铜钱.", town.RiddlePay(m.now()))) + "\n")
+		b.WriteString(m.lines(ui.SuccessStyle, fmt.Sprintf("猜中了！The lantern keeper pays you %d 铜钱.", town.RiddlePay(m.now())), "  ", 76))
 	} else {
-		b.WriteString(ui.WarningStyle.Render("  The lantern keeper smiles and tells you the answer.") + "\n")
+		b.WriteString(m.lines(ui.WarningStyle, "The lantern keeper smiles and tells you the answer.", "  ", 76))
 	}
 	b.WriteString("\n" + ui.HelpStyle.Render("  enter back to town"))
 	return b.String()
