@@ -102,10 +102,13 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			return m, nil
 		case key.Matches(msg, m.keys.Letter):
 			m.reading = true
-			if !m.letter.Read {
-				m.letter.Read = true
-				if err := m.store.SaveLetter(*m.letter); err != nil {
+			if !m.letter.Read { // read only once saved, so a failed save is tried at the next opening
+				l := *m.letter
+				l.Read = true
+				if err := m.store.SaveLetter(l); err != nil {
 					m.loadErr = err
+				} else {
+					m.letter.Read = true
 				}
 			}
 			return m, nil
