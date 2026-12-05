@@ -67,3 +67,21 @@ type DrillResult struct {
 	Score      int             // 0-5 quality rating
 	Difficulty DrillDifficulty // user-selected difficulty grade
 }
+
+// EnterRating is the rating enter gives on the rating screen: Good after a
+// right answer, Again after a wrong one, so moving on from a miss doesn't
+// push the card further out. The keys 1-4 still pick any rating.
+func (r DrillResult) EnterRating() DrillDifficulty {
+	if r.Correct {
+		return DiffGood
+	}
+	return DiffAgain
+}
+
+// EnterHelp is the help line for the rating screen, naming what enter gives.
+func (r DrillResult) EnterHelp() string {
+	if r.Correct {
+		return "  1-4 rate · enter Good · esc back"
+	}
+	return "  1-4 rate · enter Again · esc back"
+}
