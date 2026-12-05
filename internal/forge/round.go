@@ -168,16 +168,16 @@ func (r *Round) Next() bool {
 }
 
 // End saves the round's answers as a study session (paying for fresh
-// recall) and the materials earned. Saved once; a second End does nothing.
+// recall) and the materials earned. Each is saved once: a second End saves
+// only what the first couldn't.
 func (r *Round) End(store *wiki.Store, now time.Time) error {
-	if len(r.session.Items) == 0 {
-		return nil
+	if len(r.session.Items) > 0 {
+		r.session.EndedAt = now.Add(time.Second)
+		if err := store.WriteSession(r.session); err != nil {
+			return err
+		}
+		r.session.Items = nil
 	}
-	r.session.EndedAt = now.Add(time.Second)
-	if err := store.WriteSession(r.session); err != nil {
-		return err
-	}
-	r.session.Items = nil
 	if err := store.AddMaterials(r.Loot); err != nil {
 		return err
 	}
