@@ -465,7 +465,7 @@ func TestDemonSlayerCountsWhatTheBossStageCounts(t *testing.T) {
 	if !CountsLearning(boss.Stage) || !boss.Unlocked {
 		t.Fatalf("boss at stage %d not open on %d learned", boss.Stage, counts.Learned)
 	}
-	for _, q := range buildQuests(counts, 0, boss) {
+	for _, q := range buildQuests(counts, 0, 0, boss) {
 		if q.Name != "Demon Slayer" {
 			continue
 		}
