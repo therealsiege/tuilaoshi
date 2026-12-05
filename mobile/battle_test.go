@@ -298,3 +298,53 @@ func TestEachQuestionHasItsOwnNumber(t *testing.T) {
 		t.Error("no word was asked twice running: the test shows nothing")
 	}
 }
+
+func TestABattleThatCantBeSavedCanBeLeftAgain(t *testing.T) {
+	for _, again := range []string{"leave", "start"} {
+		t.Run(again, func(t *testing.T) {
+			fixRolls(t, never, never)
+			fixFight(t)
+			c, _ := openRoadIn(t, wordsWiki(t, 0), t.TempDir())
+			soldier := journey.Soldiers()[0].Name
+			must[battleState](t)(c.StartEncounter(soldier))
+			answerRight(t, c)
+			root := c.store.Pages
+			if root == "" {
+				root = c.store.Dir
+			}
+			dir := filepath.Join(root, "sessions") // a file there: no session can be saved
+			if err := os.RemoveAll(dir); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(root, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(dir, nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := c.LeaveBattle(); err == nil {
+				t.Fatal("leaving an unsaved battle says nothing")
+			}
+			if _, err := c.StartEncounter(soldier); err == nil {
+				t.Error("a new battle takes an unsaved one's place")
+			}
+			if err := os.Remove(dir); err != nil {
+				t.Fatal(err)
+			}
+			if again == "start" {
+				must[battleState](t)(c.StartEncounter(soldier))
+			}
+			for range 2 { // a second leave saves nothing more
+				if err := c.LeaveBattle(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if n := c.store.TodayStats().CardsReviewed; n != 1 {
+				t.Errorf("%d answers kept, want the one given", n)
+			}
+			if files, err := os.ReadDir(dir); err != nil || len(files) != 1 {
+				t.Errorf("sessions saved: %v %v, want one", files, err)
+			}
+		})
+	}
+}
