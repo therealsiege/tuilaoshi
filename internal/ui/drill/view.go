@@ -22,6 +22,10 @@ func (m Model) View() string {
 		b.WriteString(ui.ErrorStyle.Render(fmt.Sprintf("  Could not save progress: %v", m.saveErr)))
 		b.WriteString("\n\n")
 	}
+	if m.unsaved != nil {
+		b.WriteString(ui.ErrorStyle.Render(fmt.Sprintf("  Not saved: %v. Rate it again.", m.unsaved)))
+		b.WriteString("\n\n")
+	}
 
 	switch m.state {
 	case stateModePick:
