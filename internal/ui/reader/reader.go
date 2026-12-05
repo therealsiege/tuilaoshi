@@ -265,7 +265,7 @@ func (m Model) mark() Model {
 		m.status = w + " is not in your decks yet"
 		return m
 	}
-	for _, c := range cards {
+	for i, c := range cards {
 		card := c
 		if m.forgotten[card.ID] {
 			continue // saved before a later card failed
@@ -275,6 +275,7 @@ func (m Model) mark() Model {
 			return m
 		}
 		m.forgotten[card.ID] = true
+		cards[i] = card // a later mark, after the text is opened again, starts from this one
 	}
 	m.marked[w], m.saveErr = true, nil
 	m.status = w + " will come back for review tomorrow"
