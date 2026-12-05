@@ -54,6 +54,8 @@ func (m Model) Leave() Model {
 		m.diary = m.diary.Leave()
 	case ui.ViewStats:
 		m.stats = m.stats.Leave()
+	case ui.ViewMap:
+		m.roam = m.roam.Leave()
 	}
 	return m
 }
@@ -77,6 +79,8 @@ func (m Model) Quit() error {
 		errs = append(errs, m.diary.SaveErr())
 	case ui.ViewStats:
 		errs = append(errs, m.stats.SaveErr())
+	case ui.ViewMap:
+		errs = append(errs, m.roam.SaveErr())
 	}
 	if err := errors.Join(errs...); err != nil {
 		return fmt.Errorf("could not save progress: %w", err)
