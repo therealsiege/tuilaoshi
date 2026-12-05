@@ -45,7 +45,7 @@ func WeekLetter(store *wiki.Store, now time.Time) (wiki.Letter, bool, error) {
 			}
 		}
 	}
-	missed := len(store.MissedSince(lastMonday))
+	missed := len(store.MissedBetween(lastMonday, monday))
 	ahead, err := store.DueForecast(now, 7)
 	if err != nil {
 		return wiki.Letter{}, false, err

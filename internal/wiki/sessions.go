@@ -264,11 +264,20 @@ func (s *Store) RecentAccuracy(n int) (pct, answered int) {
 // once, most recent sessions last), for a boss made of the learner's own
 // mistakes.
 func (s *Store) MissedSince(from time.Time) []string {
-	start := from.Format(dateFmt)
+	return s.MissedBetween(from, time.Time{})
+}
+
+// MissedBetween is MissedSince up to, not including, day to; a zero to has
+// no end.
+func (s *Store) MissedBetween(from, to time.Time) []string {
+	start, end := from.Format(dateFmt), ""
+	if !to.IsZero() {
+		end = to.Format(dateFmt)
+	}
 	seen := map[string]bool{}
 	var out []string
 	for _, rec := range s.readSessions() {
-		if rec.Date < start {
+		if rec.Date < start || end != "" && rec.Date >= end {
 			continue
 		}
 		for _, id := range rec.Missed {
