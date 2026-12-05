@@ -151,3 +151,25 @@ func TestWrongAnswersMatchTheRightOnesLength(t *testing.T) {
 		}
 	}
 }
+
+// A lone card can only be written, never chosen from others; the battle
+// still finds that question every time rather than missing it in its
+// random tries and leaving nothing to answer (#597).
+func TestALoneCardIsAlwaysAsked(t *testing.T) {
+	lone := []model.Card{card("1", "书", "shū", "book")}
+	b := testBattle(lone)
+	b.Writing = true
+	for i := 0; i < 300; i++ {
+		q := b.GenerateQuestion(lone)
+		if q == nil {
+			t.Fatalf("try %d: no question, though 书 can be written", i)
+		}
+		if q.Category != "write" {
+			t.Fatalf("try %d: asked as %s, which needs other cards", i, q.Category)
+		}
+	}
+	b.Writing = false
+	if q := b.GenerateQuestion(lone); q != nil {
+		t.Errorf("without writing a lone card makes no question, got %s", q.Category)
+	}
+}
