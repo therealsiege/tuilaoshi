@@ -99,19 +99,7 @@ func (m Model) renderCompact() string {
 		week = append(week, fmt.Sprintf("心魔 %d/%d", m.missed, journey.InnerDemonWakes))
 	}
 	b.WriteString("  " + ui.MutedStyle.Render(strings.Join(week, " · ")) + "\n\n")
-	key, what := m.startHere()
-	startWidth := 76
-	if m.width > 0 {
-		startWidth = m.width - 22
-	}
-	for i, l := range ui.WrapDisplay(what, startWidth) {
-		if i == 0 {
-			b.WriteString("  " + ui.WarningStyle.Render("▶ Start here") + "   " + ui.ChineseStyle.Render(key) + "  " + l + "\n")
-		} else {
-			b.WriteString(strings.Repeat(" ", 20) + l + "\n")
-		}
-	}
-	b.WriteString("\n")
+	b.WriteString(m.renderStartHere() + "\n\n")
 	var keys []string
 	for _, g := range ui.DashboardMenu {
 		for _, it := range g.Items {
@@ -215,11 +203,35 @@ func (m Model) renderTerm() string {
 	if starts {
 		name = "今日" + t.Name
 	}
-	line := "\n  " + ui.SubtitleStyle.Render("节气") + "      " + ui.ChineseStyle.Render(name) + " " + t.English + " " + ui.MutedStyle.Render(t.Text)
+	rest := t.Text
 	if w := weatherNote[t.Weather]; w != "" {
-		line += ui.MutedStyle.Render(" · " + w)
+		rest += " · " + w
 	}
-	return line
+	// The name and English lead the first line; a word as wide stands in
+	// for them while the rest wraps, muted, under the indent.
+	head := ui.ChineseStyle.Render(name) + " " + t.English
+	stand := strings.Repeat("x", lipgloss.Width(head))
+	lines := m.wrapUnder(stand+" "+rest, termIndent)
+	first := strings.TrimPrefix(lines[0], stand)
+	out := "\n  " + ui.SubtitleStyle.Render("节气") + "      " + head + ui.MutedStyle.Render(first)
+	for _, l := range lines[1:] {
+		out += "\n" + strings.Repeat(" ", termIndent) + ui.MutedStyle.Render(l)
+	}
+	return out
+}
+
+// termIndent is where the solar term's text starts: two spaces, 节气 and
+// six spaces.
+const termIndent = 12
+
+// wrapUnder wraps text to the room left in the window after indent
+// columns, or to 76 columns in a window of unknown width.
+func (m Model) wrapUnder(text string, indent int) []string {
+	width := 76
+	if m.width > 0 {
+		width = max(m.width-indent-2, 10)
+	}
+	return ui.WrapDisplay(text, width)
 }
 
 // renderFestival names the festival on today, or counts down to the next.
@@ -252,10 +264,16 @@ const firstCheckDue = 500
 
 // renderStartHere suggests one next step: the level check for a new
 // learner facing a big backlog, due reviews, then the open journey stage,
-// then reading.
+// then reading. A long step wraps under its first word.
 func (m Model) renderStartHere() string {
 	key, what := m.startHere()
-	return "  " + ui.WarningStyle.Render("▶ Start here") + "   " + ui.ChineseStyle.Render(key) + "  " + what
+	lead := "  " + ui.WarningStyle.Render("▶ Start here") + "   " + ui.ChineseStyle.Render(key) + "  "
+	indent := lipgloss.Width(lead)
+	lines := m.wrapUnder(what, indent)
+	for i := 1; i < len(lines); i++ {
+		lines[i] = strings.Repeat(" ", indent) + lines[i]
+	}
+	return lead + strings.Join(lines, "\n")
 }
 
 // startHere is the one next step: its key and what it does.

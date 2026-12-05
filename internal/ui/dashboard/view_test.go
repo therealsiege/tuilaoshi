@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"github.com/charmbracelet/lipgloss"
 	"strings"
 	"testing"
 	"time"
@@ -98,5 +99,27 @@ func TestNewWordsJoinedAreToldTheDayTheyJoined(t *testing.T) {
 	m.now = func() time.Time { return gazetteMonday.AddDate(0, 0, 1) }
 	if m = m.Refresh(); strings.Contains(m.View(), "+5 new words") {
 		t.Errorf("the next day still tells yesterday's new words:\n%s", m.View())
+	}
+}
+
+// A long next step wraps inside the window, each line under the first
+// word of the step, whatever the key's width.
+func TestALongStartHereWrapsUnderItsText(t *testing.T) {
+	m := dashboardFor(t, 80)
+	m.due = 10789 // "a  Check your level first: …", past 80 columns on one line
+	lines := strings.Split(uitest.Plain(m.renderStartHere()), "\n")
+	if len(lines) < 2 {
+		t.Fatalf("a long step isn't wrapped: %q", lines)
+	}
+	at := strings.Index(lines[0], "Check")
+	for _, l := range lines {
+		if w := lipgloss.Width(l); w > 80 {
+			t.Errorf("a %d-column line in an 80-column window: %q", w, l)
+		}
+	}
+	for _, l := range lines[1:] {
+		if lipgloss.Width(l)-lipgloss.Width(strings.TrimLeft(l, " ")) != lipgloss.Width(lines[0][:at]) {
+			t.Errorf("%q isn't under the step's text:\n%s", l, strings.Join(lines, "\n"))
+		}
 	}
 }
