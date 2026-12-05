@@ -97,7 +97,10 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			return m, nil
 		}
 		switch {
-		case key.Matches(msg, m.keys.Letter) && m.letter != nil:
+		case key.Matches(msg, m.keys.Letter) && m.letter == nil:
+			m.note = "No letter yet: Guanyin writes each Monday after a week with reviews."
+			return m, nil
+		case key.Matches(msg, m.keys.Letter):
 			m.reading = true
 			if !m.letter.Read {
 				m.letter.Read = true
