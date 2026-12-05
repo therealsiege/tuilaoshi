@@ -398,3 +398,21 @@ func TestAReopenedRiddleOnThePhoneKeepsItsMisses(t *testing.T) {
 		t.Errorf("the last miss didn't end it: %+v", r)
 	}
 }
+
+// A sack paid for whose gazette entry can't be saved is still shown bought,
+// with the deed's error in its note, not as a purchase that failed (#595).
+func TestASackBoughtWhoseDeedFailsIsShownBought(t *testing.T) {
+	c := townCore(t, 100)
+	srv := claudetest.New(t, "那就二十个吧。\nEN: Then twenty.\nPRICE: 20")
+	decode[haggleView](t)(c.StartHaggle(srv.URL, "tok", "changan"))
+	run := onProgress(t, c)
+	run(`CREATE TRIGGER deeds BEFORE UPDATE ON docs WHEN NEW.name = 'journey.yaml' AND NEW.body LIKE '%deeds%' BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+	h := decode[haggleView](t)(c.HaggleBuy("changan"))
+	run(`DROP TRIGGER deeds`)
+	if !h.Bought || !strings.Contains(h.Note, "Bought") || !strings.Contains(h.Note, "disk full") {
+		t.Errorf("a sack bought whose deed failed: %+v", h)
+	}
+	if w, err := c.store.Wallet(); err != nil || w.Tongqian >= 100 {
+		t.Errorf("the sack wasn't paid for: %+v %v", w, err)
+	}
+}
