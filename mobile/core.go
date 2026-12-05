@@ -113,14 +113,16 @@ func (c *Core) DueCount() (int, error) {
 	return len(due), err
 }
 
-// DueCards returns up to limit due cards as a JSON list.
+// DueCards returns up to limit due cards as a JSON list; a limit below 1
+// returns none.
 func (c *Core) DueCards(limit int) (string, error) {
 	due, err := wiki.DueItems(c.store, time.Now())
 	if err != nil {
 		return "", err
 	}
-	out := make([]card, 0, min(limit, len(due)))
-	for _, d := range due[:min(limit, len(due))] {
+	n := max(0, min(limit, len(due)))
+	out := make([]card, 0, n)
+	for _, d := range due[:n] {
 		out = append(out, toCard(d))
 	}
 	data, err := json.Marshal(out)

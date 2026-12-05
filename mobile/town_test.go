@@ -435,3 +435,25 @@ func TestAnAccusationWhoseDeedFailsShowsItsVerdict(t *testing.T) {
 	}
 	must[battleState](t)(c.FightUnmasked("changan"))
 }
+
+// A request that isn't answered with a choice, and a negative number of
+// due cards, are refused, not a panic that closes the app (#623).
+func TestBadCallsIntoTheCoreAreRefused(t *testing.T) {
+	c := townCore(t, 0)
+	asked := 0
+	for _, q := range journey.Towns()[0].Quests {
+		if !q.Hunting() && !q.Writing() {
+			continue
+		}
+		asked++
+		if _, err := c.AnswerQuest("changan", q.ID, "包"); err == nil || !strings.Contains(err.Error(), "choice") {
+			t.Errorf("%s answered with a choice: %v", q.ID, err)
+		}
+	}
+	if asked == 0 {
+		t.Fatal("no hunt or writing request in Chang'an to ask")
+	}
+	if got := decode[[]card](t)(c.DueCards(-1)); len(got) != 0 {
+		t.Errorf("DueCards(-1) = %v, want none", got)
+	}
+}
