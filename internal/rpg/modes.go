@@ -76,10 +76,36 @@ func (b *Battle) Ask(cards []model.Card, boss bool) *CombatQuestion {
 			break
 		}
 	}
+	if best == nil {
+		best = b.anyAsk(d, boss)
+	}
 	if best != nil {
 		best.Hints = b.meaningHints(best.Card.Chinese)
 	}
 	return best
+}
+
+// anyAsk tries every card in its mode, and a card to choose in every
+// category, so a question that can be formed isn't missed by Ask's random
+// tries (#597).
+func (b *Battle) anyAsk(d deck, boss bool) *CombatQuestion {
+	for _, i := range rand.Perm(len(d.cards)) {
+		card := d.cards[i]
+		mode := ModeFor(card, boss)
+		if mode != ModeChoose {
+			if q := b.askAs(card, d, mode); q != nil {
+				return q
+			}
+			continue
+		}
+		cats := b.chooseCategories(card)
+		for _, j := range rand.Perm(len(cats)) {
+			if q := b.questionAs(card, d, cats[j]); q != nil {
+				return q
+			}
+		}
+	}
+	return nil
 }
 
 // askAs builds a question about card answered in mode.
@@ -90,14 +116,21 @@ func (b *Battle) askAs(card model.Card, d deck, mode string) *CombatQuestion {
 	case ModePinyin:
 		return b.pinyinQuestion(card, d)
 	}
-	categories := availableCategories(card)
-	if b.Effects.HidePinyin {
-		categories = slices.DeleteFunc(categories, func(c string) bool { return c == "pinyin" || c == "character" })
-	}
+	categories := b.chooseCategories(card)
 	if len(categories) == 0 {
 		return nil
 	}
 	return b.questionAs(card, d, categories[rand.Intn(len(categories))])
+}
+
+// chooseCategories lists the kinds of question card can be picked from
+// four as.
+func (b *Battle) chooseCategories(card model.Card) []string {
+	categories := availableCategories(card)
+	if b.Effects.HidePinyin {
+		categories = slices.DeleteFunc(categories, func(c string) bool { return c == "pinyin" || c == "character" })
+	}
+	return categories
 }
 
 // pinyinQuestion asks for card's pinyin, typed with tone numbers or marks;
