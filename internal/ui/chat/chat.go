@@ -228,7 +228,6 @@ func (m Model) layout() (head, tail string, contentWidth, contentHeight int) {
 	if m.state == stateWaiting {
 		tb.WriteString(ui.MutedStyle.Render("  Claude is thinking..."))
 	} else {
-		m.input.SetWidth(contentWidth - 8)
 		tb.WriteString("  " + m.input.View())
 	}
 	tb.WriteString("\n")
@@ -294,6 +293,11 @@ func fitWidth(w, margin, before int) int {
 func (m Model) SetSize(w, h int) Model {
 	m.width = w
 	m.height = h
+	// The input scrolls by its stored width, so it's set here on the model
+	// and the line refitted, not on layout's copy (#640).
+	m.input.SetWidth(fitWidth(w, 4, 60) - 8)
+	in := m.input.Inner()
+	in.SetCursor(in.Position())
 	m.fit()
 	return m
 }
