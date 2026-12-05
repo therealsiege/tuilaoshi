@@ -1,6 +1,7 @@
 package drill
 
 import (
+	"cmp"
 	"context"
 	"math/rand"
 	"strconv"
@@ -93,6 +94,7 @@ type Model struct {
 	height  int
 	err     error
 	saveErr error // first failed save this drill, shown until the next drill
+	unsaved error // the card's rating couldn't be saved; it waits to be rated again
 	ttsErr  error // why the last speech failed
 }
 
@@ -152,7 +154,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			m.state = stateDone
 			return m, nil
 		}
-		m.err, m.saveErr = nil, nil
+		m.err, m.saveErr, m.unsaved = nil, nil, nil
 		due = askable(due, m.mode)
 		if len(due) == 0 { // practise the words being studied, or the first new ones
 			m.cards, m.err = m.store.StudyPool(time.Now(), drillPractice)
@@ -312,6 +314,25 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 }
 
 func (m *Model) advanceCard(diff model.DrillDifficulty) tea.Cmd {
+	// Rate a copy: RecordReview reschedules it before saving, so a rating
+	// that fails to save leaves the card as it was, here to rate again.
+	if m.current < len(m.cards) {
+		card := m.cards[m.current]
+		if err := m.store.RecordReview(&card, diff, time.Now()); err != nil {
+			m.unsaved = err
+			return nil
+		}
+		m.cards[m.current], m.unsaved = card, nil
+		m.session.Items = append(m.session.Items, model.SessionItem{
+			CardID:     card.ID,
+			UserAnswer: m.input.Value(),
+			Correct:    m.result.Correct,
+			Score:      m.result.Score,
+			Difficulty: diff,
+			Feedback:   m.feedback,
+		})
+	}
+
 	// Update combo based on difficulty rating
 	if diff == model.DiffAgain {
 		m.combo = 0
@@ -329,20 +350,6 @@ func (m *Model) advanceCard(diff model.DrillDifficulty) tea.Cmd {
 	if m.encounter != nil && m.encounterHits >= 3 {
 		m.encounter = nil
 		m.encounterHits = 0
-	}
-
-	// Record session item
-	if m.current < len(m.cards) {
-		card := &m.cards[m.current]
-		m.noteSaveErr(m.store.RecordReview(card, diff, time.Now()))
-		m.session.Items = append(m.session.Items, model.SessionItem{
-			CardID:     card.ID,
-			UserAnswer: m.input.Value(),
-			Correct:    m.result.Correct,
-			Score:      m.result.Score,
-			Difficulty: diff,
-			Feedback:   m.feedback,
-		})
 	}
 
 	m.current++
@@ -373,8 +380,9 @@ func exactChinese(card model.Card, answer string, mode model.DrillMode) (model.D
 	return model.DrillResult{Correct: true, Score: 5, Feedback: "完全正确！Exactly right: " + card.Chinese}, true
 }
 
-// SaveErr is the first save that failed this drill, nil when all were kept.
-func (m Model) SaveErr() error { return m.saveErr }
+// SaveErr is the first save that failed this drill, or else a rating not
+// saved yet; nil when all were kept.
+func (m Model) SaveErr() error { return cmp.Or(m.saveErr, m.unsaved) }
 
 // noteSaveErr keeps the first failed save so the player sees it.
 func (m *Model) noteSaveErr(err error) {
