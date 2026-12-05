@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/therealsiege/tuilaoshi/internal/mnemonic"
 )
 
 // A window that shrinks keeps the selected radical inside the list.
@@ -28,5 +30,25 @@ func TestGrowingShowsTheRadicalsAboveAgain(t *testing.T) {
 	m = m.SetSize(100, 45)
 	if want := max(0, len(m.groups)-m.visibleRows()); m.scrollOff != want {
 		t.Errorf("after growing the list starts at radical %d, want %d (%d fit)", m.scrollOff, want, m.visibleRows())
+	}
+}
+
+// Every example whose parts the mnemonic stories know carries its family's
+// radical: 拿 is 合 over 手 (手字底), no example of 扌 提手旁 (#832).
+func TestEveryExampleCarriesItsRadical(t *testing.T) {
+	for _, g := range defaultRadicals() {
+		for _, ch := range g.Examples {
+			d, ok := mnemonic.Lookup(ch)
+			if !ok {
+				continue
+			}
+			has := false
+			for _, c := range d.Components {
+				has = has || c.Part == g.Radical
+			}
+			if !has {
+				t.Errorf("%s lists %s, made of %v", g.Radical, ch, d.Components)
+			}
+		}
 	}
 }
