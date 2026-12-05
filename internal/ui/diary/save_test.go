@@ -63,3 +63,24 @@ func TestAGradedEntryThatCantBeSavedIsSavedOnEnter(t *testing.T) {
 		t.Errorf("morale %d %v, want 60", tr.Morale[journey.Master], err)
 	}
 }
+
+// An entry graded but not saved is saved when the diary is left, as when
+// the game quits; one that still can't be saved is reported (#727).
+func TestAnUnsavedEntryIsSavedOnLeaving(t *testing.T) {
+	m := diaryWith(t, 2)
+	restore := failSaves(t, m.store.Dir)
+	m = write(t, m, "今天我们走了很远的路。")
+	if m.written {
+		t.Fatal("the entry was saved with saves failing")
+	}
+	if m = m.Leave(); m.SaveErr() == nil {
+		t.Error("leaving with saves still failing reports nothing")
+	}
+	restore()
+	if m = m.Leave(); m.SaveErr() != nil || !m.written {
+		t.Fatalf("leaving: err %v, written %v; want the entry saved", m.SaveErr(), m.written)
+	}
+	if entries, err := m.store.Diary(); err != nil || len(entries) != 1 {
+		t.Errorf("entries %+v %v, want the one", entries, err)
+	}
+}
