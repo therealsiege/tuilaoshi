@@ -90,10 +90,13 @@ func (s *Store) WriteSession(sess model.Session) error {
 			item.CardID, item.UserAnswer, result, diff)
 	}
 
-	if err := os.WriteFile(path, []byte(b.String()), 0644); err != nil {
+	// Paid first, then kept: a pay that fails leaves no file, so the
+	// session saved again is kept once (#752); a file that fails after
+	// the pay is saved again for nothing more, its cards already paid.
+	if err := s.payForSession(sess); err != nil {
 		return err
 	}
-	return s.payForSession(sess)
+	return os.WriteFile(path, []byte(b.String()), 0644)
 }
 
 func difficultyLabel(d model.DrillDifficulty) string {
@@ -200,15 +203,15 @@ func (s *Store) Streak() int {
 	return s.streakWith(shielded)
 }
 
-// streakWith is Streak with the days the shields cover given, for a pay
-// worked out before its study bookkeeping is saved.
-func (s *Store) streakWith(shielded []string) int {
+// streakWith is Streak with more days counted as studied: those the
+// shields cover, and a session's day before its file is written, for a
+// pay worked out before anything is saved.
+func (s *Store) streakWith(studied []string) int {
 	dates := make(map[string]bool)
 	for _, rec := range s.readSessions() {
 		dates[rec.Date] = true
 	}
-	// Days covered by a streak shield count as studied.
-	for _, d := range shielded {
+	for _, d := range studied {
 		dates[d] = true
 	}
 

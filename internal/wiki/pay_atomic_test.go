@@ -1,6 +1,8 @@
 package wiki
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -43,5 +45,14 @@ func TestASessionsPayIsSavedWithTheCardsItPays(t *testing.T) {
 	}
 	if w, err := store.Wallet(); err != nil || w.Tongqian != 1 {
 		t.Errorf("wallet %+v %v after saving again, want the card's 1 铜钱", w, err)
+	}
+	// Nor is the session kept twice: a save whose pay failed wrote nothing,
+	// so the day counts its one answer once (#752).
+	files, err := os.ReadDir(filepath.Join(store.pagesDir(), sessionsDir))
+	if err != nil || len(files) != 1 {
+		t.Errorf("%d session files (%v), want 1", len(files), err)
+	}
+	if got := store.TodayStats().CardsReviewed; got != 1 {
+		t.Errorf("today counts %d answers, want 1", got)
 	}
 }
