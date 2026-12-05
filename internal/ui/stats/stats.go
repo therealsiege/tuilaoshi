@@ -219,15 +219,15 @@ func (m Model) renderWeekActivity() string {
 					level = d.CardsReviewed * maxHeight / maxCards
 				}
 				if level >= row {
-					line += ui.SuccessStyle.Render(bars[7]) + "  "
+					line += ui.SuccessStyle.Render(bars[7]) + dayGap
 				} else if frac := d.CardsReviewed * maxHeight % maxCards; level == row-1 && frac > 0 {
 					barIdx := frac * 7 / maxCards
 					if barIdx > 7 {
 						barIdx = 7
 					}
-					line += ui.SuccessStyle.Render(bars[barIdx]) + "  "
+					line += ui.SuccessStyle.Render(bars[barIdx]) + dayGap
 				} else {
-					line += "   "
+					line += " " + dayGap
 				}
 			}
 			lines = append(lines, line)
@@ -236,20 +236,24 @@ func (m Model) renderWeekActivity() string {
 		// Day labels, each from the day its counts are
 		dayLine := "  "
 		for _, d := range m.week {
-			dayLine += weekday(d.Date) + " "
+			dayLine += weekday(d.Date) + dayGap[1:]
 		}
 		lines = append(lines, ui.MutedStyle.Render(dayLine))
 
 		// Counts
 		countLine := "  "
 		for _, d := range m.week {
-			countLine += fmt.Sprintf("%-3d", d.CardsReviewed)
+			countLine += fmt.Sprintf("%-3d ", d.CardsReviewed) // always a space before the next day
 		}
 		lines = append(lines, ui.MutedStyle.Render(countLine))
 	}
 
 	return lipgloss.JoinVertical(lipgloss.Left, lines...)
 }
+
+// dayGap follows each day's one-cell bar, so a day's column holds a
+// count of 3 digits and a space before the next.
+const dayGap = "   "
 
 // weekday labels a day such as "2026-12-04" by its weekday in two letters,
 // "Fr"; a date it can't read is left blank.
