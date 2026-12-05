@@ -492,7 +492,7 @@ func TestBossLockedUntilEarlierStagesClear(t *testing.T) {
 	if boss.Unlocked {
 		t.Errorf("boss at stage %d reads unlocked with only 1-3 cleared", boss.Stage)
 	}
-	for _, q := range buildQuests(counts, 0, boss) {
+	for _, q := range buildQuests(counts, 0, 0, boss) {
 		if q.Name == "Demon Slayer" && q.Done {
 			t.Errorf("quest %+v is done while the boss's stage is locked", q)
 		}
