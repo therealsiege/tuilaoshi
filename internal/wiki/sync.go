@@ -2,11 +2,15 @@ package wiki
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
 // Sync between Macs: each Mac exports its progress, as readable files, to
@@ -108,4 +112,95 @@ func answeredOn(date, at string) (time.Time, bool) {
 	}
 	off := t.UTC().Truncate(24 * time.Hour).Sub(d)
 	return t, off >= -24*time.Hour && off <= 24*time.Hour
+}
+
+// deletedDoc lists the saves deleted on any device, by doc name, with when
+// (RFC3339). It travels with a sync like any doc, but merges entry by entry,
+// so another device's older copy of a deleted save doesn't bring it back.
+const deletedDoc = "deleted.yaml"
+
+// readDeleted reads the deletions recorded through ex (the store or an
+// import's transaction).
+func readDeleted(ex interface {
+	QueryRow(query string, args ...any) *sql.Row
+}) (map[string]string, error) {
+	var body string
+	err := ex.QueryRow(`SELECT body FROM docs WHERE name = ?`, deletedDoc).Scan(&body)
+	if errors.Is(err, sql.ErrNoRows) {
+		return map[string]string{}, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", deletedDoc, err)
+	}
+	out := map[string]string{}
+	if err := yaml.Unmarshal([]byte(body), &out); err != nil {
+		return nil, fmt.Errorf("parse %s: %w", deletedDoc, err)
+	}
+	return out, nil
+}
+
+// putDeleted saves the deletions through ex.
+func putDeleted(ex interface {
+	Exec(query string, args ...any) (sql.Result, error)
+}, deleted map[string]string) error {
+	data, err := yaml.Marshal(deleted)
+	if err != nil {
+		return fmt.Errorf("encode %s: %w", deletedDoc, err)
+	}
+	return putDoc(ex, deletedDoc, data)
+}
+
+// notAfter reports whether stamp is at or before at (both RFC3339). A stamp
+// that doesn't parse is taken as older.
+func notAfter(stamp, at string) bool {
+	a, err1 := time.Parse(time.RFC3339, stamp)
+	b, err2 := time.Parse(time.RFC3339, at)
+	return err2 == nil && (err1 != nil || !a.After(b))
+}
+
+// mergeDeleted adds the deletions in dir's export to this device's,
+// keeping the later time of each, and deletes the docs here saved no later
+// than their deletion. It returns every deletion known.
+func mergeDeleted(tx *sql.Tx, dir string) (map[string]string, error) {
+	mine, err := readDeleted(tx)
+	if err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(filepath.Join(dir, deletedDoc))
+	if errors.Is(err, fs.ErrNotExist) {
+		return mine, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("import %s: %w", deletedDoc, err)
+	}
+	var theirs map[string]string
+	if err := yaml.Unmarshal(data, &theirs); err != nil {
+		return nil, fmt.Errorf("import %s: %w", deletedDoc, err)
+	}
+	changed := false
+	for name, at := range theirs {
+		if had, ok := mine[name]; ok && notAfter(at, had) {
+			continue
+		}
+		mine[name], changed = at, true
+		var updated string
+		err := tx.QueryRow(`SELECT updated FROM docs WHERE name = ?`, name).Scan(&updated)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if notAfter(updated, at) {
+			if _, err := tx.Exec(`DELETE FROM docs WHERE name = ?`, name); err != nil {
+				return nil, fmt.Errorf("delete %s: %w", name, err)
+			}
+		}
+	}
+	if changed {
+		if err := putDeleted(tx, mine); err != nil {
+			return nil, err
+		}
+	}
+	return mine, nil
 }
