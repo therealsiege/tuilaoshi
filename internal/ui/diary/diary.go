@@ -99,6 +99,7 @@ func (m Model) Refresh() (Model, tea.Cmd) {
 		return m, nil
 	}
 	m.input.Reset()
+	m.input.SetMode(ui.AnswerMode()) // as Settings → Typing has it now
 	if m.unsaved != nil {
 		m.input.SetValue(m.unsaved.Text)
 		m.feedback, m.note = m.unsaved.Feedback, unsavedNote
