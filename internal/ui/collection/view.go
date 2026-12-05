@@ -13,39 +13,64 @@ import (
 )
 
 const (
-	listWidth  = 40
-	chromeRows = 9 // title, tabs, blank, note, help and spacing
-	maxShown   = 160
+	listWidth = 40
+	maxShown  = 160
 )
 
-// listRows is how many sets fit in the list.
+// stacked reports whether the window is too narrow for the list and the
+// set's cards side by side, so the cards go under the list.
+func (m Model) stacked() bool { return m.width > 0 && m.width < listWidth+48 }
+
+// listRows is how many sets fit in the list: the window's height less the
+// header, the footer (a row kept for the note even without one) and, when
+// stacked, the set's cards.
 func (m Model) listRows() int {
 	if m.height == 0 {
 		return 20
 	}
-	return max(m.height-chromeRows, 5)
+	used := lipgloss.Height(m.header()) - 1 + 1 + lipgloss.Height(m.footer())
+	if m.note == "" {
+		used++ // so a note doesn't push the cursor's row off
+	}
+	if m.stacked() {
+		used += 1 + lipgloss.Height(m.detailView())
+	}
+	return max(m.height-used, 1)
 }
 
 func (m Model) View() string {
+	var b strings.Builder
+	b.WriteString(m.header())
+	list, detail := m.listView(), m.detailView()
+	if m.stacked() {
+		b.WriteString(list + "\n\n" + detail)
+	} else {
+		b.WriteString(lipgloss.JoinHorizontal(lipgloss.Top, list, "    ", detail))
+	}
+	b.WriteString("\n\n" + m.footer())
+	return b.String()
+}
+
+// header is the title, the blurb, the tabs and any load error, each line
+// ending in a newline.
+func (m Model) header() string {
 	var b strings.Builder
 	b.WriteString(ui.TitleStyle.MarginBottom(0).Render("图鉴 Collection") + "\n")
 	b.WriteString(ui.MutedStyle.Render(ui.WrapIndent("Every enemy beaten and every character mastered is a card. Complete a set to claim its reward.", m.width)) + "\n")
 	b.WriteString(m.tabsLine() + "\n\n")
 	b.WriteString(ui.LoadError(m.loadErr))
+	return b.String()
+}
 
-	list, detail := m.listView(), m.detailView()
-	if m.width == 0 || m.width >= listWidth+48 {
-		b.WriteString(lipgloss.JoinHorizontal(lipgloss.Top, list, "    ", detail))
-	} else {
-		b.WriteString(list + "\n\n" + detail)
-	}
-	b.WriteString("\n\n")
+// footer is the note, wrapped to the window, and the help line.
+func (m Model) footer() string {
+	var b strings.Builder
 	if m.note != "" {
 		style := ui.SuccessStyle
 		if m.noteErr {
 			style = ui.WarningStyle
 		}
-		b.WriteString(style.Render("  "+m.note) + "\n")
+		b.WriteString(style.Render(ui.WrapIndent(m.note, m.width)) + "\n")
 	}
 	b.WriteString(ui.HelpStyle.Render("  ↑↓ choose a set · tab enemies / characters · enter claim · esc back"))
 	return b.String()
