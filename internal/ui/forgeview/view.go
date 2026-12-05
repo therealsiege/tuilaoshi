@@ -13,6 +13,9 @@ func (m Model) View() string {
 	b.WriteString(ui.TitleStyle.MarginBottom(0).Render("字炉 Character Forge") + "\n")
 	b.WriteString(ui.MutedStyle.Render("  Forge a character you're learning from its written parts.") + "\n\n")
 	b.WriteString(ui.LoadError(m.loadErr))
+	if m.saveErr != nil {
+		b.WriteString(ui.ErrorStyle.Render(ui.WrapIndent("Could not save the forge: "+m.saveErr.Error()+" (enter or esc tries again)", m.width)) + "\n\n")
+	}
 	switch m.state {
 	case stateLoading:
 		b.WriteString(ui.MutedStyle.Render("  The forge heats up… (looking up new characters' parts)") + "\n")
