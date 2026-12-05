@@ -87,10 +87,27 @@ func (b *Battle) GenerateQuestion(cards []model.Card) *CombatQuestion {
 			break
 		}
 	}
+	if best == nil {
+		best = b.anyQuestion(d)
+	}
 	if best != nil {
 		best.Hints = b.meaningHints(best.Card.Chinese)
 	}
 	return best
+}
+
+// anyQuestion tries every card in every category it can be asked in, so a
+// question that can be formed isn't missed by the random tries (#597).
+func (b *Battle) anyQuestion(d deck) *CombatQuestion {
+	for _, i := range rand.Perm(len(d.cards)) {
+		cats := b.categories(d.cards[i])
+		for _, j := range rand.Perm(len(cats)) {
+			if q := b.questionAs(d.cards[i], d, cats[j]); q != nil {
+				return q
+			}
+		}
+	}
+	return nil
 }
 
 // completeness ranks questions: a typed question needs no choices, so it is
@@ -105,6 +122,16 @@ func completeness(q *CombatQuestion) int {
 // buildQuestion creates a question testing card, or nil if no valid wrong
 // answers exist for the category chosen.
 func (b *Battle) buildQuestion(card model.Card, d deck) *CombatQuestion {
+	categories := b.categories(card)
+	if len(categories) == 0 {
+		return nil
+	}
+	return b.questionAs(card, d, categories[rand.Intn(len(categories))])
+}
+
+// categories lists the kinds of question card can be asked as in this
+// battle.
+func (b *Battle) categories(card model.Card) []string {
 	categories := availableCategories(card)
 	if b.Listening && card.Chinese != "" && card.Pinyin != "" {
 		categories = append(categories, "listening")
@@ -118,11 +145,7 @@ func (b *Battle) buildQuestion(card model.Card, d deck) *CombatQuestion {
 	if b.Effects.HidePinyin {
 		categories = slices.DeleteFunc(categories, func(c string) bool { return c == "pinyin" || c == "character" })
 	}
-	categories = b.Difficulty.tune(categories)
-	if len(categories) == 0 {
-		return nil
-	}
-	return b.questionAs(card, d, categories[rand.Intn(len(categories))])
+	return b.Difficulty.tune(categories)
 }
 
 // MeaningQuestion asks what card means, with wrong answers drawn from pool,
