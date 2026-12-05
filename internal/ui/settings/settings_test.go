@@ -48,3 +48,39 @@ func row(t *testing.T, label string) int {
 	t.Fatalf("no setting %q", label)
 	return 0
 }
+
+// A number set on the iPhone that the list lacks (15 new words; the phone
+// steps by one) shows as chosen, and → and ← go to its neighbours instead
+// of wrapping round to 0.
+func TestANumberFromThePhoneStepsToItsNeighbours(t *testing.T) {
+	defer func(p wiki.Settings) { ui.Prefs = p }(ui.Prefs)
+	store := uitest.Wiki(t, nil)
+	set, err := store.Settings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	set.NewWords = 15
+	if err := store.SaveSettings(set); err != nil {
+		t.Fatal(err)
+	}
+	m := New(store).Refresh()
+	m.cursor = row(t, "New words a day")
+	if v := uitest.Plain(m.View()); !strings.Contains(v, " 10  15  20 ") {
+		t.Errorf("15 isn't shown among the choices:\n%s", v)
+	}
+	for _, tt := range []struct {
+		key  tea.KeyType
+		want int
+	}{{tea.KeyRight, 20}, {tea.KeyLeft, 10}} {
+		set.NewWords = 15
+		if err := store.SaveSettings(set); err != nil {
+			t.Fatal(err)
+		}
+		m = New(store).Refresh()
+		m.cursor = row(t, "New words a day")
+		m, _ = m.Update(tea.KeyMsg{Type: tt.key})
+		if got, err := store.Settings(); err != nil || got.NewWords != tt.want {
+			t.Errorf("15 then %v saved %d (%v), want %d", tt.key, got.NewWords, err, tt.want)
+		}
+	}
+}
