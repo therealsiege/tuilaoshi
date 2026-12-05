@@ -77,3 +77,58 @@ func TestEarnAddsIngotsAndKeepsProgress(t *testing.T) {
 		t.Error("earning lost the cleared stage")
 	}
 }
+
+// failJourneyWrites makes every save of the journey fail, as a full disk
+// would, until the returned func is called.
+func failJourneyWrites(t *testing.T, store *Store) (restore func()) {
+	t.Helper()
+	db, err := store.progress()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, op := range []string{"INSERT", "UPDATE"} {
+		if _, err := db.Exec(fmt.Sprintf(`CREATE TRIGGER fail_%s BEFORE %s ON docs WHEN new.name = '%s'
+			BEGIN SELECT RAISE(ABORT, 'disk full'); END`, op, op, store.journeyDoc())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return func() {
+		for _, op := range []string{"INSERT", "UPDATE"} {
+			if _, err := db.Exec("DROP TRIGGER fail_" + op); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+func TestAPurseThatFailsToSaveLeavesTheCoinsToPay(t *testing.T) {
+	store := NewStore(t.TempDir())
+	sess := answers(time.Now(), 3, 0)
+	restore := failJourneyWrites(t, store)
+	if err := store.payForSession(sess); err == nil {
+		t.Fatal("paid into a purse that couldn't be saved")
+	}
+	restore()
+	if err := store.payForSession(sess); err != nil {
+		t.Fatal(err)
+	}
+	if w, err := store.Wallet(); err != nil || w.Tongqian != 3 {
+		t.Errorf("after a failed save and a retry: %d copper (%v), want 3", w.Tongqian, err)
+	}
+}
+
+func TestABountyThatFailsToSaveIsStillToPay(t *testing.T) {
+	store := NewStore(t.TempDir())
+	b := BountiesFor(time.Now().Format(dateFmt))[0]
+	restore := failJourneyWrites(t, store)
+	if err := store.Tally(b.ID, b.Target); err == nil {
+		t.Fatal("tallied into a purse that couldn't be saved")
+	}
+	restore()
+	if err := store.Tally(b.ID, b.Target); err != nil {
+		t.Fatal(err)
+	}
+	if w, err := store.Wallet(); err != nil || w == (Wallet{}) {
+		t.Errorf("a bounty met after a failed save paid %+v (%v), want its reward", w, err)
+	}
+}
