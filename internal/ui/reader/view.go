@@ -97,7 +97,11 @@ func (m Model) TextView(help string) string {
 		b.WriteString(r + "\n")
 	}
 	b.WriteString("\n")
-	b.WriteString(ui.Divider(40))
+	dw := 40
+	if m.width > 0 {
+		dw = min(dw, max(m.width-4, 1)) // the indent, and a spare on each side
+	}
+	b.WriteString(ui.Divider(dw))
 	b.WriteString("\n")
 	b.WriteString(gloss)
 	b.WriteString("\n")
