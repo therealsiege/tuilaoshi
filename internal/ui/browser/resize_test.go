@@ -62,3 +62,38 @@ func TestShrinkingKeepsTheSelectedRowInView(t *testing.T) {
 		t.Errorf("the selected row is off the list after the window shrank:\n%s", uitest.Plain(m.View()))
 	}
 }
+
+// Every line fits a narrow window: the two panes share what there is, and
+// the search and help lines wrap rather than run off the edge. The selected
+// page's title still shows.
+func TestEveryLineFitsANarrowWindow(t *testing.T) {
+	for _, w := range []int{100, 80, 60, 56, 50, 40} {
+		m := testBrowser(t, w, 30)
+		for _, mode := range []string{"list", "search", "long query", "found", "page"} {
+			mm := m
+			switch mode {
+			case "search":
+				mm = press(mm, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+			case "long query", "found":
+				mm = typeKeys(press(mm, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}}), strings.Repeat("restaurant ", 6)+"在餐厅")
+				if mode == "found" {
+					mm = press(press(mm, tea.KeyMsg{Type: tea.KeyEnter}), tea.KeyMsg{Type: tea.KeyTab})
+				}
+			case "page":
+				mm = press(mm, tea.KeyMsg{Type: tea.KeyEnter})
+			}
+			v := uitest.Plain(mm.View())
+			if h := lipgloss.Height(v); h > 30 {
+				t.Errorf("%s at %d columns: %d rows in a 30-row window", mode, w, h)
+			}
+			for _, l := range strings.Split(v, "\n") {
+				if lw := lipgloss.Width(l); lw > w {
+					t.Errorf("%s at %d columns: a %d-column line %q", mode, w, lw, l)
+				}
+			}
+			if !strings.Contains(v, "在餐厅") {
+				t.Errorf("%s at %d columns: the first page's title is gone:\n%s", mode, w, v)
+			}
+		}
+	}
+}
