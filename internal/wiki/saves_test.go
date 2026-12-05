@@ -75,3 +75,46 @@ func TestOldJourneyIsAdoptedAsASave(t *testing.T) {
 		t.Errorf("study bookkeeping not carried over: %d shields, %v", shields, err)
 	}
 }
+
+// A journey.yaml arriving (from the iPhone's sync) when the Mac already
+// has journey-1 doesn't overwrite it blindly: the copy with the newer
+// updated stamp is kept, and journey.yaml goes either way (#573).
+func TestAnArrivingJourneyKeepsTheNewerCopyOfTheFirstSave(t *testing.T) {
+	mac := "2026-12-01T10:00:00Z"
+	for _, tc := range []struct {
+		name, phoneAt string
+		want          int // tongqian after adopting
+	}{
+		{"phone older", "2026-11-30T10:00:00Z", 500},
+		{"phone newer", "2026-12-02T10:00:00Z", 40},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := NewStore(t.TempDir())
+			if _, err := store.Saves(); err != nil { // opens the progress
+				t.Fatal(err)
+			}
+			db, err := store.progress()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, d := range []struct{ name, body, at string }{
+				{"saves/journey-1.yaml", "name: Mac\ncreated: \"2026-11-01T09:00:00Z\"\ncoins: {tongqian: 500}\n", mac},
+				{journeyFile, "coins: {tongqian: 40}\n", tc.phoneAt},
+			} {
+				if _, err := db.Exec(`INSERT INTO docs (name, body, updated) VALUES (?, ?, ?)`, d.name, d.body, d.at); err != nil {
+					t.Fatal(err)
+				}
+			}
+			saves, err := store.Saves()
+			if err != nil || len(saves) != 1 || saves[0].ID != "journey-1" || saves[0].Coins.Tongqian != tc.want {
+				t.Fatalf("saves %+v %v, want journey-1 with %d 铜钱", saves, err, tc.want)
+			}
+			if saves[0].Name != "Mac" || saves[0].Created.Format(time.RFC3339) != "2026-11-01T09:00:00Z" {
+				t.Errorf("the save's name or start changed: %q %v", saves[0].Name, saves[0].Created)
+			}
+			if _, ok, err := store.readDoc(journeyFile); err != nil || ok {
+				t.Errorf("journey.yaml still there (%v)", err)
+			}
+		})
+	}
+}
