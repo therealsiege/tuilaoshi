@@ -289,7 +289,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 
 		case stateFeedback:
 			if key.Matches(msg, m.gkeys.Enter) || msg.Type == tea.KeySpace {
-				return m, m.advanceCard(model.DiffGood)
+				return m, m.advanceCard(m.result.EnterRating())
 			}
 
 		case stateDifficulty:
@@ -303,8 +303,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			case "4":
 				return m, m.advanceCard(model.DiffEasy)
 			case "enter", " ":
-				// Default to Good
-				return m, m.advanceCard(model.DiffGood)
+				return m, m.advanceCard(m.result.EnterRating())
 			}
 			return m, nil
 		}

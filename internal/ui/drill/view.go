@@ -123,7 +123,7 @@ func (m Model) View() string {
 			ui.DiffEasyStyle.Render("[4] Easy"),
 		)
 		b.WriteString("\n")
-		b.WriteString(ui.HelpStyle.Render("  1-4 rate · enter default (Good) · esc back"))
+		b.WriteString(ui.HelpStyle.Render(m.result.EnterHelp()))
 
 	case stateFeedback:
 		// Transitional state, same as difficulty

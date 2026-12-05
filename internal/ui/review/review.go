@@ -203,7 +203,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			case "4":
 				diff = model.DiffEasy
 			case "enter", " ":
-				diff = model.DiffGood
+				diff = m.result.EnterRating()
 			default:
 				return m, nil
 			}
@@ -395,7 +395,7 @@ func (m Model) View() string {
 			b.WriteString(ui.MutedStyle.Render(fmt.Sprintf("  %d items remaining", remaining)))
 			b.WriteString("\n")
 		}
-		b.WriteString(ui.HelpStyle.Render("  1-4 rate · enter default (Good) · esc back"))
+		b.WriteString(ui.HelpStyle.Render(m.result.EnterHelp()))
 	}
 
 	// Progress
