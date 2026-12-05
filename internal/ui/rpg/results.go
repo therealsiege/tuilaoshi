@@ -16,7 +16,7 @@ import (
 func (m Model) startSession() Model {
 	m.session = model.Session{StartedAt: time.Now(), Type: "battle"}
 	m.reviewed = fight.Reviewed{}
-	m.saved, m.fell = false, false
+	m.saved, m.fell, m.saving = false, false, fight.Saving{}
 	m.saveErr = nil
 	m.earned, m.bonded, m.loot = wiki.Wallet{}, nil, nil
 	return m
@@ -36,7 +36,7 @@ func (m *Model) saveSession() {
 	if m.saved || m.store == nil || m.battle == nil || len(m.session.Items) == 0 {
 		return
 	}
-	saved, paid, err := fight.Save(m.store, m.battle, m.fightFor(), &m.session)
+	saved, paid, err := fight.Save(m.store, m.battle, m.fightFor(), &m.session, &m.saving)
 	m.earned, m.wallet, m.bonded, m.loot = paid.Earned, paid.Wallet, paid.Bonded, paid.Loot
 	if err != nil {
 		m.saveErr = err
