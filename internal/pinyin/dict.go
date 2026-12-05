@@ -61,6 +61,8 @@ func (d *Dict) Char(r rune) string {
 
 // Word gives a word's pinyin: as learned, else its characters' readings
 // run together, or "" when a character is unknown. Non-Han text has none.
+// A 儿 seen mostly as erhua (read "r") ends the syllable before it, and
+// reads ér where nothing comes before it.
 func (d *Dict) Word(w string) string {
 	if p, ok := d.words[w]; ok {
 		return p
@@ -73,6 +75,9 @@ func (d *Dict) Word(w string) string {
 		s := d.Char(r)
 		if s == "" {
 			return ""
+		}
+		if s == "r" && b.Len() == 0 {
+			s = "ér"
 		}
 		b.WriteString(s)
 	}
