@@ -36,8 +36,14 @@ func (s *Store) Sync(root, name string) error {
 			}
 		}
 	}
-	// Write to a fresh folder, then swap it in, so another Mac never reads
-	// half an export.
+	// What an earlier sync couldn't clear away (hidden, so no Mac reads it).
+	if left, err := filepath.Glob(filepath.Join(root, "."+name+"-*")); err == nil {
+		for _, l := range left {
+			_ = os.RemoveAll(l) //nolint:errcheck // tried again next sync
+		}
+	}
+	// Write to a fresh folder, then swap it in by renames, so another Mac
+	// never reads half an export, even when the old one won't all go.
 	tmp, err := os.MkdirTemp(root, "."+name+"-")
 	if err != nil {
 		return fmt.Errorf("sync: %w", err)
@@ -46,11 +52,18 @@ func (s *Store) Sync(root, name string) error {
 		_ = os.RemoveAll(tmp) //nolint:errcheck // the export error is the one to report
 		return err
 	}
-	mine := filepath.Join(root, name)
-	if err := os.RemoveAll(mine); err != nil {
+	mine, old := filepath.Join(root, name), tmp+"-old"
+	if err := os.Rename(mine, old); err != nil && !errors.Is(err, os.ErrNotExist) {
+		_ = os.RemoveAll(tmp) //nolint:errcheck // the rename error is the one to report
 		return fmt.Errorf("sync: %w", err)
 	}
-	return os.Rename(tmp, mine)
+	if err := os.Rename(tmp, mine); err != nil {
+		_ = os.Rename(old, mine) //nolint:errcheck // put the last export back
+		_ = os.RemoveAll(tmp)    //nolint:errcheck // the rename error is the one to report
+		return fmt.Errorf("sync: %w", err)
+	}
+	_ = os.RemoveAll(old) //nolint:errcheck // hidden; the next sync tries again
+	return nil
 }
 
 // Uploaded returns when the server took this install's last upload as
