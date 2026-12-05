@@ -63,7 +63,7 @@ func (m Model) View() string {
 			if m.hushed() {
 				replay = ""
 			}
-			b.WriteString(ui.HelpStyle.Render("  enter submit · ctrl+space toggle input" + replay + " · esc back"))
+			b.WriteString(ui.HelpStyle.Render(ui.WrapIndent("enter submit · ctrl+space toggle input"+replay+" · esc back", m.width)))
 		}
 
 	case stateEval:
