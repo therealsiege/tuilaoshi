@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/therealsiege/tuilaoshi/internal/journey"
+	"github.com/therealsiege/tuilaoshi/internal/road"
+	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
 
 func always() int { return 0 }
@@ -261,4 +263,48 @@ func TestASyncKeepsTheEventOrPlotOpen(t *testing.T) {
 	}
 	must[roadPlot](t)(c.Answer(slices.Index(c.plot.order, 0)))
 	must[stepOutcome](t)(c.WalkOn())
+}
+
+// A crossing or gate open when a sync puts the pilgrim in another region is
+// forgotten: walking on would cross, or pass, the new region's instead.
+func TestASyncIntoAnotherRegionForgetsItsCrossingAndGate(t *testing.T) {
+	moveOn := func(t *testing.T, c *Core) {
+		t.Helper()
+		next := journey.BuildMap(journey.RegionByID(c.walk.Region.Region.ID) + 1)
+		if err := c.store.SetPlace(wiki.Place{Region: next.Region.ID, X: next.Start.X, Y: next.Start.Y}); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.Sync(t.TempDir(), "iphone"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fixRolls(t, never, never)
+	c, rm := openRoad(t)
+	cr := rm.Crossing
+	c.walk.Pos.X, c.walk.Pos.Y = cr.X+1, cr.Y
+	step(t, c, -1, 0)
+	moveOn(t, c)
+	if _, err := c.Choose(2); err == nil { // wait a day
+		t.Error("a crossing left behind in the last region was still open")
+	}
+	if _, err := c.WalkOn(); err == nil {
+		t.Error("walked on from a crossing left behind")
+	}
+	if w := must[roadMap](t)(c.Road()); w.Crossing != nil && w.Crossing.Crossed {
+		t.Errorf("the new region's crossing was crossed: %+v", w.Crossing)
+	}
+
+	c = beforeTheLair(t)
+	if o := step(t, c, -1, 0); o.Gate == nil {
+		t.Fatalf("no gate west of the lair: %+v", o)
+	}
+	c.gate.Round = road.GateRounds // through, as if the pass failed to save
+	moveOn(t, c)
+	if c.gate != nil {
+		t.Error("a gate left behind in the last region was still open")
+	}
+	c.WalkOn() //nolint:errcheck // nothing should be open
+	if gates, err := c.store.GrammarGates(); err != nil || len(gates) != 0 {
+		t.Errorf("gates passed after the sync: %v %v", gates, err)
+	}
 }
