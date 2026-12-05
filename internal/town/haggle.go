@@ -140,11 +140,9 @@ func (h *Haggle) Talk(ctx context.Context, talk Talker, said string) error {
 // gazette.
 func (h *Haggle) Buy(s *wiki.Store, now time.Time) (string, error) {
 	food := 0
-	ok, err := pay(s, h.Price, func() error {
-		return WithTrail(s, func(tr *journey.Trail, _ []string) {
-			tr.Food += HaggleBundle
-			food = tr.Food
-		})
+	ok, err := buy(s, h.Price, func(tr *journey.Trail, _ []string) {
+		tr.Food += HaggleBundle
+		food = tr.Food
 	})
 	switch {
 	case err != nil:
