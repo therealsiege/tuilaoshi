@@ -183,3 +183,29 @@ func TestAReplyOfLabelsAloneCostsNoTurn(t *testing.T) {
 		t.Errorf("%d turns, done %v, err %v, note %q", m.errand.Turns, m.errand.Done, m.loadErr, m.note)
 	}
 }
+
+// The last turn's reward that couldn't be saved isn't lost: the screen
+// says so, and enter pays it once the save goes through (#484).
+func TestAnErrandRewardThatFailedToSaveIsPaidOnEnter(t *testing.T) {
+	m := errandWorld(t, "热水马上来！\nEN: Hot water coming!\nDONE: room, five, water")
+	m, _ = m.Update(press("e"))
+	m.errand.Turns = journey.ErrandTurns - 1
+	restore := failSaves(t, m.store.Dir)
+	m = say(t, m, "五个人住店，要热水。")
+	if m.errand.over() || m.loadErr == nil || !strings.Contains(m.View(), "enter tries again") {
+		t.Fatalf("a reward that wasn't saved: over %v, err %v\n%s", m.errand.over(), m.loadErr, m.View())
+	}
+	m, _ = m.Update(enter)
+	if m.screen != screenErrand || m.errand.Finished {
+		t.Fatalf("enter left before it was saved: screen %d", m.screen)
+	}
+	restore()
+	m, _ = m.Update(enter)
+	w, err := m.store.Wallet()
+	if err != nil || !m.errand.Finished || w.Tongqian != 30 || m.loadErr != nil || !strings.Contains(m.View(), "任务完成") {
+		t.Fatalf("tried again: purse %+v %v\n%s", w, err, m.View())
+	}
+	if m, _ = m.Update(enter); m.screen != screenTown {
+		t.Errorf("enter after the reward goes back to town: screen %d", m.screen)
+	}
+}

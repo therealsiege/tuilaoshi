@@ -32,7 +32,13 @@ type Errand struct {
 }
 
 // OutOfTurns reports whether every turn is spent without finishing.
-func (e *Errand) OutOfTurns() bool { return !e.Finished && e.Turns >= journey.ErrandTurns }
+func (e *Errand) OutOfTurns() bool {
+	return !e.Finished && !e.Owed() && e.Turns >= journey.ErrandTurns
+}
+
+// Owed reports whether every point is done but the reward isn't saved yet:
+// Settle tries again, even after the last turn.
+func (e *Errand) Owed() bool { return !e.Finished && len(e.Done) >= len(e.Errand.Points) }
 
 // errandPrompt sets the person's character, the points to listen for and
 // the reply format.
@@ -131,7 +137,13 @@ func (e *Errand) Hear(s *wiki.Store, reply string, now time.Time) error {
 	for _, id := range done {
 		e.Done[id] = true
 	}
-	if e.Finished || len(e.Done) < len(e.Errand.Points) {
+	return e.Settle(s, now)
+}
+
+// Settle pays an owed errand's reward once and lifts the party's spirits;
+// if the reward can't be saved, the errand stays owed and can try again.
+func (e *Errand) Settle(s *wiki.Store, now time.Time) error {
+	if !e.Owed() {
 		return nil
 	}
 	if err := s.FinishErrand(e.Town.ID, e.Errand.Goal, now, wiki.Wallet{Tongqian: e.Errand.Reward}); err != nil {
@@ -144,8 +156,11 @@ func (e *Errand) Hear(s *wiki.Store, reply string, now time.Time) error {
 }
 
 // Talk says something and hears the reply through talk; a failed call or
-// a blank reply is taken back.
+// a blank reply is taken back. An owed reward is paid instead.
 func (e *Errand) Talk(ctx context.Context, s *wiki.Store, talk Talker, said string, now time.Time) error {
+	if e.Owed() { // the reward failed to save: pay it, nothing is said
+		return e.Settle(s, now)
+	}
 	if e.Finished || e.OutOfTurns() {
 		return fmt.Errorf("the errand is over")
 	}
