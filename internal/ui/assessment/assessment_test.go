@@ -166,3 +166,45 @@ func TestLeavingTheScreenSavesAnUnsavedCheck(t *testing.T) {
 		t.Errorf("overview.md: %v\n%s", err, data)
 	}
 }
+
+// Going on from a level check's results (m for the mock test, enter for
+// the dashboard) saves them first when they couldn't be saved, and stays
+// on the results while they still can't be, as the mock test's results
+// do: going on used to drop them without a word.
+func TestGoingOnFromUnsavedResultsSavesThemFirst(t *testing.T) {
+	for _, k := range []tea.KeyMsg{{Type: tea.KeyRunes, Runes: []rune("m")}, {Type: tea.KeyEnter}} {
+		t.Run(k.String(), func(t *testing.T) {
+			m := assessWiki(t)
+			page := filepath.Join(m.store.Dir, "overview.md")
+			good, err := os.ReadFile(page)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(page); err != nil {
+				t.Fatal(err)
+			}
+			m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			for i := 0; m.phase == phaseAsking && i < 50; i++ {
+				m.selected = m.check.Question.Correct
+				m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			}
+			if m.saveErr == nil {
+				t.Fatal("results that couldn't be saved said they were")
+			}
+			m, cmd := m.Update(k)
+			if m.phase != phaseResults || cmd != nil || m.SaveErr() == nil {
+				t.Fatalf("went on from results that still can't be saved: phase %d, cmd %v, err %v", m.phase, cmd != nil, m.SaveErr())
+			}
+			if err := os.WriteFile(page, good, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			m, cmd = m.Update(k)
+			if m.SaveErr() != nil || (k.Type == tea.KeyEnter && cmd == nil) || (k.Type != tea.KeyEnter && m.phase != phaseMockPick) {
+				t.Fatalf("didn't go on once saved: phase %d, cmd %v, err %v", m.phase, cmd != nil, m.SaveErr())
+			}
+			if data, err := os.ReadFile(page); err != nil || !strings.Contains(string(data), "3/3 right at HSK4") {
+				t.Errorf("overview.md: %v\n%s", err, data)
+			}
+		})
+	}
+}
