@@ -36,8 +36,13 @@ var (
 func (m Model) View() string {
 	r := m.region.Region
 	var b strings.Builder
-	b.WriteString(ui.TitleStyle.MarginBottom(0).Render(r.Name+"  "+r.English) + "  " +
-		ui.MutedStyle.Render(fmt.Sprintf("region %d of %d · tribulations %d–%d", m.region.Index+1, len(journey.Regions()), r.From, r.To)) + "\n")
+	title := ui.TitleStyle.MarginBottom(0).Render(r.Name + "  " + r.English)
+	note := ui.MutedStyle.Render(fmt.Sprintf("region %d of %d · tribulations %d–%d", m.region.Index+1, len(journey.Regions()), r.From, r.To))
+	if m.width > 0 && lipgloss.Width(title)+2+lipgloss.Width(note) > m.width {
+		b.WriteString(title + "\n" + note + "\n") // the note under the title when they don't fit side by side
+	} else {
+		b.WriteString(title + "  " + note + "\n")
+	}
 	b.WriteString(ui.LoadError(m.loadErr))
 	grid := m.gridView()
 	if m.event != nil {
@@ -65,12 +70,16 @@ func (m Model) View() string {
 		b.WriteString("\n" + m.roadStrip() + "\n")
 	}
 	if m.note != "" {
-		b.WriteString(ui.WarningStyle.Render("  "+m.note) + "\n")
+		b.WriteString(ui.WarningStyle.Render(ui.WrapIndent(m.note, m.width)) + "\n")
 	}
 	if m.unsaved != nil {
 		b.WriteString(ui.ErrorStyle.Render(ui.WrapIndent("Could not save progress: "+m.unsaved.Error(), m.width)) + "\n")
 	}
-	b.WriteString(ui.HelpStyle.Render("  arrows walk · enter act · p pace · f rations · r rest a day · c camp · ? help"))
+	help := "  arrows walk · enter act · p pace · f rations · r rest a day · c camp · ? help"
+	if m.width > 0 && lipgloss.Width(help) > m.width {
+		help = ui.WrapIndent(strings.TrimSpace(help), m.width)
+	}
+	b.WriteString(ui.HelpStyle.Render(help))
 	return b.String()
 }
 
