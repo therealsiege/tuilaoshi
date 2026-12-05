@@ -71,6 +71,7 @@ type Model struct {
 	session  model.Session
 	reviewed fight.Reviewed // cards this battle has rescheduled
 	saved    bool
+	saving   fight.Saving // how far saving the session got
 	saveErr  error
 	loadErr  error // why the wiki could not be read for this battle
 	totalXP  int   // lifetime XP, read back after saving

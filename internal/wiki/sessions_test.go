@@ -95,3 +95,37 @@ func TestStatsReportsUnreadableWiki(t *testing.T) {
 		t.Error("Stats on a missing wiki returned no error")
 	}
 }
+
+// A session that can't be paid for isn't kept, so writing it again logs
+// it once (#614).
+func TestASessionThatCantBePaidForIsNotKept(t *testing.T) {
+	store := NewStore(t.TempDir())
+	db, err := store.progress()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, op := range []string{"INSERT", "UPDATE"} {
+		if _, err := db.Exec(`CREATE TRIGGER fail_` + op + ` BEFORE ` + op + ` ON docs WHEN new.name = '` + store.journeyDoc() + `'
+			BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sess := answers(time.Now(), 3, 1)
+	if err := store.WriteSession(sess); err == nil {
+		t.Fatal("a session whose pay can't be saved was written")
+	}
+	if n := len(store.readSessions()); n != 0 {
+		t.Fatalf("%d sessions kept after the pay failed, want none", n)
+	}
+	for _, op := range []string{"INSERT", "UPDATE"} {
+		if _, err := db.Exec("DROP TRIGGER fail_" + op); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.WriteSession(sess); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(store.readSessions()); n != 1 {
+		t.Errorf("%d sessions after writing again, want 1", n)
+	}
+}

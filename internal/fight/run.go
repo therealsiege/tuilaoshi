@@ -45,7 +45,8 @@ type Run struct {
 	session    model.Session
 	reviewed   Reviewed
 	saved      bool
-	err        error // the last error saving an answer
+	saving     Saving // how far saving the session got
+	err        error  // the last error saving an answer
 
 	Asked int // questions asked so far: one word may be asked twice running
 }
@@ -149,7 +150,7 @@ func (r *Run) begin() error {
 		err = last(err, ApplyWounds(r.Store, b))
 	}
 	r.session = model.Session{StartedAt: time.Now(), Type: "battle"}
-	r.reviewed, r.saved, r.Last, r.Result, r.Gate = Reviewed{}, false, nil, nil, nil
+	r.reviewed, r.saved, r.saving, r.Last, r.Result, r.Gate = Reviewed{}, false, Saving{}, nil, nil, nil
 	r.Phase = ""
 	if r.phased() {
 		r.Phase = PhaseVocabulary
@@ -343,7 +344,7 @@ func (r *Run) save(paid *Paid) error {
 	if r.saved || len(r.session.Items) == 0 {
 		return nil
 	}
-	saved, p, err := Save(r.Store, r.Battle, r.For, &r.session)
+	saved, p, err := Save(r.Store, r.Battle, r.For, &r.session, &r.saving)
 	r.saved, *paid = saved, p
 	return err
 }

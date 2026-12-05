@@ -84,34 +84,51 @@ func Record(store *wiki.Store, session *model.Session, reviewed Reviewed, q *rpg
 	return nil
 }
 
+// Saving is how far a battle's save got. Kept with the battle and passed
+// to each Save, it lets a retry finish only what didn't land, so the
+// session is written and paid once (#614).
+type Saving struct {
+	written bool  // the session, and what it and the win paid
+	paid    Paid  // what was paid then
+	payErr  error // why Pay fell short then
+	defeat  bool  // the enemy is in the collection
+	cleared bool  // the stage is cleared
+}
+
 // Save writes the battle to the wiki's session log, so it counts toward
 // stats, streaks and lifetime XP, pays what it earned (Pay), and records
 // a win: the enemy in the collection and, for a stage's last foe, the
-// stage cleared. saved is false when it must be tried again.
-func Save(store *wiki.Store, b *rpg.Battle, f For, session *model.Session) (saved bool, paid Paid, err error) {
-	session.EndedAt = time.Now()
-	session.CardsTotal = b.Answered
-	session.CardsCorrect = b.CorrectHits
-	session.XP = b.XPEarned
-	before, err := store.Wallet()
-	if err != nil {
-		return false, Paid{}, err
+// stage cleared. saved is false when it must be tried again, with the
+// same done, which skips the steps already saved.
+func Save(store *wiki.Store, b *rpg.Battle, f For, session *model.Session, done *Saving) (saved bool, paid Paid, err error) {
+	if !done.written {
+		session.EndedAt = time.Now()
+		session.CardsTotal = b.Answered
+		session.CardsCorrect = b.CorrectHits
+		session.XP = b.XPEarned
+		before, err := store.Wallet()
+		if err != nil {
+			return false, Paid{}, err
+		}
+		if err := store.WriteSession(*session); err != nil {
+			return false, Paid{}, err
+		}
+		done.written = true
+		done.paid, done.payErr = Pay(store, b, f, before)
 	}
-	if err := store.WriteSession(*session); err != nil {
-		return false, Paid{}, err
-	}
-	paid, payErr := Pay(store, b, f, before)
-	if b.PlayerWon() {
+	if b.PlayerWon() && !done.defeat {
 		if err := store.RecordDefeat(b.Enemy.Chinese); err != nil {
-			return false, paid, err
+			return false, done.paid, err
 		}
+		done.defeat = true
 	}
-	if f.Stage != nil && f.LastFoe && b.PlayerWon() {
+	if f.Stage != nil && f.LastFoe && b.PlayerWon() && !done.cleared {
 		if err := store.RecordStageCleared(f.Stage.Number, time.Now()); err != nil {
-			return false, paid, err
+			return false, done.paid, err
 		}
+		done.cleared = true
 	}
-	return true, paid, payErr
+	return true, done.paid, done.payErr
 }
 
 // Pay pays the copper a win earns, and a silver ingot for a boss's stage,
