@@ -69,7 +69,16 @@ func (m *Model) SetMode(mode Mode) {
 
 // --- Accessors that mirror textinput.Model ---
 
-func (m Model) Value() string      { return m.inner.Value() }
+// Value is the text typed. In pinyin mode its last syllable is marked
+// too (ni3 hao3 reads nǐ hǎo): a screen reads the value when enter is
+// pressed, before the enter would reach the input and mark it.
+func (m Model) Value() string {
+	if m.mode == ModePinyin {
+		return m.tryConvertLastWord(m.inner.Value())
+	}
+	return m.inner.Value()
+}
+
 func (m *Model) SetValue(s string) { m.inner.SetValue(s) }
 func (m *Model) Reset()            { m.cancelComposition(); m.inner.Reset() }
 func (m Model) Focused() bool      { return m.inner.Focused() }
