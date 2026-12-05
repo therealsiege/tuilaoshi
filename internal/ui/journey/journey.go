@@ -162,7 +162,7 @@ func (m Model) renderJourney() string {
 	b.WriteString("\n")
 
 	rankBox := m.renderRankBox()
-	b.WriteString(ui.BorderStyle.Width(50).Render(rankBox))
+	b.WriteString(ui.BorderStyle.Width(rankBoxWidth).Render(rankBox))
 	b.WriteString("\n\n")
 
 	// Pilgrimage progress section — scrollable tribulation list
@@ -237,6 +237,9 @@ func (m Model) renderJourney() string {
 	return b.String()
 }
 
+// rankBoxWidth is the cultivation rank box's width, padding included.
+const rankBoxWidth = 50
+
 // renderRankBox renders the cultivation rank progress box.
 func (m Model) renderRankBox() string {
 	var b strings.Builder
@@ -248,11 +251,12 @@ func (m Model) renderRankBox() string {
 	b.WriteString(rankLine)
 	b.WriteString("\n")
 
-	// Progress bar
-	barWidth := 40
+	// Progress bar, with its count beside it in the box's width
+	count := fmt.Sprintf(" %d/%d", m.state.Rank.Current, m.state.Rank.Required)
+	barWidth := min(40, rankBoxWidth-ui.BorderStyle.GetHorizontalPadding()-len(count))
 	progressBar := ui.ProgressBar(m.state.Rank.Current, m.state.Rank.Required, barWidth)
 	b.WriteString(progressBar)
-	b.WriteString(ui.MutedStyle.Render(fmt.Sprintf(" %d/%d", m.state.Rank.Current, m.state.Rank.Required)))
+	b.WriteString(ui.MutedStyle.Render(count))
 	b.WriteString("\n")
 
 	// Next rank
