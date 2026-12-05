@@ -224,6 +224,12 @@ func (s *Store) importFolder(dir string, merge bool) error {
 		return err
 	}
 	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
+	var deleted map[string]string
+	if merge {
+		if deleted, err = mergeDeleted(tx, dir); err != nil {
+			return err
+		}
+	}
 	updated := map[string]string{}
 	if data, err := os.ReadFile(filepath.Join(dir, exportUpdated)); err == nil {
 		if err := yaml.Unmarshal(data, &updated); err != nil {
@@ -264,7 +270,13 @@ func (s *Store) importFolder(dir string, merge bool) error {
 			return fmt.Errorf("%s: %w", name, err)
 		}
 		stamp := time.Now().Format(time.RFC3339)
+		if merge && name == deletedDoc {
+			return nil // merged above
+		}
 		if merge {
+			if at, ok := deleted[name]; ok && notAfter(updated[name], at) {
+				return nil // deleted since
+			}
 			if stamp = updated[name]; stamp == "" || !newerDoc(tx, name, stamp) {
 				return nil
 			}

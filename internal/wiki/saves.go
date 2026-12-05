@@ -97,7 +97,8 @@ func (s *Store) UseSave(id string, now time.Time) error {
 	return s.writeJourney(rec)
 }
 
-// DeleteSave removes a saved journey. Study progress is untouched.
+// DeleteSave removes a saved journey. Study progress is untouched. The
+// deletion is recorded (deletedDoc), so a sync doesn't bring it back.
 func (s *Store) DeleteSave(id string) error {
 	if id == "" || strings.ContainsAny(id, `/\`) {
 		return errors.New("bad save id")
@@ -105,7 +106,28 @@ func (s *Store) DeleteSave(id string) error {
 	if s.Save == id {
 		s.Save = ""
 	}
-	return s.deleteDoc(savesDir + "/" + id + ".yaml")
+	db, err := s.progress()
+	if err != nil {
+		return err
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
+	name := savesDir + "/" + id + ".yaml"
+	deleted, err := readDeleted(tx)
+	if err != nil {
+		return err
+	}
+	deleted[name] = time.Now().Format(time.RFC3339)
+	if err := putDeleted(tx, deleted); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM docs WHERE name = ?`, name); err != nil {
+		return fmt.Errorf("delete %s: %w", name, err)
+	}
+	return tx.Commit()
 }
 
 // adoptOldJourney moves a journey kept as journey.yaml into the saves,

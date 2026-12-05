@@ -68,3 +68,57 @@ func TestTwoMacsSync(t *testing.T) {
 		t.Errorf("the shared folder holds one folder per Mac: %v %v", entries, err)
 	}
 }
+
+// A journey deleted on one Mac stays deleted through a sync, and goes from
+// the other Mac too; one saved again later under the same name comes back.
+func TestADeletedSaveStaysDeletedThroughASync(t *testing.T) {
+	root := t.TempDir()
+	studio, laptop := newTestStore(t), newTestStore(t)
+	const save = savesDir + "/journey-2.yaml"
+	has := func(s *Store) bool {
+		t.Helper()
+		_, ok, err := s.readDoc(save)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	sync := func(s ...*Store) {
+		t.Helper()
+		for _, s := range s {
+			name := "studio"
+			if s == laptop {
+				name = "laptop"
+			}
+			if err := s.Sync(root, name); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := studio.writeYAML(save, journeyRecord{Name: "Second"}); err != nil {
+		t.Fatal(err)
+	}
+	sync(studio, laptop)
+	if !has(laptop) {
+		t.Fatal("the laptop didn't get the save")
+	}
+	time.Sleep(1100 * time.Millisecond) // docs are stamped to the second
+	if err := studio.DeleteSave("journey-2"); err != nil {
+		t.Fatal(err)
+	}
+	sync(studio, laptop, studio)
+	if has(studio) {
+		t.Error("the deleted save came back on the studio")
+	}
+	if has(laptop) {
+		t.Error("the save deleted on the studio is still on the laptop")
+	}
+	time.Sleep(1100 * time.Millisecond)
+	if err := laptop.writeYAML(save, journeyRecord{Name: "Again"}); err != nil {
+		t.Fatal(err)
+	}
+	sync(laptop, studio)
+	if !has(studio) {
+		t.Error("a save made again after the delete didn't sync")
+	}
+}
