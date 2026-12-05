@@ -45,6 +45,7 @@ type Model struct {
 	note          string
 	width, height int
 	loadErr       error
+	leftErr       error // what the duel last left (Leave) couldn't save
 }
 
 // New creates a party model; with no Claude client, talking is off.
