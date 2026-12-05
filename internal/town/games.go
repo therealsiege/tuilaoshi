@@ -30,15 +30,21 @@ func OpenAlms(s *wiki.Store, t journey.Town, now time.Time, rng *rand.Rand) (jou
 // AskAlms asks in town today, fittingly or not; asked well, the party
 // gets 斋饭 and its spirits lift.
 func AskAlms(s *wiki.Store, t journey.Town, now time.Time, fitting bool) error {
-	if _, err := s.AskAlms(t.ID, now); err != nil {
+	if !fitting {
+		_, err := s.AskAlms(t.ID, now)
 		return err
 	}
-	if !fitting {
-		return nil
+	cleared, err := s.ClearedStages()
+	if err != nil {
+		return err
 	}
-	return WithTrail(s, func(tr *journey.Trail, members []string) {
-		tr.Apply(journey.Outcome{Food: journey.AlmsFood, Morale: journey.AlmsMorale}, members)
-	})
+	tr, members, err := journey.LoadTrail(s, cleared)
+	if err != nil {
+		return err
+	}
+	tr.Apply(journey.Outcome{Food: journey.AlmsFood, Morale: journey.AlmsMorale}, members)
+	_, err = s.AskAlmsWithTrail(t.ID, now, tr) // asked and fed in one write
+	return err
 }
 
 // Lantern riddles (灯谜): a town hangs one character riddle a day, three at
