@@ -2,6 +2,8 @@ package mobile
 
 import (
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -196,5 +198,91 @@ func TestTheForgeThroughTheServer(t *testing.T) {
 	}
 	if len(srv.Requests()) != 1 {
 		t.Errorf("parts are asked once: %d calls", len(srv.Requests()))
+	}
+}
+
+// blockSessions makes saving a session fail until the func returned is
+// called: a file stands where the sessions folder goes.
+func blockSessions(t *testing.T, c *Core) func() {
+	t.Helper()
+	root := c.store.Pages
+	if root == "" {
+		root = c.store.Dir
+	}
+	dir := filepath.Join(root, "sessions")
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		if err := os.Remove(dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestADuelThatCantBeSavedCanBeEndedAgain(t *testing.T) {
+	c := partyCore(t, 1)
+	srv := claudetest.New(t,
+		"VALID: yes\nNOTE: none\nPLAYED: none\nREPLY: 一心一意 | yī xīn yī yì | wholeheartedly",
+		"VALID: yes\nNOTE: none\nPLAYED: 意气风发 | yì qì fēng fā | high-spirited\nREPLY: 发扬光大 | fā yáng guāng dà | to carry forward",
+		"VALID: yes\nNOTE: none\nPLAYED: none\nREPLY: 一心一意 | yī xīn yī yì | wholeheartedly")
+	must[duelView](t)(c.StartDuel(srv.URL, "tok", "孙悟空"))
+	must[duelView](t)(c.DuelPlay(srv.URL, "tok", "意气风发"))
+	unblock := blockSessions(t, c)
+	if err := c.EndDuel(); err == nil {
+		t.Fatal("ending an unsaved duel says nothing")
+	}
+	if _, err := c.StartDuel(srv.URL, "tok", "孙悟空"); err == nil {
+		t.Error("a new duel takes an unsaved one's place")
+	}
+	unblock()
+	for range 2 { // a second End saves nothing more
+		if err := c.EndDuel(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if w, err := c.store.Wallet(); err != nil || w.Tongqian != 1 {
+		t.Errorf("the idiom's copper, once: %+v %v", w, err)
+	}
+}
+
+func TestAForgeRoundThatCantBeSavedCanBeEndedAgain(t *testing.T) {
+	c := partyCore(t, 1)
+	var lines []string
+	for i := range journey.TribulationAt(20).Unlock + 6 {
+		lines = append(lines, string(rune(0x4E00+i))+" 口 木")
+	}
+	srv := claudetest.New(t, strings.Join(lines, "\n"))
+	f := must[forgeView](t)(c.StartForge(srv.URL, "tok"))
+	for _, part := range []string{"口", "木"} {
+		for i, p := range f.Tray {
+			if p == part {
+				must[forgeView](t)(c.ForgePick(i))
+			}
+		}
+	}
+	if f = must[forgeView](t)(c.ForgeStrike()); !f.Right {
+		t.Fatalf("forged: %+v", f)
+	}
+	unblock := blockSessions(t, c)
+	if err := c.EndForge(); err == nil {
+		t.Fatal("ending an unsaved round says nothing")
+	}
+	unblock()
+	for range 2 {
+		if err := c.EndForge(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w, err := c.store.Wallet()
+	mats, merr := c.store.Materials()
+	if err != nil || merr != nil || w.Tongqian != 1 || len(mats) != 1 {
+		t.Errorf("the copper and the material, once: %+v %v (%v %v)", w, mats, err, merr)
 	}
 }

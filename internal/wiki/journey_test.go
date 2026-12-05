@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/therealsiege/tuilaoshi/internal/model"
 )
 
 func TestRecordStageClearedKeepsFirstDate(t *testing.T) {
@@ -50,5 +52,21 @@ func TestSceneSeenSurvivesClears(t *testing.T) {
 	}
 	if seen, err := store.SceneSeen(8); err != nil || !seen {
 		t.Errorf("after a clear: seen %v, err %v; want the scene still marked", seen, err)
+	}
+}
+
+func TestASessionThatCantBePaidIsntKept(t *testing.T) {
+	store := NewStore(t.TempDir())
+	if err := os.WriteFile(filepath.Join(store.Dir, journeyFile), []byte("cleared: [nope"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	sess := model.Session{StartedAt: now, EndedAt: now, Type: "duel", CardsTotal: 1, CardsCorrect: 1,
+		Items: []model.SessionItem{{CardID: "idiom:意气风发", Correct: true}}}
+	if err := store.WriteSession(sess); err == nil {
+		t.Fatal("a session that couldn't be paid returned no error")
+	}
+	if n := len(store.readSessions()); n != 0 {
+		t.Errorf("%d session files kept: saving it again would count it twice", n)
 	}
 }
