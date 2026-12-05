@@ -56,13 +56,15 @@ func (m Model) Leave() Model {
 		m.stats = m.stats.Leave()
 	case ui.ViewMap:
 		m.roam = m.roam.Leave()
+	case ui.ViewTheatre:
+		m.theatre = m.theatre.Leave()
 	}
 	return m
 }
 
 // Quit leaves the screen the game stopped on, as Leave does, and reports
 // what couldn't be saved in the drill, review, battle, assessment, party
-// duel or forge it was in, so it can be told after the window closes.
+// duel, forge or theatre it was in, so it can be told after the window closes.
 func (m Model) Quit() error {
 	m = m.Leave()
 	errs := []error{m.drill.SaveErr(), m.review.SaveErr()}
@@ -81,6 +83,8 @@ func (m Model) Quit() error {
 		errs = append(errs, m.stats.SaveErr())
 	case ui.ViewMap:
 		errs = append(errs, m.roam.SaveErr())
+	case ui.ViewTheatre:
+		errs = append(errs, m.theatre.SaveErr())
 	}
 	if err := errors.Join(errs...); err != nil {
 		return fmt.Errorf("could not save progress: %w", err)
