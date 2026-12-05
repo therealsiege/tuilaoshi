@@ -28,8 +28,13 @@ type HardWord struct {
 	Lapses int
 }
 
-// HardWords returns the hard words, most missed first.
+// HardWords returns the hard words, most missed first, of the cards the
+// wiki still has.
 func (s *Store) HardWords() ([]HardWord, error) {
+	ids, err := s.cardIDs()
+	if err != nil {
+		return nil, err
+	}
 	db, err := s.progress()
 	if err != nil {
 		return nil, err
@@ -45,29 +50,39 @@ func (s *Store) HardWords() ([]HardWord, error) {
 		if err := rows.Scan(&w.CardID, &w.Lapses); err != nil {
 			return nil, err
 		}
-		words = append(words, w)
+		if ids[w.CardID] {
+			words = append(words, w)
+		}
 	}
 	return words, rows.Err()
 }
 
 // DueForecast counts the studied words (reviewed in the game at least
-// once) due on each of the next days: [0] is today with anything overdue.
+// once, and still in the wiki) due on each of the next days: [0] is today
+// with anything overdue.
 func (s *Store) DueForecast(now time.Time, days int) ([]int, error) {
+	ids, err := s.cardIDs()
+	if err != nil {
+		return nil, err
+	}
 	db, err := s.progress()
 	if err != nil {
 		return nil, err
 	}
 	out := make([]int, days)
-	rows, err := db.Query(`SELECT next_review FROM schedules WHERE next_review != ''`)
+	rows, err := db.Query(`SELECT card_id, next_review FROM schedules WHERE next_review != ''`)
 	if err != nil {
 		return nil, fmt.Errorf("forecast: %w", err)
 	}
 	defer rows.Close() //nolint:errcheck // read-only
 	today := now.Format(dateFmt)
 	for rows.Next() {
-		var next string
-		if err := rows.Scan(&next); err != nil {
+		var id, next string
+		if err := rows.Scan(&id, &next); err != nil {
 			return nil, err
+		}
+		if !ids[id] {
+			continue
 		}
 		if next <= today {
 			out[0]++

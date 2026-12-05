@@ -1,6 +1,8 @@
 package wiki
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -56,13 +58,23 @@ func TestNewWordsWaitWhileTooManyAreDue(t *testing.T) {
 	if why, err := store.NewWordsPaused(10, now); err != nil || why != "" {
 		t.Fatalf("paused with nothing due: %q %v", why, err)
 	}
+	page := "---\ntype: vocabulary\n---\n\n| Word | Pinyin | English |\n|------|--------|---------|\n"
+	var words []string
+	for i := range PauseDue + 1 {
+		w := string(rune('一'+i)) + string(rune('一'+i+200))
+		words = append(words, w)
+		page += "| " + w + " | yī | one |\n"
+	}
+	if err := os.WriteFile(filepath.Join(store.Dir, "vocabulary", "many.md"), []byte(page), 0644); err != nil {
+		t.Fatal(err)
+	}
 	db, err := store.progress()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i := range PauseDue + 1 {
+	for _, w := range words {
 		if _, err := db.Exec(`INSERT INTO schedules (card_id, last_reviewed, review_interval, next_review) VALUES (?, '2026-11-20', 1, '2026-11-21')`,
-			"characters/x"+string(rune('a'+i%26))+string(rune('a'+i/26))+".md"); err != nil {
+			"vocabulary/many.md#"+w); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -316,5 +328,32 @@ func TestMarkKnownMarksNothingWhenItFails(t *testing.T) {
 	var marked int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM schedules`).Scan(&marked); err != nil || marked != 0 {
 		t.Errorf("%d cards scheduled after a failed mark %v", marked, err)
+	}
+}
+
+// A word whose page renamed it (or fixed its hanzi) leaves its old
+// schedule row behind; that row is no card any more, so it isn't due.
+func TestAWordGoneFromItsPageIsNotDue(t *testing.T) {
+	store := newTestStore(t)
+	now := time.Date(2026, 11, 25, 9, 0, 0, 0, time.Local)
+	review(t, store, "vocabulary/food.md#米饭", model.DiffAgain, now)
+	for range HardWordLapses {
+		review(t, store, "characters/shu1.md", model.DiffAgain, now)
+	}
+	db, err := store.progress()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE schedules SET card_id = 'vocabulary/food.md#米板' WHERE card_id = 'vocabulary/food.md#米饭'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE schedules SET card_id = 'characters/gone.md' WHERE card_id = 'characters/shu1.md'`); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := store.DueForecast(now.AddDate(0, 0, 1), 1); err != nil || f[0] != 0 {
+		t.Errorf("forecast %v %v, want no card due", f, err)
+	}
+	if hard, err := store.HardWords(); err != nil || len(hard) != 0 {
+		t.Errorf("hard words %+v %v, want none", hard, err)
 	}
 }
