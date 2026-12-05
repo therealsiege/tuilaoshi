@@ -340,3 +340,36 @@ func TestTheNextDuelSavesOneThatCouldntBeSaved(t *testing.T) {
 		t.Errorf("%d sessions saved", n)
 	}
 }
+
+// A duel whose session file is written but whose pay can't be saved keeps
+// one session file when it is saved again, not a second.
+func TestADuelSavedAgainAfterItsPayFailedLogsOneSession(t *testing.T) {
+	c := openCore(t)
+	srv := claudetest.New(t,
+		"VALID: yes\nNOTE: Start with 意.\nPLAYED: none\nREPLY: 一心一意 | yī xīn yī yì | wholeheartedly",
+		"VALID: yes\nNOTE: Good.\nPLAYED: 意气风发 | yì qì fēng fā | high-spirited\nREPLY: 发扬光大 | fā yáng guāng dà | to carry forward")
+	start, err := c.SparStart(srv.URL, "tok", "孙悟空")
+	if err != nil {
+		t.Fatal(err)
+	}
+	linked, err := c.SparPlay(srv.URL, "tok", start, "意气风发")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := onProgress(t, c)
+	for _, op := range []string{"INSERT", "UPDATE"} {
+		run(`CREATE TRIGGER pay_` + op + ` BEFORE ` + op + ` ON docs WHEN NEW.name = 'journey.yaml' BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+	}
+	if err := c.SparEnd(linked); err == nil {
+		t.Fatal("a duel whose pay couldn't be saved said it was")
+	}
+	for _, op := range []string{"INSERT", "UPDATE"} {
+		run(`DROP TRIGGER pay_` + op)
+	}
+	if err := c.SparEnd(linked); err != nil {
+		t.Fatal(err)
+	}
+	if n := sparSessions(t, c); n != 1 {
+		t.Errorf("%d sessions saved, want 1", n)
+	}
+}
