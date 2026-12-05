@@ -224,6 +224,7 @@ type verdictView struct {
 	FoeEnglish  string `json:"foeEnglish,omitempty"`
 	Core        bool   `json:"core"` // it fled dropping a demon core
 	Bounty      int    `json:"bounty"`
+	Unsaved     string `json:"unsaved,omitempty"` // what of a settled verdict couldn't be saved
 }
 
 type rumourView struct {
@@ -317,7 +318,9 @@ func (c *Core) AskVillager(server, token, id string, who int, question string) (
 
 // Accuse names villager who (from 0) the demon and settles the rumour for
 // today, as JSON: the mystery with its verdict. A demon unmasked as a
-// soldier (the verdict's foe) is fought with FightUnmasked.
+// soldier (the verdict's foe) is fought with FightUnmasked. A verdict
+// settled whose deed, core or spirits can't be saved is still shown, with
+// the error in its unsaved note.
 func (c *Core) Accuse(id string, who int) (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -329,10 +332,15 @@ func (c *Core) Accuse(id string, who int) (string, error) {
 	if r == nil || r.Accused >= 0 {
 		return "", errors.New("no rumour is being followed")
 	}
-	if err := r.Accuse(c.store, who, time.Now()); err != nil {
+	err = r.Accuse(c.store, who, time.Now())
+	if err != nil && r.Accused < 0 { // nothing settled: accuse again
 		return "", fmt.Errorf("accuse: %w", err)
 	}
-	return marshal(toRumour(r))
+	out := toRumour(r)
+	if err != nil { // settled and the bounty paid; the deed, core or spirits weren't saved
+		out.Verdict.Unsaved = "Part of this couldn't be saved: " + err.Error()
+	}
+	return marshal(out)
 }
 
 // FightUnmasked starts the fight with the demon the town's rumour unmasked

@@ -268,6 +268,7 @@ struct RumourScreen: View {
             } else if v.core {
                 Text("It flees unmasked, dropping a demon core (妖丹).").foregroundStyle(Theme.jade)
             }
+            if let unsaved = v.unsaved { Text(unsaved).foregroundStyle(Theme.cinnabar) }
         }
     }
 

@@ -416,3 +416,22 @@ func TestASackBoughtWhoseDeedFailsIsShownBought(t *testing.T) {
 		t.Errorf("the sack wasn't paid for: %+v %v", w, err)
 	}
 }
+
+// An accusation settled whose gazette entry can't be saved still shows its
+// verdict, and the unmasked demon to fight, with the error beside it (#615).
+func TestAnAccusationWhoseDeedFailsShowsItsVerdict(t *testing.T) {
+	c := townCore(t, 0)
+	srv := claudetest.New(t)
+	decode[rumourView](t)(c.OpenRumour(srv.URL, "tok", "changan"))
+	run := onProgress(t, c)
+	run(`CREATE TRIGGER deeds BEFORE UPDATE ON docs WHEN NEW.name = 'journey.yaml' AND NEW.body LIKE '%deeds%' BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+	r := decode[rumourView](t)(c.Accuse("changan", c.visit.rumour.Demon))
+	run(`DROP TRIGGER deeds`)
+	if r.Verdict == nil || !r.Verdict.Right || r.Verdict.Foe == "" || !strings.Contains(r.Verdict.Unsaved, "disk full") {
+		t.Fatalf("a right accusation whose deed failed: %+v", r.Verdict)
+	}
+	if w, err := c.store.Wallet(); err != nil || w.Tongqian != journey.MysteryBounty {
+		t.Errorf("purse %+v (%v), want the bounty paid", w, err)
+	}
+	must[battleState](t)(c.FightUnmasked("changan"))
+}
