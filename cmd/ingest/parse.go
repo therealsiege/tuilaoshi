@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/therealsiege/tuilaoshi/internal/pinyin"
 )
@@ -179,7 +180,8 @@ func parseVocab(lines []string) []Word {
 	return words
 }
 
-// turn splits a line "Speaker﹕speech" when it is one.
+// turn splits a line "Speaker﹕speech" when it is one. A narrated quote,
+// 妈妈说：“…”, a verb of saying before a quotation mark, is not.
 func turn(t string) (speaker, speech string, ok bool) {
 	loc := speakerSep.FindStringIndex(t)
 	if loc == nil {
@@ -189,8 +191,16 @@ func turn(t string) (speaker, speech string, ok bool) {
 	if n := len([]rune(who)); n == 0 || n > 6 || hanOf(who) != n {
 		return "", "", false
 	}
-	return who, trim(t[loc[1]:]), true
+	speech = trim(t[loc[1]:])
+	last, _ := utf8.DecodeLastRuneInString(who)
+	if strings.ContainsRune(sayingVerbs, last) && strings.IndexAny(speech, "“「\"") == 0 {
+		return "", "", false
+	}
+	return who, speech, true
 }
+
+// sayingVerbs end a narrated quote's lead-in: 他说, 我问, 她回答.
+const sayingVerbs = "说问道喊答叫想笑"
 
 // isStage reports a stage direction or note in English: a line in
 // parentheses with at most a Chinese name in it.
