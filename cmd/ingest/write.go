@@ -57,6 +57,7 @@ type writer struct {
 	c     course    // the course
 	today time.Time // the first lesson's words start today, later ones later
 	links map[string]string
+	store *wiki.Store // the progress, for carrying a renamed page's reviews
 }
 
 func (w writer) path(rel string) string { return filepath.Join(w.wiki, w.c.courseDir(), rel) }
