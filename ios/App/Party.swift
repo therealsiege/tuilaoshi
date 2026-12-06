@@ -145,7 +145,7 @@ extension Engine {
 
     func startForge() async throws -> Forge {
         // UI tests, with no server to ask for parts, forge a few known characters.
-        let sample = ProcessInfo.processInfo.arguments.contains("-forge-sample")
+        let sample = TestHooks.has("-forge-sample")
         return try await decode(Forge.self) { h, e in
             if sample { h.core.forgeSample(true) }
             let s = Self.session
