@@ -8,9 +8,20 @@ import TuiLaoShiCore
 /// Claude features go through it.
 @MainActor @Observable
 final class Account {
-    /// The server, from the app's Info.plist (TLSServer); empty until it is deployed.
-    nonisolated static let server = (Bundle.main.object(forInfoDictionaryKey: "TLSServer") as? String ?? "")
-        .trimmingCharacters(in: .whitespaces)
+    /// The server, from the app's Info.plist (TLSServer); empty until it is
+    /// deployed. A Debug build's UI tests may point it at a stub server.
+    nonisolated static let server = testArgument("-stub-server")
+        ?? (Bundle.main.object(forInfoDictionaryKey: "TLSServer") as? String ?? "").trimmingCharacters(in: .whitespaces)
+
+    /// The value after a UI test's launch argument, in Debug builds only:
+    /// a release build never takes its server or token from the command line.
+    nonisolated static func testArgument(_ name: String) -> String? {
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: name), i + 1 < args.count { return args[i + 1] }
+        #endif
+        return nil
+    }
 
     /// Deletes the account on a server, given the server and the token.
     typealias Remover = @Sendable (_ server: String, _ token: String) async throws -> Void
@@ -155,6 +166,7 @@ enum Keychain {
     ]
 
     static func read() -> String? {
+        if let token = Account.testArgument("-test-token") { return token } // UI tests, Debug only
         var q = query
         q[kSecReturnData as String] = true
         var out: AnyObject?
