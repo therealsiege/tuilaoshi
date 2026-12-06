@@ -50,6 +50,31 @@ func TestAFailedOpenerEndsTheDuel(t *testing.T) {
 	}
 }
 
+// An idiom whose referee call fails is given back to type again, not
+// lost (#639).
+func TestAFailedMoveGivesTheIdiomBack(t *testing.T) {
+	m := partyWith(t, "cleared: {}\n")
+	fail := false
+	m.mover = func(context.Context, string, []string, string, bool) (claude.IdiomTurn, error) {
+		if fail {
+			return claude.IdiomTurn{}, errors.New("offline")
+		}
+		return claude.IdiomTurn{Valid: true, Reply: claude.Idiom{Text: "一心一意", Pinyin: "yī xīn yī yì", Meaning: "wholeheartedly"}}, nil
+	}
+	m, open := m.Update(press("i"))
+	m = m.onDuel(open().(tea.BatchMsg)[0]().(duelMsg))
+	fail = true
+	m.input.SetValue("意气风发")
+	m, move := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = m.onDuel(move().(duelMsg))
+	if got := m.input.Value(); got != "意气风发" {
+		t.Errorf("input after a failed move = %q, want the idiom back", got)
+	}
+	if m.duel == nil || !strings.Contains(m.duel.Note, "offline") {
+		t.Errorf("the failure isn't shown: %+v", m.duel)
+	}
+}
+
 // A duel won while its session can't be saved says so, and esc saves it
 // again: the session once, and the win's pay once (#584).
 func TestADuelThatCantBeSavedIsToldAndSavedOnEsc(t *testing.T) {
