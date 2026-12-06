@@ -28,6 +28,7 @@ final class CourseContentTests: XCTestCase {
         let text = "---\ntype: character\nlevel: HSK1\nreview_interval: 1\nnext_review: 2020-01-02\n---\n\n# 人\n\n"
             + "- **Character**: 人\n- **Pinyin**: rén\n- **Meaning**: person\n"
         try text.write(to: page, atomically: true, encoding: .utf8)
+        core.pagesChanged() // what DownloadContent says once its files are in
 
         XCTAssertTrue(core.hasDownloadedContent())
         try core.dueCount(&due)

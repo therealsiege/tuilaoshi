@@ -57,6 +57,7 @@ func (c *Core) DownloadContent(server, token string, progress ContentProgress) (
 		hear = progress.Progress
 	}
 	client := remote.Client{Base: server, Token: token}
+	defer c.store.PagesChanged() // whatever arrived is listed afresh
 	r, err := client.Download(ctx, filepath.Join(root, filepath.FromSlash(wiki.PrivateCoursesDir)), hear)
 	if err != nil {
 		return "", contentError(err)
@@ -102,3 +103,8 @@ func (c *Core) HasDownloadedContent() bool {
 	info, err := os.Stat(contentDir(c.progress))
 	return err == nil && info.IsDir()
 }
+
+// PagesChanged says page files arrived by a way other than DownloadContent,
+// so the engine lists the wiki afresh: the phone's store keeps its page
+// list in memory (wiki.Store.Fixed).
+func (c *Core) PagesChanged() { c.store.PagesChanged() }
