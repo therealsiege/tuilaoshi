@@ -26,8 +26,39 @@ type Episode struct {
 	Stage  int    // the tribulation at which it opens
 }
 
-// numbered finds the episode number: the last number before the title.
-var numbered = regexp.MustCompile(`(\d{1,3})\D*$`)
+var (
+	// releaseTags are parts of a file name that hold digits but no episode
+	// number: a resolution (720p), a codec (x264), a version (98版, 1986年).
+	releaseTags = regexp.MustCompile(`(?i)\d{3,4}[pi]\b|\b[xh]\.?26[45]\b|\d+\s*[版年]`)
+	// marked finds a number written as one: 第2集, E02, EP 2, Episode 2.
+	marked = regexp.MustCompile(`(?i)第\s*(\d{1,3})\s*[集回话話]|(?:^|[^a-z])(?:ep|episode|e)\s*\.?\s*(\d{1,3})(?:\D|$)`)
+	// standalone finds the first run of numbers that stand apart, as
+	// "98 01" in "Show 98 01 First", and takes its last: a number joined to
+	// the title, as 72 in "01 72变", or after a dash, is the title's.
+	standalone = regexp.MustCompile(`(?:^|\D)(?:\d{1,3}[\s._]+)*(\d{1,3})(?:[\s._\-\[\]()]|$)`)
+	// lastNumber finds the last whole number of one to three digits.
+	lastNumber = regexp.MustCompile(`(?:^|\D)(\d{1,3})\D*$`)
+)
+
+// number finds the episode number in a file or folder name, or 0: one
+// marked as such, else the last number before the title ("西游记 98版 02
+// 龙宫取宝" is 2, "西游记 01 72变" is 1), else the last number in the name
+// ("西游记02龙宫取宝" is 2), never a release tag or part of a longer number.
+func number(name string) int {
+	name = releaseTags.ReplaceAllString(name, " ")
+	for _, re := range []*regexp.Regexp{marked, standalone, lastNumber} {
+		m := re.FindStringSubmatch(name)
+		if m == nil {
+			continue
+		}
+		for _, d := range m[1:] {
+			if v, err := strconv.Atoi(d); err == nil && v > 0 {
+				return v
+			}
+		}
+	}
+	return 0
+}
 
 // Load reads the learner's episodes and places each on the road.
 func Load(store *wiki.Store) ([]Episode, error) {
@@ -38,10 +69,8 @@ func Load(store *wiki.Store) ([]Episode, error) {
 	out := make([]Episode, 0, len(eps))
 	for i, e := range eps {
 		n := i + 1
-		if m := numbered.FindStringSubmatch(e.Source); m != nil {
-			if v, err := strconv.Atoi(m[1]); err == nil && v > 0 {
-				n = v
-			}
+		if v := number(e.Source); v > 0 {
+			n = v
 		}
 		out = append(out, Episode{Episode: e, ID: e.Source, Number: n, Stage: journey.EpisodeStage(n)})
 	}

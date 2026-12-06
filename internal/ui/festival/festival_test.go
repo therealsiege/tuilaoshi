@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"github.com/therealsiege/tuilaoshi/internal/ui/uitest"
 )
@@ -61,4 +62,24 @@ func TestDuringAFestival(t *testing.T) {
 	if err != nil || w.Tongqian != 2*QuestionPay+FestivalPay || w.Yuanbao != FestivalIngots {
 		t.Errorf("both answered: purse %+v %v", w, err)
 	}
+}
+
+// A narrow window wraps the festival's description, story, questions and
+// note instead of running them past its edge (#591).
+func TestANarrowWindowWrapsTheFestival(t *testing.T) {
+	const width = 40
+	fits := func(name, screen string) {
+		t.Helper()
+		for _, line := range strings.Split(uitest.Plain(screen), "\n") {
+			if w := lipgloss.Width(line); w > width {
+				t.Errorf("%s: a line %d columns wide in a %d-column window: %q", name, w, width, line)
+			}
+		}
+	}
+	fits("upcoming", festivalOn(t, "2026-11-23").SetSize(width, 40).View())
+	m := festivalOn(t, "2026-12-22").SetSize(width, 40)
+	m, _ = m.Update(press("e"))
+	fits("the day", m.View())
+	m, _ = m.Update(press("1"))
+	fits("a question", m.View())
 }

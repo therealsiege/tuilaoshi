@@ -1,6 +1,7 @@
 package shrine
 
 import (
+	"database/sql"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +13,12 @@ import (
 
 func shrineWith(t *testing.T, copper int) *wiki.Store {
 	t.Helper()
+	store, _ := shrineIn(t, copper)
+	return store
+}
+
+func shrineIn(t *testing.T, copper int) (*wiki.Store, string) {
+	t.Helper()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "journey.yaml"), []byte("cleared: {}\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -20,7 +27,7 @@ func shrineWith(t *testing.T, copper int) *wiki.Store {
 	if err := store.Earn(wiki.Wallet{Tongqian: copper}); err != nil {
 		t.Fatal(err)
 	}
-	return store
+	return store, dir
 }
 
 func item(t *testing.T, id string) journey.Gear {
@@ -79,5 +86,55 @@ func TestCraftFromMaterials(t *testing.T) {
 	}
 	if sh := load(t, store); sh.Kit.Worn["robe"] != "hide-vest" || sh.Wallet.Tongqian != 80 {
 		t.Errorf("crafted: worn %v, purse %+v", sh.Kit.Worn, sh.Wallet)
+	}
+}
+
+// failSaves makes saves of the progress fail when the saved body matches
+// like (an SQL LIKE pattern).
+func failSaves(t *testing.T, dir, like string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "progress.db")+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() }) //nolint:errcheck // test
+	for _, op := range []string{"INSERT", "UPDATE"} {
+		if _, err := db.Exec(`CREATE TRIGGER full_` + op + ` BEFORE ` + op + ` ON docs WHEN NEW.body LIKE '` + like + `' BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// A craft that can't be saved says so, not that materials are missing.
+func TestACraftThatCantBeSavedSaysSo(t *testing.T) {
+	store, dir := shrineIn(t, 100)
+	if err := store.AddMaterials([]string{"hide", "hide", "hide"}); err != nil {
+		t.Fatal(err)
+	}
+	sh := load(t, store)
+	failSaves(t, dir, "%")
+	note, isErr, coins := Act(store, sh, item(t, "hide-vest"))
+	if !isErr || coins || strings.Contains(note, "it takes") || !strings.Contains(note, "disk full") {
+		t.Errorf("note %q, isErr %v, coins %v", note, isErr, coins)
+	}
+}
+
+// Coins spent are reported even when putting the item on then fails.
+func TestPaidButNotPutOnStillSpentCoins(t *testing.T) {
+	for _, id := range []string{"hide-vest", "peach-staff"} {
+		store, dir := shrineIn(t, 100)
+		if err := store.AddMaterials([]string{"hide", "hide", "hide"}); err != nil {
+			t.Fatal(err)
+		}
+		g := item(t, id)
+		sh := load(t, store)
+		failSaves(t, dir, "%"+g.Slot+": "+id+"%")
+		note, isErr, coins := Act(store, sh, g)
+		if !isErr || !coins || !strings.Contains(note, "disk full") {
+			t.Errorf("%s: note %q, isErr %v, coins %v", id, note, isErr, coins)
+		}
+		if after := load(t, store); !after.Owns(id) {
+			t.Errorf("%s: not owned after paying", id)
+		}
 	}
 }

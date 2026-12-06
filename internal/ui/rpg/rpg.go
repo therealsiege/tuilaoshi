@@ -69,7 +69,7 @@ type Model struct {
 
 	// Results of this battle, saved to the wiki when it ends or the player flees.
 	session  model.Session
-	reviewed map[string]bool // cards whose correct answer has counted this battle
+	reviewed fight.Reviewed // cards this battle has rescheduled
 	saved    bool
 	saveErr  error
 	loadErr  error // why the wiki could not be read for this battle
@@ -158,6 +158,7 @@ func (m Model) Init() tea.Cmd {
 func (m Model) SetSize(w, h int) Model {
 	m.width = w
 	m.height = h
+	m.scene = m.scene.SetSize(w, h) // the story scene, open or not
 	return m
 }
 
@@ -262,8 +263,9 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		if m.state == stateBaigu && (!key.Matches(msg, m.gkeys.Back) || m.bgIn.Composing()) {
 			return m.updateBaigu(msg)
 		}
-		// Global escape: flee battle.
-		if key.Matches(msg, m.gkeys.Back) {
+		// Global escape: flee battle; while pinyin is composing, esc goes to
+		// the answer box and cancels it.
+		if key.Matches(msg, m.gkeys.Back) && !m.input.Composing() {
 			return m, ui.SwitchTo(ui.ViewMap)
 		}
 

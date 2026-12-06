@@ -77,18 +77,27 @@ func EnemySets() []CardSet {
 // A family pays a 元宝 and ten 铜钱 a character when all are mastered.
 func RadicalSets(pages []model.Page) []CardSet {
 	byRadical := map[string]*CardSet{}
+	glosses := map[string]map[string]int{} // a radical's labels, by how many characters use each
 	for ch, rad := range RadicalIndex(pages) {
 		key := strings.Fields(rad)[0]
 		s := byRadical[key]
 		if s == nil {
-			s = &CardSet{ID: "radical-" + key, Name: rad}
+			s = &CardSet{ID: "radical-" + key}
 			byRadical[key] = s
+			glosses[key] = map[string]int{}
 		}
 		s.Members = append(s.Members, ch)
+		glosses[key][rad]++
 	}
 	sets := make([]CardSet, 0, len(byRadical))
-	for _, s := range byRadical {
+	for key, s := range byRadical {
 		sort.Strings(s.Members)
+		// Named by the label most of its characters use, not by map order.
+		for rad, n := range glosses[key] {
+			if best := glosses[key][s.Name]; s.Name == "" || n > best || n == best && rad < s.Name {
+				s.Name = rad
+			}
+		}
 		s.Reward = Price{Tongqian: 10 * len(s.Members), Yuanbao: 1}
 		sets = append(sets, *s)
 	}

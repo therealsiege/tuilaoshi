@@ -79,6 +79,12 @@ type chatResponseMsg struct {
 func (chatResponseMsg) ReplyTo() ui.View { return ui.ViewChat }
 
 func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
+	m, cmd := m.update(msg)
+	m.fit() // a warning or the input's state may change the room for messages
+	return m, cmd
+}
+
+func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case initChatMsg:
 		cmd := m.input.Focus()
@@ -126,6 +132,9 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 
 		switch msg.Type {
 		case tea.KeyEnter:
+			if m.input.Composing() {
+				break // the input picks the syllable's character; the next enter sends
+			}
 			if m.state == stateWaiting {
 				return m, nil
 			}
@@ -177,57 +186,70 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 }
 
 func (m Model) View() string {
-	var head strings.Builder
-	head.WriteString(ui.TitleStyle.Render("Chat 对话"))
-	head.WriteString("\n\n")
-	if !m.claude.Ready() {
-		head.WriteString(ui.WarningStyle.Render(ui.WrapIndent("Chat with the tutor "+claude.NeedsKey+". Reviews and flashcards still work, checked without Claude.", m.width)) + "\n\n")
+	head, tail, w, h := m.layout()
+	m.viewport.Width, m.viewport.Height = w, h // as fit leaves them; set here too for a model never updated
+	box := ui.BorderStyle.Width(w)
+	return head + box.Render(m.viewport.View()) + "\n" + tail
+}
+
+// fit sizes the messages' viewport to the room the window leaves them,
+// staying at the bottom if it was there, so scrolling and GotoBottom work
+// on the rows that are drawn.
+func (m *Model) fit() {
+	_, _, w, h := m.layout()
+	if w == m.viewport.Width && h == m.viewport.Height {
+		return
 	}
-	head.WriteString(ui.AudioError(m.ttsErr))
+	bottom := m.viewport.AtBottom()
+	m.viewport.Width, m.viewport.Height = w, h
+	if bottom {
+		m.viewport.GotoBottom()
+	} else {
+		m.viewport.SetYOffset(m.viewport.YOffset) // clamped to the new height
+	}
+}
+
+// layout is the screen around the messages, and the width and height left
+// for them.
+func (m Model) layout() (head, tail string, contentWidth, contentHeight int) {
+	var hb strings.Builder
+	hb.WriteString(ui.TitleStyle.Render("Chat 对话"))
+	hb.WriteString("\n\n")
+	if !m.claude.Ready() {
+		hb.WriteString(ui.WarningStyle.Render(ui.WrapIndent("Chat with the tutor "+claude.NeedsKey+". Reviews and flashcards still work, checked without Claude.", m.width)) + "\n\n")
+	}
+	hb.WriteString(ui.AudioError(m.ttsErr))
 	if m.callErr != nil {
-		head.WriteString(ui.WarningStyle.Render(ui.WrapIndent(fmt.Sprintf("Claude couldn't answer: %v. Press enter to send it again.", m.callErr), m.width)) + "\n\n")
+		hb.WriteString(ui.WarningStyle.Render(ui.WrapIndent(fmt.Sprintf("Claude couldn't answer: %v. Press enter to send it again.", m.callErr), m.width)) + "\n\n")
 	}
 
-	contentWidth := m.width - 4
-	if contentWidth < 40 {
-		contentWidth = 60
-	}
-	var tail strings.Builder
+	contentWidth = fitWidth(m.width, 4, 60)
+	var tb strings.Builder
 	if m.state == stateWaiting {
-		tail.WriteString(ui.MutedStyle.Render("  Claude is thinking..."))
+		tb.WriteString(ui.MutedStyle.Render("  Claude is thinking..."))
 	} else {
 		m.input.SetWidth(contentWidth - 8)
-		tail.WriteString("  " + m.input.View())
+		tb.WriteString("  " + m.input.View())
 	}
-	tail.WriteString("\n")
-	tail.WriteString(ui.HelpStyle.Render("  enter send · ctrl+space toggle input · pgup/pgdn scroll · esc back"))
+	tb.WriteString("\n")
+	tb.WriteString(ui.HelpStyle.Width(max(m.width, 0)).Render("  enter send · ctrl+space toggle input · pgup/pgdn scroll · esc back"))
 
 	// The messages fill what the title, the box's border and the input
 	// leave of the window.
 	box := ui.BorderStyle.Width(contentWidth)
 	chrome := lipgloss.Height(box.Render("")) - 1
-	contentHeight := m.height - lipgloss.Height(head.String()) - lipgloss.Height(tail.String()) - chrome
+	contentHeight = m.height - lipgloss.Height(hb.String()) - lipgloss.Height(tb.String()) - chrome
 	switch {
 	case m.height <= 0:
 		contentHeight = 10
 	case contentHeight < 3:
 		contentHeight = 3
 	}
-	m.viewport.Width = contentWidth
-	m.viewport.Height = contentHeight
-
-	return head.String() + box.Render(m.viewport.View()) + "\n" + tail.String()
+	return hb.String(), tb.String(), contentWidth, contentHeight
 }
 
 func (m *Model) refreshViewport() {
-	contentWidth := m.width - 12
-	if contentWidth < 40 {
-		contentWidth = 56
-	}
-	bubbleWidth := contentWidth - 8
-	if bubbleWidth < 30 {
-		bubbleWidth = 30
-	}
+	bubbleWidth := fitWidth(m.width, 20, 48)
 
 	var lines []string
 	for _, msg := range m.messages {
@@ -235,14 +257,12 @@ func (m *Model) refreshViewport() {
 
 		if msg.Role == "user" {
 			// Right-aligned user bubble
-			wrapped := ui.WrapText(msg.Content, bubbleWidth)
-			bubble := ui.ChatBubbleUserStyle.Render(wrapped)
+			bubble := ui.ChatBubbleUserStyle.Width(bubbleWidth).Render(msg.Content)
 			lines = append(lines, fmt.Sprintf("%s  %s", timestamp, ui.SubtitleStyle.Render("You")))
 			lines = append(lines, "    "+bubble)
 		} else {
 			// Left-aligned assistant bubble
-			wrapped := ui.WrapText(msg.Content, bubbleWidth)
-			bubble := ui.ChatBubbleAssistStyle.Render(wrapped)
+			bubble := ui.ChatBubbleAssistStyle.Width(bubbleWidth).Render(msg.Content)
 			lines = append(lines, fmt.Sprintf("%s  %s", timestamp, ui.ChineseStyle.Render("Tutor 老师")))
 			lines = append(lines, "    "+bubble)
 		}
@@ -252,6 +272,7 @@ func (m *Model) refreshViewport() {
 		lines = append(lines, ui.MutedStyle.Render("  ..."))
 	}
 	m.viewport.SetContent(strings.Join(lines, "\n"))
+	m.fit()
 	m.viewport.GotoBottom()
 }
 
@@ -260,9 +281,25 @@ func (m Model) InputComposing() bool {
 	return m.state == stateReady && m.input.Composing()
 }
 
-// SetSize updates terminal dimensions.
+// fitWidth is what's left of a window w columns wide after its margin, or
+// the width before the window's size is known; never under 10 columns.
+func fitWidth(w, margin, before int) int {
+	if w <= 0 {
+		return before
+	}
+	return max(w-margin, 10)
+}
+
+// SetSize updates terminal dimensions, redrawing the messages for a new
+// width (their bubbles are drawn to it).
 func (m Model) SetSize(w, h int) Model {
+	resized := w != m.width
 	m.width = w
 	m.height = h
+	if resized {
+		m.refreshViewport()
+	} else {
+		m.fit()
+	}
 	return m
 }

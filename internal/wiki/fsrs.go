@@ -175,7 +175,7 @@ func (s *Store) CompareSchedulers(now time.Time, days int) (classic, fsrs int, e
 	if err != nil {
 		return 0, 0, err
 	}
-	rows, err := db.Query(`SELECT card_id, at, rating FROM reviews ORDER BY card_id, at, id`)
+	rows, err := db.Query(`SELECT card_id, at, rating FROM reviews ORDER BY card_id, julianday(at), id`)
 	if err != nil {
 		return 0, 0, fmt.Errorf("replay reviews: %w", err)
 	}

@@ -31,6 +31,16 @@ type Line struct {
 	Zh, En string
 }
 
+// lastWords is the last line said by the other side, not the learner.
+func lastWords(lines []Line) string {
+	for i := len(lines) - 1; i >= 0; i-- {
+		if lines[i].Them {
+			return lines[i].Zh
+		}
+	}
+	return ""
+}
+
 // The bundle haggled over, and how the price is set from the town's price
 // for a bundle of 斋饭: asking 30% over, never below 60%.
 const (
@@ -87,6 +97,10 @@ func (h *Haggle) Say(said string) (string, []claude.ChatMessage, error) {
 	return fmt.Sprintf(merchantPrompt, h.Town.Name, HaggleBundle, h.Price, h.Floor), history, nil
 }
 
+// LastWords is the merchant's last words, to read aloud: while an
+// argument waits for an answer, the line before it.
+func (h *Haggle) LastWords() string { return lastWords(h.Lines) }
+
 // Unsay takes back what was said when the call failed: it costs no round.
 func (h *Haggle) Unsay() {
 	h.Rounds--
@@ -126,11 +140,9 @@ func (h *Haggle) Talk(ctx context.Context, talk Talker, said string) error {
 // gazette.
 func (h *Haggle) Buy(s *wiki.Store, now time.Time) (string, error) {
 	food := 0
-	ok, err := pay(s, h.Price, func() error {
-		return WithTrail(s, func(tr *journey.Trail, _ []string) {
-			tr.Food += HaggleBundle
-			food = tr.Food
-		})
+	ok, err := buy(s, h.Price, func(tr *journey.Trail, _ []string) {
+		tr.Food += HaggleBundle
+		food = tr.Food
 	})
 	switch {
 	case err != nil:

@@ -73,8 +73,48 @@ func (m Model) Refresh() Model {
 	return m
 }
 
-// start begins a fresh diagnostic.
+// Leave saves again, as the screen is left, the results it shows that
+// couldn't be saved: a finished mock sitting, or the level check's.
+func (m Model) Leave() Model {
+	switch {
+	case m.phase == phaseMockDone:
+		m = m.saveSitting()
+	case m.phase == phaseResults && m.saveErr != nil:
+		m.saveErr = m.check.Save(m.store, time.Now())
+	}
+	return m
+}
+
+// SaveErr is why the results on screen still aren't saved, or nil.
+func (m Model) SaveErr() error {
+	switch {
+	case m.phase == phaseMockDone && m.mock.unsaved != nil:
+		return m.mock.saveErr
+	case m.phase == phaseResults:
+		return m.saveErr
+	}
+	return nil
+}
+
+// canStart reports whether a check has anything to ask: the skills loaded
+// and at least one has the cards for a level.
+func (m Model) canStart() bool {
+	if m.loadErr != nil {
+		return false
+	}
+	for _, s := range m.skills {
+		if len(s.Levels()) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// start begins a fresh diagnostic, when there is anything to ask.
 func (m Model) start() Model {
+	if !m.canStart() {
+		return m
+	}
 	m.check, m.phase, m.selected = assess.NewCheck(m.skills, nil), phaseAsking, 0
 	return m.after()
 }
@@ -167,6 +207,11 @@ func (m Model) View() string {
 			fmt.Fprintf(&b, "  %-24s %s\n", s.Name, ui.MutedStyle.Render(fmt.Sprintf("HSK%d–%d", levels[0], levels[len(levels)-1])))
 		}
 		fmt.Fprintf(&b, "\n  %s  Mock test 模拟考: a timed HSK4 or HSK5 paper, about 15 minutes.\n\n", ui.ChineseStyle.Render("m"))
+		if !m.canStart() {
+			b.WriteString(ui.MutedStyle.Render("  Nothing to assess yet: no skill has enough cards to ask about.") + "\n")
+			b.WriteString(ui.HelpStyle.Render("  m mock test · esc back"))
+			break
+		}
 		b.WriteString(ui.HelpStyle.Render("  enter start · m mock test · esc back"))
 	case phaseAsking:
 		b.WriteString(m.viewQuestion())

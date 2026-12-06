@@ -51,7 +51,7 @@ func (m Model) startTalk() (Model, tea.Cmd) {
 		m.note = "Talking needs ANTHROPIC_API_KEY (in ~/.config/tuilaoshi/env)."
 		return m, nil
 	}
-	cards, err := m.store.DrillableCards()
+	cards, err := m.store.StudyCards(time.Now()) // the words on their saved schedules, and today's new ones
 	if err != nil {
 		m.loadErr = err
 	}
@@ -108,6 +108,11 @@ func (m Model) onReply(msg talkReplyMsg) Model {
 	if msg.err != nil {
 		t.Failed() // let the learner try again
 		m.note = "Couldn't reach Claude: " + msg.err.Error()
+		if len(t.History) == 0 {
+			// The opener failed: end the talk, as the iPhone does, or the
+			// learner's first line would be taken for the opener.
+			m.talk = nil
+		}
 		return m
 	}
 	if note, _ := t.Heard(m.store, msg.text, time.Now()); note != "" { //nolint:errcheck // the note carries the error
@@ -145,10 +150,7 @@ func (m Model) talkView() string {
 	}
 	b.WriteString("  Use these: " + strings.Join(words, " · ") + "\n\n")
 
-	width := 76
-	if m.width > 0 {
-		width = max(m.width-8, 30)
-	}
+	width := m.talkWidth()
 	var lines []string
 	for _, h := range t.Shown() { // the opener stays hidden
 		who := ui.ChineseStyle.Render(t.With.Name + "：")
@@ -173,6 +175,14 @@ func (m Model) talkView() string {
 	if m.note != "" {
 		b.WriteString(ui.WarningStyle.Render("  "+m.note) + "\n")
 	}
-	b.WriteString(ui.HelpStyle.Render(fmt.Sprintf("  enter send · ctrl+space pinyin/English · esc end · bond from talk today, up to %d", wiki.TalkCap)))
+	b.WriteString(ui.HelpStyle.Width(max(m.width, 0)).Render(fmt.Sprintf("  enter send · ctrl+space pinyin/English · esc end · bond from talk today, up to %d", wiki.TalkCap)))
 	return b.String()
+}
+
+// talkWidth is the columns a talk's lines wrap to.
+func (m Model) talkWidth() int {
+	if m.width > 0 {
+		return max(m.width-8, 30)
+	}
+	return 76
 }

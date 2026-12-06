@@ -105,7 +105,7 @@ func (s *Store) DeleteSave(id string) error {
 	if s.Save == id {
 		s.Save = ""
 	}
-	return s.deleteDoc(savesDir + "/" + id + ".yaml")
+	return s.deleteSaveDoc(savesDir+"/"+id+".yaml", time.Now())
 }
 
 // adoptOldJourney moves a journey kept as journey.yaml into the saves,

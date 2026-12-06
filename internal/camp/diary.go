@@ -32,7 +32,7 @@ func DiaryTask(day int) string {
 type Grader func(ctx context.Context, task, criteria, answer string) (int, string, error)
 
 // ErrDiaryWritten is returned when today's entry is already in the diary.
-var ErrDiaryWritten = errors.New("today's diary entry is written; write the next one tomorrow")
+var ErrDiaryWritten = wiki.ErrDiaryWritten
 
 // DiaryDay is the day on the trail, and whether today's entry is written.
 func DiaryDay(store *wiki.Store, now time.Time) (day int, written bool, err error) {
@@ -49,11 +49,9 @@ func DiaryDay(store *wiki.Store, now time.Time) (day int, written bool, err erro
 }
 
 // KeepDiaryEntry keeps a passing entry and lifts the party's morale on the
-// trail by its grade.
+// trail by its grade, in one save: if it fails, neither is kept and it can
+// be tried again.
 func KeepDiaryEntry(store *wiki.Store, e wiki.DiaryEntry) error {
-	if err := store.WriteDiary(e); err != nil {
-		return err
-	}
 	cleared, err := store.ClearedStages()
 	if err != nil {
 		return err
@@ -63,7 +61,7 @@ func KeepDiaryEntry(store *wiki.Store, e wiki.DiaryEntry) error {
 		return err
 	}
 	t.Apply(journey.Outcome{Morale: DiaryMorale[e.Score]}, members)
-	return store.SaveTrail(t)
+	return store.WriteDiaryWithTrail(e, t)
 }
 
 // WriteDiary grades today's entry and keeps it if it passes. The entry

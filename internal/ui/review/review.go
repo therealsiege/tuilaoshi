@@ -1,6 +1,7 @@
 package review
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -56,6 +57,7 @@ type Model struct {
 	// Session tracking
 	session model.Session
 	saveErr error // first failed save this visit, shown until the queue reloads
+	unsaved error // the card's rating couldn't be saved; it waits to be rated again
 	loadErr error // why the review queue could not be read
 	ttsErr  error // why the last speech failed
 
@@ -97,7 +99,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		m.items = m.episodeWordsFirst(m.items)
 		m.cursor = 0
 		m.state = stateList
-		m.saveErr = nil
+		m.saveErr, m.unsaved = nil, nil
 		m.session = model.Session{
 			StartedAt: time.Now(),
 			Type:      "review",
@@ -171,7 +173,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 				return m.Update(reviewEvalMsg{asked: m.asked, result: result})
 			}
 
-			if key.Matches(msg, m.gkeys.Enter) {
+			if key.Matches(msg, m.gkeys.Enter) && !m.input.Composing() { // composing, enter picks the character
 				answer := m.input.Value()
 				if answer == "" {
 					return m, nil
@@ -206,10 +208,15 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 				return m, nil
 			}
 
-			// Update SRS with difficulty
+			// Rate a copy: RecordReview reschedules it before saving, so a
+			// rating that fails to save leaves the card here to rate again.
 			if m.cursor < len(m.items) {
-				card := &m.items[m.cursor]
-				m.noteSaveErr(m.store.RecordReview(card, diff, time.Now()))
+				card := m.items[m.cursor]
+				if err := m.store.RecordReview(&card, diff, time.Now()); err != nil {
+					m.unsaved = err
+					return m, nil
+				}
+				m.items[m.cursor], m.unsaved = card, nil
 				m.session.Items = append(m.session.Items, model.SessionItem{
 					CardID:     card.ID,
 					UserAnswer: m.input.Value(),
@@ -244,6 +251,10 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	return m, nil
 }
 
+// SaveErr is the first save that failed since the queue loaded, or else a
+// rating not saved yet; nil when all were kept.
+func (m Model) SaveErr() error { return cmp.Or(m.saveErr, m.unsaved) }
+
 // noteSaveErr keeps the first failed save so the player sees it.
 func (m *Model) noteSaveErr(err error) {
 	if err != nil && m.saveErr == nil {
@@ -263,6 +274,10 @@ func (m Model) View() string {
 		b.WriteString(ui.ErrorStyle.Render(fmt.Sprintf("  Could not save progress: %v", m.saveErr)))
 		b.WriteString("\n\n")
 	}
+	if m.unsaved != nil {
+		b.WriteString(ui.ErrorStyle.Render(fmt.Sprintf("  Not saved: %v. Rate it again.", m.unsaved)))
+		b.WriteString("\n\n")
+	}
 
 	switch m.state {
 	case stateList:
@@ -278,7 +293,7 @@ func (m Model) View() string {
 
 		first, last := 0, len(m.items)
 		if room := m.height - 10; m.height > 0 && room < len(m.items) {
-			room = max(room, 3)
+			room = min(max(room, 3), len(m.items))
 			first = min(max(m.cursor-room/2, 0), len(m.items)-room)
 			last = first + room
 		}
@@ -406,6 +421,9 @@ func formatDecomposition(char string) string {
 	}
 	return fmt.Sprintf("  部 %s → %s", strings.Join(parts, " + "), d.Story)
 }
+
+// Typing reports whether the answer box has the keyboard.
+func (m Model) Typing() bool { return m.state == stateDrill }
 
 // InputComposing reports whether the input is in Chinese composition mode.
 func (m Model) InputComposing() bool {

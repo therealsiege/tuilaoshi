@@ -28,8 +28,13 @@ type HardWord struct {
 	Lapses int
 }
 
-// HardWords returns the hard words, most missed first.
+// HardWords returns the hard words, most missed first, of the cards the
+// wiki still has.
 func (s *Store) HardWords() ([]HardWord, error) {
+	ids, err := s.cardIDs()
+	if err != nil {
+		return nil, err
+	}
 	db, err := s.progress()
 	if err != nil {
 		return nil, err
@@ -45,29 +50,39 @@ func (s *Store) HardWords() ([]HardWord, error) {
 		if err := rows.Scan(&w.CardID, &w.Lapses); err != nil {
 			return nil, err
 		}
-		words = append(words, w)
+		if ids[w.CardID] {
+			words = append(words, w)
+		}
 	}
 	return words, rows.Err()
 }
 
 // DueForecast counts the studied words (reviewed in the game at least
-// once) due on each of the next days: [0] is today with anything overdue.
+// once, and still in the wiki) due on each of the next days: [0] is today
+// with anything overdue.
 func (s *Store) DueForecast(now time.Time, days int) ([]int, error) {
+	ids, err := s.cardIDs()
+	if err != nil {
+		return nil, err
+	}
 	db, err := s.progress()
 	if err != nil {
 		return nil, err
 	}
 	out := make([]int, days)
-	rows, err := db.Query(`SELECT next_review FROM schedules WHERE next_review != ''`)
+	rows, err := db.Query(`SELECT card_id, next_review FROM schedules WHERE next_review != ''`)
 	if err != nil {
 		return nil, fmt.Errorf("forecast: %w", err)
 	}
 	defer rows.Close() //nolint:errcheck // read-only
 	today := now.Format(dateFmt)
 	for rows.Next() {
-		var next string
-		if err := rows.Scan(&next); err != nil {
+		var id, next string
+		if err := rows.Scan(&id, &next); err != nil {
 			return nil, err
+		}
+		if !ids[id] {
+			continue
 		}
 		if next <= today {
 			out[0]++
@@ -90,8 +105,19 @@ func (s *Store) Retention(now time.Time, days int) (right, total int, err error)
 		return 0, 0, err
 	}
 	since := now.AddDate(0, 0, -days).Format(time.RFC3339)
-	err = db.QueryRow(`SELECT count(*), coalesce(sum(rating > 0), 0) FROM reviews WHERE at >= ?`, since).Scan(&total, &right)
+	err = db.QueryRow(`SELECT count(*), coalesce(sum(rating > 0), 0) FROM reviews WHERE julianday(at) >= julianday(?)`, since).Scan(&total, &right)
 	return right, total, err
+}
+
+// Scheduled is the set of cards with a schedule the game saved; the rest
+// are new, whatever their page's frontmatter says.
+func (s *Store) Scheduled() (map[string]bool, error) {
+	schedules, err := s.readSchedules()
+	ids := make(map[string]bool, len(schedules))
+	for id := range schedules {
+		ids[id] = true
+	}
+	return ids, err
 }
 
 // reviewed reports which cards have a saved schedule.
@@ -141,7 +167,7 @@ func (s *Store) ReviewsBetween(from, to time.Time) (right, total int, err error)
 	if err != nil {
 		return 0, 0, err
 	}
-	err = db.QueryRow(`SELECT count(*), coalesce(sum(rating > 0), 0) FROM reviews WHERE at >= ? AND at < ?`,
+	err = db.QueryRow(`SELECT count(*), coalesce(sum(rating > 0), 0) FROM reviews WHERE julianday(at) >= julianday(?) AND julianday(at) < julianday(?)`,
 		from.Format(time.RFC3339), to.Format(time.RFC3339)).Scan(&total, &right)
 	return right, total, err
 }

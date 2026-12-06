@@ -15,7 +15,7 @@ import (
 // startSession begins recording results for a new battle.
 func (m Model) startSession() Model {
 	m.session = model.Session{StartedAt: time.Now(), Type: "battle"}
-	m.reviewed = map[string]bool{}
+	m.reviewed = fight.Reviewed{}
 	m.saved, m.fell = false, false
 	m.saveErr = nil
 	m.earned, m.bonded, m.loot = wiki.Wallet{}, nil, nil
@@ -46,6 +46,9 @@ func (m *Model) saveSession() {
 		m.totalXP = m.store.TotalXP()
 	}
 }
+
+// SaveErr is the first save that failed this battle, nil when all were kept.
+func (m Model) SaveErr() error { return m.saveErr }
 
 // fightFor is what this battle is fought for, which sets what it pays.
 func (m Model) fightFor() fight.For {

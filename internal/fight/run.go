@@ -43,7 +43,7 @@ type Run struct {
 	pct        int
 	rng        *rand.Rand
 	session    model.Session
-	reviewed   map[string]bool
+	reviewed   Reviewed
 	saved      bool
 	err        error // the last error saving an answer
 
@@ -149,7 +149,7 @@ func (r *Run) begin() error {
 		err = last(err, ApplyWounds(r.Store, b))
 	}
 	r.session = model.Session{StartedAt: time.Now(), Type: "battle"}
-	r.reviewed, r.saved, r.Last, r.Result, r.Gate = map[string]bool{}, false, nil, nil, nil
+	r.reviewed, r.saved, r.Last, r.Result, r.Gate = Reviewed{}, false, nil, nil, nil
 	r.Phase = ""
 	if r.phased() {
 		r.Phase = PhaseVocabulary
@@ -369,7 +369,11 @@ func (r *Run) NextFoe() error {
 	r.Foe++
 	r.For.LastFoe = r.Foe >= len(r.Gauntlet)
 	r.Battle = StageBattle(r.cards, *r.For.Stage, r.Gauntlet, r.Foe, r.mastered)
+	reviewed := r.reviewed
 	err := r.begin()
+	// The foes share the stage's cards, copied when it began: a word one foe
+	// rescheduled is built on, or after a miss left, as within a battle (#601).
+	r.reviewed = reviewed
 	r.Battle.Player.HP = Rested(hp, r.Battle.Player.MaxHP)
 	return err
 }

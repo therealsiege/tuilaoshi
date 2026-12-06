@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/therealsiege/tuilaoshi/internal/journey"
+	"github.com/therealsiege/tuilaoshi/internal/road"
+	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
 
 func always() int { return 0 }
@@ -176,5 +178,133 @@ func TestTheFirstRegionsCrossingIsTaken(t *testing.T) {
 	}
 	if o := step(t, c, 1, 0); o.Kind != "moved" || o.Event != nil {
 		t.Errorf("back onto the crossed river: %+v", o)
+	}
+}
+
+func TestACollapsedMasterMeetsNoSoldierWhereHeFell(t *testing.T) {
+	fixRolls(t, never, never)
+	encounterRoll = always
+	c, _ := openRoad(t)
+	r := c.walk.Region
+	var from journey.Point
+	found := false
+	for y := 0; y < r.H && !found; y++ {
+		for x := 0; x+1 < r.W && !found; x++ {
+			wild, next := journey.Point{X: x, Y: y}, journey.Point{X: x + 1, Y: y}
+			if r.At(wild) == journey.TileWild && (r.At(next) == journey.TileWild || r.At(next) == journey.TilePath) {
+				from, found = next, true
+			}
+		}
+	}
+	if !found {
+		t.Fatal("no wild cell to step into")
+	}
+	c.walk.Pos, c.walk.Trail.Pace, c.walk.Trail.Steps = from, "steady", 5
+	c.walk.Trail.Health[journey.Master], c.walk.Trail.Food, c.walk.Trail.Water = 5, 0, 0
+	o := step(t, c, -1, 0)
+	if !o.Collapsed || o.Kind != "moved" || !strings.Contains(o.Day, "collapses") {
+		t.Errorf("collapsed stepping into the wild: %+v", o)
+	}
+}
+
+func TestARestThatCollapsesTheMasterMovesTheParty(t *testing.T) {
+	c, _ := openRoad(t)
+	start := point{c.walk.Region.Start.X, c.walk.Region.Start.Y}
+	c.walk.Pos.X -= 3
+	c.walk.Trail.Health[journey.Master], c.walk.Trail.Food, c.walk.Trail.Water = 10, 0, 0
+	tr := must[trailState](t)(c.Rest())
+	if !strings.Contains(tr.Note, "collapses") || tr.Pos != start {
+		t.Errorf("a starving rest: note %q at %v, want carried back to %v", tr.Note, tr.Pos, start)
+	}
+}
+
+// A crossing the purse can't pay for is refused, to choose again: walking on
+// doesn't cross it.
+func TestACrossingThatCantBePaidForIsChosenAgain(t *testing.T) {
+	fixRolls(t, never, never)
+	c, rm := openRoad(t)
+	if w, err := c.store.Wallet(); err != nil || w.Tongqian >= 10 {
+		t.Fatalf("purse %+v %v: want under 10 铜钱 for the boatman", w, err)
+	}
+	cr := rm.Crossing
+	c.walk.Pos.X, c.walk.Pos.Y = cr.X+1, cr.Y
+	step(t, c, -1, 0)
+	if _, err := c.Choose(1); err == nil { // pay a boatman
+		t.Error("an unpaid boatman was taken")
+	}
+	if _, err := c.WalkOn(); err == nil || c.walk.HasCrossed() {
+		t.Fatalf("walked on across an unpaid crossing: %v", err)
+	}
+	must[roadEvent](t)(c.Choose(2)) // wait a day
+	if on := must[stepOutcome](t)(c.WalkOn()); !c.walk.HasCrossed() {
+		t.Errorf("waiting a day should cross: %+v", on)
+	}
+}
+
+// The app syncs on going to the background: an event or plot open then is
+// still there to answer on coming back.
+func TestASyncKeepsTheEventOrPlotOpen(t *testing.T) {
+	fixRolls(t, always, never)
+	c, _ := openRoad(t)
+	nightfall(t, c)
+	if err := c.Sync(t.TempDir(), "iphone"); err != nil {
+		t.Fatal(err)
+	}
+	if e := must[roadEvent](t)(c.Choose(0)); e.Chose != 0 || e.Day != 2 {
+		t.Errorf("the event after a sync: %+v", e)
+	}
+	must[stepOutcome](t)(c.WalkOn())
+
+	fixRolls(t, never, always)
+	c, _ = openRoad(t)
+	nightfall(t, c)
+	if err := c.Sync(t.TempDir(), "iphone"); err != nil {
+		t.Fatal(err)
+	}
+	must[roadPlot](t)(c.Answer(slices.Index(c.plot.order, 0)))
+	must[stepOutcome](t)(c.WalkOn())
+}
+
+// A crossing or gate open when a sync puts the pilgrim in another region is
+// forgotten: walking on would cross, or pass, the new region's instead.
+func TestASyncIntoAnotherRegionForgetsItsCrossingAndGate(t *testing.T) {
+	moveOn := func(t *testing.T, c *Core) {
+		t.Helper()
+		next := journey.BuildMap(journey.RegionByID(c.walk.Region.Region.ID) + 1)
+		if err := c.store.SetPlace(wiki.Place{Region: next.Region.ID, X: next.Start.X, Y: next.Start.Y}); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.Sync(t.TempDir(), "iphone"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fixRolls(t, never, never)
+	c, rm := openRoad(t)
+	cr := rm.Crossing
+	c.walk.Pos.X, c.walk.Pos.Y = cr.X+1, cr.Y
+	step(t, c, -1, 0)
+	moveOn(t, c)
+	if _, err := c.Choose(2); err == nil { // wait a day
+		t.Error("a crossing left behind in the last region was still open")
+	}
+	if _, err := c.WalkOn(); err == nil {
+		t.Error("walked on from a crossing left behind")
+	}
+	if w := must[roadMap](t)(c.Road()); w.Crossing != nil && w.Crossing.Crossed {
+		t.Errorf("the new region's crossing was crossed: %+v", w.Crossing)
+	}
+
+	c = beforeTheLair(t)
+	if o := step(t, c, -1, 0); o.Gate == nil {
+		t.Fatalf("no gate west of the lair: %+v", o)
+	}
+	c.gate.Round = road.GateRounds // through, as if the pass failed to save
+	moveOn(t, c)
+	if c.gate != nil {
+		t.Error("a gate left behind in the last region was still open")
+	}
+	c.WalkOn() //nolint:errcheck // nothing should be open
+	if gates, err := c.store.GrammarGates(); err != nil || len(gates) != 0 {
+		t.Errorf("gates passed after the sync: %v %v", gates, err)
 	}
 }

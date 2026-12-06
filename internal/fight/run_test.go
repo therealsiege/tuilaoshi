@@ -329,3 +329,45 @@ func TestLeavingKeepsTheWoundsAndAnswers(t *testing.T) {
 		t.Error("the answers should be saved")
 	}
 }
+
+// A known word missed against one foe and answered right against a later
+// foe of the same stage keeps its miss: the later answer doesn't grow the
+// interval it had before the stage, read from the stage's old copy (#601).
+func TestAWordMissedAgainstOneFoeStaysMissedForTheNext(t *testing.T) {
+	for try := 0; try < 40; try++ {
+		store := testWiki(t, 6, 0)
+		r, err := Stage(store, "adaptive", seeded())
+		if err != nil {
+			t.Fatal(err)
+		}
+		missed := ""
+		for r.Result == nil {
+			right := true
+			if q := r.Battle.Question; missed == "" && q.Mode() == rpg.ModePinyin {
+				missed, right = q.Card.ID, false
+			}
+			answer(t, r, right)
+		}
+		asked := false
+		for missed != "" && !asked && r.NextFoe() == nil {
+			for r.Result == nil {
+				asked = asked || r.Battle.Question.Card.ID == missed
+				answer(t, r, true)
+			}
+		}
+		if !asked {
+			continue // the word didn't come up again: fight the stage anew
+		}
+		cards, err := store.DrillableCards()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range cards {
+			if c.ID == missed && c.ReviewInterval >= 7 {
+				t.Errorf("%s missed, then right against a later foe: interval %d, grown from before the miss", c.ID, c.ReviewInterval)
+			}
+		}
+		return
+	}
+	t.Fatal("no stage asked a missed word again")
+}

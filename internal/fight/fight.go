@@ -41,10 +41,22 @@ type Paid struct {
 // InnerDemonPay is the copper the week's first win over the Inner Demon pays.
 const InnerDemonPay = 40
 
+// Reviewed holds the cards a battle has rescheduled, each as its review
+// saved it and whether that review was a miss.
+type Reviewed map[string]reviewedCard
+
+type reviewedCard struct {
+	card   model.Card
+	missed bool
+}
+
 // Record logs an answer in session and reschedules its card: a miss makes
-// it due again tomorrow, and a hit counts once per battle (reviewed) as a
-// "Hard" review. A nil store only logs it.
-func Record(store *wiki.Store, session *model.Session, reviewed map[string]bool, q *rpg.CombatQuestion, answer string, correct bool) error {
+// it due again tomorrow, and a hit is a "Hard" review. A word is
+// rescheduled once a battle (reviewed): by its first answer, or by a miss
+// after a hit, logged from where the hit left the card. A review that
+// fails to save isn't counted, so the next answer saves it. A nil store
+// only logs it.
+func Record(store *wiki.Store, session *model.Session, reviewed Reviewed, q *rpg.CombatQuestion, answer string, correct bool) error {
 	diff := model.DiffAgain
 	if correct {
 		diff = model.DiffHard
@@ -55,13 +67,21 @@ func Record(store *wiki.Store, session *model.Session, reviewed map[string]bool,
 		Correct:    correct,
 		Difficulty: diff,
 	})
-	if store == nil || (correct && reviewed[q.Card.ID]) {
+	if store == nil {
 		return nil
 	}
 	card := q.Card
-	err := store.RecordReview(&card, diff, time.Now())
-	reviewed[q.Card.ID] = true
-	return err
+	if prev, ok := reviewed[q.Card.ID]; ok {
+		if correct || prev.missed {
+			return nil
+		}
+		card = prev.card
+	}
+	if err := store.RecordReview(&card, diff, time.Now()); err != nil {
+		return err // not reviewed yet: the next answer saves it
+	}
+	reviewed[q.Card.ID] = reviewedCard{card: card, missed: !correct}
+	return nil
 }
 
 // Save writes the battle to the wiki's session log, so it counts toward

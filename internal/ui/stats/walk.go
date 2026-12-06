@@ -25,6 +25,7 @@ type walk struct {
 	started time.Time
 	items   []model.SessionItem
 	right   int
+	failed  error // the last rating couldn't be saved
 }
 
 // active reports whether a walk is under way.
@@ -64,10 +65,14 @@ func (m Model) updateWalk(msg tea.KeyMsg) (Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
-	card := &w.cards[w.i]
-	if err := m.store.RecordReview(card, diff, m.now()); err != nil && m.spider.err == nil {
-		m.spider.err = err
+	// Rate a copy: RecordReview reschedules it before saving, so a rating
+	// that fails to save must leave the card as it was for the next try.
+	card := w.cards[w.i]
+	if err := m.store.RecordReview(&card, diff, m.now()); err != nil {
+		w.failed = err // the word stays; rating it again saves it
+		return m, nil
 	}
+	w.cards[w.i], w.failed = card, nil
 	w.items = append(w.items, model.SessionItem{CardID: card.ID, Correct: diff != model.DiffAgain, Difficulty: diff})
 	if diff != model.DiffAgain {
 		w.right++
@@ -117,6 +122,9 @@ func (m Model) walkView() string {
 	b.WriteString(fit(title+ui.MutedStyle.Render(fmt.Sprintf("  %d of %d", min(w.i+1, len(w.cards)), len(w.cards))), width) + "\n\n")
 	if m.spider.err != nil {
 		b.WriteString(fit(ui.ErrorStyle.Render("  "+m.spider.err.Error()), width) + "\n\n")
+	}
+	if w.failed != nil {
+		b.WriteString(fit(ui.ErrorStyle.Render("  Not saved: "+w.failed.Error()+". Rate it again."), width) + "\n\n")
 	}
 	if w.done {
 		fmt.Fprintf(&b, "  Revived %d of %d slipping words around %s.\n", w.right, len(w.cards), w.centre)

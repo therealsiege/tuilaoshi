@@ -164,3 +164,62 @@ func TestCompareSchedulersReplaysTheLog(t *testing.T) {
 		t.Errorf("due in 2 days: classic %d, fsrs %d; want 1 and 0", classic, fsrs)
 	}
 }
+
+func TestFSRSSpacesAKnownWordFromTheDayItWasMarked(t *testing.T) {
+	store := newTestStore(t)
+	store.Scheduler = SchedulerFSRS
+	now := time.Date(2026, 11, 25, 9, 0, 0, 0, time.Local)
+	cards, err := store.DrillableCards()
+	if err != nil || len(cards) == 0 {
+		t.Fatalf("%d cards %v", len(cards), err)
+	}
+	if _, err := store.MarkKnown(cards[:1], now); err != nil {
+		t.Fatal(err)
+	}
+	cards, err = store.DrillableCards()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := findCard(t, cards, cards[0].ID)
+	was := c.ReviewInterval
+	if err := store.RecordReview(&c, model.DiffEasy, c.NextReview); err != nil {
+		t.Fatal(err)
+	}
+	// Answered easily after a full interval, a known word's spacing grows a
+	// lot; measured from no day at all it grew by one day at most.
+	if c.ReviewInterval < 2*was {
+		t.Errorf("known word, interval %d, rated Easy when due: interval %d, want at least %d", was, c.ReviewInterval, 2*was)
+	}
+}
+
+func TestCompareSchedulersReplaysAnswersInTheirOrder(t *testing.T) {
+	store := newTestStore(t)
+	cards, err := store.DrillableCards()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rice := findCard(t, cards, "vocabulary/food.md#米饭")
+	rice.ReviewInterval = 0
+	// Good on the 1st; on the 2nd the iPhone forgets it at 21:00 (stamped
+	// in UTC, 2026-11-03T05:00:00Z), then the Mac gets it at 22:00
+	// (2026-11-02T22:00:00-08:00), which sorts first as text.
+	day := time.Date(2026, 11, 1, 9, 0, 0, 0, pacific)
+	nine := time.Date(2026, 11, 2, 21, 0, 0, 0, pacific)
+	for _, a := range []struct {
+		d  model.DrillDifficulty
+		at time.Time
+	}{{model.DiffGood, day}, {model.DiffAgain, nine.UTC()}, {model.DiffEasy, nine.Add(time.Hour)}} {
+		if err := store.RecordReview(&rice, a.d, a.at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Replayed in order, it is due on the day the game scheduled it.
+	if rice.NextReview.Format(dateFmt) != "2026-11-05" {
+		t.Fatalf("scheduled for %s, want 2026-11-05", rice.NextReview.Format(dateFmt))
+	}
+	for days, want := range map[int]int{3: 0, 4: 1} { // up to the 4th, the 5th
+		if classic, _, err := store.CompareSchedulers(nine, days); err != nil || classic != want {
+			t.Errorf("due in %d days: classic %d (%v), want %d", days, classic, err, want)
+		}
+	}
+}

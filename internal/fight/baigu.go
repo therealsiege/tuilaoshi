@@ -148,29 +148,26 @@ func AngerMaster(store *wiki.Store) error {
 
 // WinBaigu clears stage s's tribulation as a won boss battle does: the
 // boss's copper and ingot, her card in the collection, and the stage
-// recorded. It returns what it paid.
+// recorded, all in one save, so a win that can't be saved pays nothing
+// and her stage stays open to win again. It returns what it paid.
 func WinBaigu(store *wiki.Store, s journey.Stage) (Paid, error) {
 	before, err := store.Wallet()
-	if err == nil {
-		err = store.Earn(wiki.Wallet{Tongqian: BaiguPay, Yuanbao: 1})
-	}
-	if err == nil {
-		err = store.Tally("battle_won", 1)
-	}
-	if err == nil {
-		err = store.RecordDefeat(journey.BaiguDemon)
-	}
-	if err == nil {
-		err = store.RecordStageCleared(s.Number, time.Now())
-	}
 	if err != nil {
 		return Paid{}, err
+	}
+	cleared, err := store.ClearStageWon(s.Number, time.Now(), journey.BaiguDemon, wiki.Wallet{Tongqian: BaiguPay, Yuanbao: 1})
+	if err != nil {
+		return Paid{}, err
+	}
+	var tallyErr error
+	if cleared {
+		tallyErr = store.Tally("battle_won", 1) // the win is saved; a bounty not counted is said
 	}
 	after, err := store.Wallet()
 	if err != nil {
-		return Paid{}, err
+		return Paid{}, errors.Join(tallyErr, err)
 	}
-	return Paid{Earned: wiki.Wallet{Tongqian: after.Tongqian - before.Tongqian, Yuanbao: after.Yuanbao - before.Yuanbao}, Wallet: after}, nil
+	return Paid{Earned: wiki.Wallet{Tongqian: after.Tongqian - before.Tongqian, Yuanbao: after.Yuanbao - before.Yuanbao}, Wallet: after}, tallyErr
 }
 
 // beginBaigu readies the White Bone Demon's disguises in place of the
@@ -184,7 +181,7 @@ func (r *Run) beginBaigu() error {
 	bg.Ask()
 	r.Baigu = &bg
 	r.session = model.Session{StartedAt: time.Now(), Type: "battle"}
-	r.reviewed = map[string]bool{}
+	r.reviewed = Reviewed{}
 	return ApplyWounds(r.Store, r.Battle)
 }
 

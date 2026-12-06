@@ -39,11 +39,14 @@ type Core struct {
 	graded bool       // signed in: gates end with a typed round Claude grades (SetGrading)
 	tests  checks     // the level check and mock test (see assess.go)
 
-	talk        *bonds.Talk  // a conversation with a companion (see party.go)
-	talkWaits   *bonds.Talk  // the conversation waiting for Claude's answer
-	duel        *bonds.Duel  // an idiom-chain duel (see duel.go)
-	forge       *forge.Round // a round of the forge (see forge.go)
-	forgeSample bool         // the forge works the sample's characters (UI tests)
+	talk        *bonds.Talk     // a conversation with a companion (see party.go)
+	talkWaits   *bonds.Talk     // the conversation waiting for Claude's answer
+	duel        *bonds.Duel     // an idiom-chain duel (see duel.go)
+	sparsEnded  map[string]bool // spars saved, left or finished, by sparKey (see spar.go)
+	forge       *forge.Round    // a round of the forge (see forge.go)
+	forgeSample bool            // the forge works the sample's characters (UI tests)
+
+	forgotten map[string]bool // cards marked unknown in the text being read, by ID (see reading.go)
 }
 
 // Open opens the wiki in wikiDir (the app bundle's copy, read-only) with
@@ -66,7 +69,7 @@ func Open(wikiDir, progressDir string) (*Core, error) {
 // iCloud Drive folder), then writes this device's progress to root/name,
 // the same format the Mac's TUILAOSHI_SYNC_DIR uses.
 func (c *Core) Sync(root, name string) error {
-	defer c.forgetRoad() // the merge may move the pilgrim
+	defer c.reloadRoad() // the merge may move the pilgrim
 	return c.store.Sync(root, name)
 }
 
@@ -110,14 +113,16 @@ func (c *Core) DueCount() (int, error) {
 	return len(due), err
 }
 
-// DueCards returns up to limit due cards as a JSON list.
+// DueCards returns up to limit due cards as a JSON list; a limit below 1
+// returns none.
 func (c *Core) DueCards(limit int) (string, error) {
 	due, err := wiki.DueItems(c.store, time.Now())
 	if err != nil {
 		return "", err
 	}
-	out := make([]card, 0, min(limit, len(due)))
-	for _, d := range due[:min(limit, len(due))] {
+	n := max(0, min(limit, len(due)))
+	out := make([]card, 0, n)
+	for _, d := range due[:n] {
 		out = append(out, toCard(d))
 	}
 	data, err := json.Marshal(out)
@@ -305,7 +310,7 @@ func SignInWithApple(server, identityToken, device string) (string, error) {
 func (c *Core) SyncWithServer(server, token, device string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	defer c.forgetRoad() // the merge may move the pilgrim
+	defer c.reloadRoad() // the merge may move the pilgrim
 	return remote.Client{Base: server, Token: token}.Sync(ctx, c.store, device)
 }
 

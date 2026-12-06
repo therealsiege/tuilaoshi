@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"github.com/therealsiege/tuilaoshi/internal/journey"
 	"github.com/therealsiege/tuilaoshi/internal/ui/uitest"
@@ -82,5 +83,57 @@ func TestWithoutClaudeTheDiarySaysWhy(t *testing.T) {
 	m.input.SetValue("今天下雨了。")
 	if m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter}); !strings.Contains(m.note, "ANTHROPIC_API_KEY") {
 		t.Errorf("note %q", m.note)
+	}
+}
+
+// send types an entry and presses enter, returning the grader's call unrun.
+func send(t *testing.T, m Model, text string) (Model, tea.Cmd) {
+	t.Helper()
+	m.input.SetValue(text)
+	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if cmd == nil {
+		t.Fatal("enter didn't send the entry")
+	}
+	return m, cmd
+}
+
+// The entry kept is the one the master read, not what the box holds when
+// the grade comes back.
+func TestTheDiaryKeepsTheTextThatWasGraded(t *testing.T) {
+	m, cmd := send(t, diaryWith(t, 2), "今天走了很远。")
+	m.input.SetValue("今天走了很远。改了")
+	m, _ = m.Update(cmd())
+	if len(m.entries) != 1 || m.entries[0].Text != "今天走了很远。" {
+		t.Fatalf("kept %+v, want the text that was sent", m.entries)
+	}
+}
+
+// A grade that comes back after the diary was left and opened again keeps
+// the entry it graded, once, even when the entry was sent again.
+func TestALateGradeKeepsItsEntryOnce(t *testing.T) {
+	m, first := send(t, diaryWith(t, 2), "今天走了很远。")
+	m, _ = m.Refresh()
+	m, second := send(t, m, "今天下雨了。")
+	m, _ = m.Update(first())
+	m, _ = m.Update(second())
+	entries, err := m.store.Diary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Text != "今天走了很远。" {
+		t.Fatalf("diary holds %+v, want the first entry once", entries)
+	}
+}
+
+// The note under the entry wraps inside the window, two spaces in.
+func TestTheDiaryNoteFitsTheWindow(t *testing.T) {
+	m, _ := diaryWith(t, 2).SetSize(80, 40).Refresh()
+	m.grader = nil
+	m.input.SetValue("今天下雨了。")
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	for _, l := range strings.Split(uitest.Plain(m.View()), "\n") {
+		if lipgloss.Width(l) > 80 {
+			t.Errorf("a %d-column line in an 80-column window: %q", lipgloss.Width(l), l)
+		}
 	}
 }

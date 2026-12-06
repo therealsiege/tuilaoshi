@@ -22,6 +22,10 @@ func (m Model) View() string {
 		b.WriteString(ui.ErrorStyle.Render(fmt.Sprintf("  Could not save progress: %v", m.saveErr)))
 		b.WriteString("\n\n")
 	}
+	if m.unsaved != nil {
+		b.WriteString(ui.ErrorStyle.Render(fmt.Sprintf("  Not saved: %v. Rate it again.", m.unsaved)))
+		b.WriteString("\n\n")
+	}
 
 	switch m.state {
 	case stateModePick:
@@ -90,8 +94,8 @@ func (m Model) View() string {
 			b.WriteString(ui.SuccessStyle.Render(
 				m.encounter.Demon.English + " defeated!"))
 		}
-		b.WriteString("\n\n  ")
-		b.WriteString(m.feedback)
+		b.WriteString("\n\n")
+		b.WriteString(ui.WrapIndent(m.feedback, m.width))
 		if m.current < len(m.cards) {
 			if line := formatDecomposition(m.cards[m.current].Chinese); line != "" {
 				b.WriteString("\n\n")

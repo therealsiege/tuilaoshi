@@ -102,21 +102,36 @@ func (w *Walk) NextRations() (string, error) {
 	return "Rations: " + w.Trail.Rations + RationNote[w.Trail.Rations], w.SaveTrail()
 }
 
-// Rest passes a day without walking, at today's weather, and says what it brought.
+// Rest passes a day without walking, at today's weather, and says what it
+// brought. A rest with no food or water can still leave the master
+// collapsed: he is carried back, as on a walked day.
 func (w *Walk) Rest(weather string) (string, error) {
 	w.Trail.Weather = weather
 	w.Trail.PassDay(w.Members, w.Region.Region.Terrain, true)
-	return strings.Join(append([]string{fmt.Sprintf("Day %d. The party rests.", w.Trail.Day)}, w.Trail.Notes...), " "), w.SaveTrail()
+	note := strings.Join(append([]string{fmt.Sprintf("Day %d. The party rests.", w.Trail.Day)}, w.Trail.Notes...), " ")
+	var err error
+	if w.Trail.Collapsed() {
+		note += w.carryBack()
+		err = w.Save()
+	}
+	if serr := w.SaveTrail(); err == nil {
+		err = serr
+	}
+	return note, err
 }
 
 // SaveTrail records the trail.
 func (w Walk) SaveTrail() error { return w.Store.SaveTrail(w.Trail) }
 
-// FoodLow reports whether the 斋饭 is down to two days' filling rations.
-func (w Walk) FoodLow() bool { return w.Trail.Food < 3*len(w.Members)*2 }
+// FoodLow reports whether the 斋饭 is down to two days' eating at the
+// rations and weather.
+func (w Walk) FoodLow() bool { return w.Trail.Food < 2*w.Trail.DailyFood(len(w.Members)) }
 
-// WaterLow reports whether the water is down to two days' drinking.
-func (w Walk) WaterLow() bool { return w.Trail.Water < len(w.Members)*2 }
+// WaterLow reports whether the water is down to two days' drinking on this
+// terrain in this weather.
+func (w Walk) WaterLow() bool {
+	return w.Trail.Water < 2*w.Trail.DailyWater(len(w.Members), w.Region.Region.Terrain)
+}
 
 // SandalDaysLeft is how many more days the party's sandals last; 0 or
 // less when worn out.

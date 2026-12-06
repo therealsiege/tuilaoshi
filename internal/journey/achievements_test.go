@@ -211,6 +211,13 @@ func TestToneSageNeedsFourTonesAndTheNeutral(t *testing.T) {
 	}
 }
 
+func TestToneSageReadsTonesWrittenAsNumbers(t *testing.T) {
+	pages := []model.Page{char("妈", "ma1", "女", 7), char("麻", "ma2", "麻", 7), char("马", "ma3", "马", 7), char("骂", "ma4", "口", 7), char("吗", "ma", "口", 7)}
+	if !earnedBy(t, pages, "Tone Sage") {
+		t.Error("all five mastered, tones as numbers: not earned")
+	}
+}
+
 func TestCharacterSetsAreEveryCharacterMastered(t *testing.T) {
 	for name, set := range map[string][]string{"Five Elements Complete": fiveElements, "Twelve Zodiac Animals": zodiacAnimals, "Four Great Novels": fourNovels} {
 		var pages []model.Page
@@ -228,4 +235,57 @@ func TestCharacterSetsAreEveryCharacterMastered(t *testing.T) {
 	if len(fourNovels) != 13 { // 西游记 水浒传 三国演义 红楼梦
 		t.Errorf("the four titles have %d characters, want 13", len(fourNovels))
 	}
+}
+
+// The journey achievements are earned by clearing stages, not by a count of
+// characters mastered: Wukong's at his own stage, the end at stage 81 (#547).
+func TestJourneyAchievementsFollowTheStagesCleared(t *testing.T) {
+	through := func(n int) map[int]string {
+		cleared := map[int]string{}
+		for i := 1; i <= n; i++ {
+			cleared[i] = "2026-12-04"
+		}
+		return cleared
+	}
+	got := func(st studyStats, name string) bool {
+		return earned(t, State{Achievements: buildAchievements(st)}, name)
+	}
+	if got(studyStats{mastered: 5000}, "Reached Thunder Temple") {
+		t.Error("earned the end with nothing cleared")
+	}
+	if !got(studyStats{mastered: 4500, cleared: through(81)}, "Reached Thunder Temple") || !got(studyStats{mastered: 4500, cleared: through(81)}, "81 Tribulations") {
+		t.Error("all 81 cleared with 4500 mastered: the end not earned")
+	}
+	if !got(studyStats{mastered: 60, cleared: through(8)}, "Freed the Monkey") {
+		t.Error("stage 8 cleared, Wukong with the party: not earned")
+	}
+	if got(studyStats{mastered: 60, cleared: through(7)}, "Freed the Monkey") {
+		t.Error("earned before Wukong's stage")
+	}
+}
+
+// Diligent Scholar counts today's answers, done at 10 (#659).
+func TestDiligentScholarCountsTodaysReviews(t *testing.T) {
+	store := charWiki(t, 1)
+	items := make([]model.SessionItem, 12)
+	for i := range items {
+		items[i] = model.SessionItem{CardID: "c00", UserAnswer: "word", Correct: true, Difficulty: model.DiffGood}
+	}
+	now := time.Now()
+	if err := store.WriteSession(model.Session{StartedAt: now, EndedAt: now.Add(time.Minute), Type: "drill", Items: items}); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Calculate(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range s.Quests {
+		if q.Name == "Diligent Scholar" {
+			if q.Current != 10 || !q.Done {
+				t.Errorf("quest %+v after 12 reviews today, want 10/10 done", q)
+			}
+			return
+		}
+	}
+	t.Error("no Diligent Scholar quest")
 }

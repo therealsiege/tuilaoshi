@@ -75,3 +75,29 @@ func TestTheSheetHasPlainListsTileSentencesAndPinyin(t *testing.T) {
 		}
 	}
 }
+
+// Answer choices with no English of their own are still on the sheet, each
+// on its line with the English left empty.
+func TestChoicesWithoutEnglishAreOnTheSheet(t *testing.T) {
+	dir := t.TempDir()
+	content := `quests:
+  - question: 这个工作每天给多少钱？
+    choices: [三十个铜钱, 五个铜钱, 不给钱，只包午饭]
+`
+	if err := os.WriteFile(filepath.Join(dir, "towns.yaml"), []byte(content), 0644); err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	n, err := write(&b, dir)
+	if err != nil || n != 4 {
+		t.Fatalf("%d lines %v:\n%s", n, err, b.String())
+	}
+	for _, want := range []string{
+		"| quests[0].choices[0] | 三十个铜钱 |  |  | |",
+		"| quests[0].choices[2] | 不给钱，只包午饭 |  |  | |",
+	} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("sheet lacks %q:\n%s", want, b.String())
+		}
+	}
+}

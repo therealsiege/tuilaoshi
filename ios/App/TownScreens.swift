@@ -175,11 +175,15 @@ struct BuyScreen: View {
             }
             if let r = result {
                 Section {
-                    if r.correct {
-                        ChineseText(text: "老板：好嘞！")
-                    } else if let laugh = r.laugh {
+                    if !r.correct, let laugh = r.laugh {
                         ChineseText(text: laugh)
                         if let en = r.laughEnglish { Text(en).font(.callout).foregroundStyle(.secondary) }
+                    } else if r.correct && r.sold != false {
+                        ChineseText(text: "老板：好嘞！")
+                    }
+                    if r.sold == false {
+                        ChineseText(text: "老板摇摇头：“钱不够啊。”")
+                        Text("The shopkeeper shakes his head: that isn't enough money.").font(.callout).foregroundStyle(.secondary)
                     }
                     Text(r.note).foregroundStyle(Theme.ochre).accessibilityIdentifier("buy.note")
                 }

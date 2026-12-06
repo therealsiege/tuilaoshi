@@ -2,6 +2,7 @@ package rpg
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -141,6 +142,30 @@ func TestOrderQuestionsRebuildExampleSentences(t *testing.T) {
 	short.Examples = []string{"- 书。(Shū.) — A book."}
 	if b.orderQuestion(short, newDeck(deck)) != nil {
 		t.Error("one-word sentence became an order question")
+	}
+}
+
+// A sentence's numbers and Latin letters are pieces too: dropping them
+// asked for "我买了本书" while the prompt said "3 books" (#599).
+func TestOrderQuestionsKeepNumbersAndLatinLetters(t *testing.T) {
+	c := card("1", "书", "shū", "book")
+	deck := append(testDeck()[1:], c)
+	b := testBattle(deck)
+	for _, tc := range []struct{ example, want, piece string }{
+		{"- 我买了3本书。(Wǒ mǎi le sān běn shū.) — I bought 3 books.", "我买了3本书", "3"},
+		{"- 他看NBA的书，好吗？(Tā kàn NBA de shū, hǎo ma?) — He reads NBA books, OK?", "他看NBA的书好吗", "NBA"},
+	} {
+		c.Examples = []string{tc.example}
+		q := b.orderQuestion(c, newDeck(deck))
+		if q == nil {
+			t.Fatalf("%s: no order question", tc.example)
+		}
+		if q.Chinese != tc.want || !slices.Contains(q.Pieces, tc.piece) {
+			t.Errorf("target %q pieces %q: want %q with the piece %q", q.Chinese, q.Pieces, tc.want, tc.piece)
+		}
+		if !q.Accepts(tc.want) {
+			t.Errorf("%q isn't accepted", tc.want)
+		}
 	}
 }
 

@@ -33,6 +33,9 @@ func (m Model) gateView() string {
 	}
 	b.WriteString("\n")
 	switch {
+	case g.passed() && !m.gatePassed():
+		b.WriteString(m.gateNotes())
+		b.WriteString("\n" + ui.HelpStyle.Render("  enter try saving again · esc leave"))
 	case g.passed():
 		b.WriteString(m.gateNotes())
 		b.WriteString("  " + ui.SuccessStyle.Render("语法关已过！ The gate opens: the demon's lair lies ahead.") + "\n")

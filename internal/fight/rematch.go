@@ -126,7 +126,10 @@ func Nightmare(store *wiki.Store, setting string, rng *rand.Rand) (*Run, error) 
 	if boss == nil {
 		return nil, errors.New("no boss is beaten yet to come back in a nightmare")
 	}
-	cards, err := store.DrillableCards()
+	// The words being studied and today's new ones, as on the Mac: every
+	// unstudied word keeps its page's short interval, so WeakCards would
+	// count the whole wiki as weak.
+	cards, err := store.StudyPool(time.Now(), journey.MinStageWords)
 	if err != nil {
 		return nil, err
 	}

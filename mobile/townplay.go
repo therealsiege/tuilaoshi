@@ -84,7 +84,8 @@ func (c *Core) OpenQuest(id, questID string) (string, error) {
 
 // AnswerQuest answers a reading request with a choice, as JSON: correct,
 // the right answer, the notice's English and the pay. Right pays once;
-// wrong closes the request until tomorrow.
+// wrong closes the request until tomorrow. A hunt or a writing request
+// isn't answered this way and is refused.
 func (c *Core) AnswerQuest(id, questID, choice string) (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -95,6 +96,9 @@ func (c *Core) AnswerQuest(id, questID, choice string) (string, error) {
 	q, err := quest(t, questID)
 	if err != nil {
 		return "", err
+	}
+	if q.Hunting() || q.Writing() || len(q.Choices) == 0 {
+		return "", fmt.Errorf("request %q isn't answered with a choice", questID)
 	}
 	if err := c.questOpen(q); err != nil {
 		return "", err
@@ -277,8 +281,15 @@ func (c *Core) OpenRiddle(id string) (string, error) {
 	if note != "" {
 		return marshal(riddleView{Note: note})
 	}
-	v.riddle, v.tries = &r, 0
-	return marshal(riddleView{Riddle: r.Riddle, Feast: town.Feast(now), TriesLeft: journey.RiddleTries, Pay: town.RiddlePay(now)})
+	misses, err := c.store.RiddleMisses(t.ID, now)
+	if err != nil {
+		return "", err
+	}
+	v.riddle, v.tries = &r, misses
+	if misses >= journey.RiddleTries { // its last miss was saved, its end wasn't
+		return c.endRiddle(t, v, now, false)
+	}
+	return marshal(riddleView{Riddle: r.Riddle, Feast: town.Feast(now), TriesLeft: journey.RiddleTries - misses, Pay: town.RiddlePay(now)})
 }
 
 // GuessRiddle guesses the open riddle's character, as JSON: solved and
@@ -294,17 +305,30 @@ func (c *Core) GuessRiddle(id, guess string) (string, error) {
 		return "", fmt.Errorf("no lantern riddle is open in %s", t.Name)
 	}
 	now, r := time.Now(), *v.riddle
-	out := riddleView{Riddle: r.Riddle, Feast: town.Feast(now), Pay: town.RiddlePay(now), Solved: r.Solves(guess)}
-	if !out.Solved {
-		v.tries++
+	if r.Solves(guess) {
+		return c.endRiddle(t, v, now, true)
 	}
-	out.TriesLeft = journey.RiddleTries - v.tries
-	if out.Solved || out.TriesLeft <= 0 {
-		if err := town.FinishRiddle(c.store, t, now, out.Solved); err != nil {
-			return "", err
-		}
-		v.riddle = nil
-		out.Over, out.Answer, out.Pinyin, out.English, out.Explain = true, r.Answer, r.Pinyin, r.English, r.Explain
+	misses, err := c.store.MissRiddle(t.ID, now)
+	if err != nil {
+		return "", err
 	}
-	return marshal(out)
+	v.tries = misses
+	if misses >= journey.RiddleTries {
+		return c.endRiddle(t, v, now, false)
+	}
+	return marshal(riddleView{Riddle: r.Riddle, Feast: town.Feast(now), Pay: town.RiddlePay(now), TriesLeft: journey.RiddleTries - misses})
+}
+
+// endRiddle finishes the open riddle, solved and paid or given up, and
+// shows its answer explained.
+func (c *Core) endRiddle(t journey.Town, v *visit, now time.Time, solved bool) (string, error) {
+	if err := town.FinishRiddle(c.store, t, now, solved); err != nil {
+		return "", err
+	}
+	r := *v.riddle
+	v.riddle = nil
+	return marshal(riddleView{
+		Riddle: r.Riddle, Feast: town.Feast(now), Pay: town.RiddlePay(now), TriesLeft: max(journey.RiddleTries-v.tries, 0),
+		Over: true, Solved: solved, Answer: r.Answer, Pinyin: r.Pinyin, English: r.English, Explain: r.Explain,
+	})
 }

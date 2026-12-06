@@ -96,3 +96,15 @@ func TestALongQueueFitsTheWindow(t *testing.T) {
 		}
 	}
 }
+
+// A window too short to scroll a list of one or two cards shows them all.
+func TestAShortWindowShowsAShortQueue(t *testing.T) {
+	store := uitest.Wiki(t, map[string]string{"characters/shu1.md": uitest.OverdueCharacter})
+	for _, h := range []int{6, 10} {
+		m := New(store, claude.New(), nil, input.NewDict()).SetSize(80, h)
+		m, _ = m.Update(loadDueMsg{})
+		if v := m.View(); !strings.Contains(v, "书") {
+			t.Errorf("height %d: the card isn't listed\n%s", h, v)
+		}
+	}
+}

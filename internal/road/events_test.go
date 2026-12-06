@@ -1,11 +1,13 @@
 package road
 
 import (
+	"errors"
 	"math/rand"
 	"strings"
 	"testing"
 
 	"github.com/therealsiege/tuilaoshi/internal/journey"
+	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
 
 func event(choices ...journey.Outcome) journey.Event {
@@ -27,7 +29,7 @@ func TestChoosingMeetsAnEvent(t *testing.T) {
 	if reloaded(t, w).Trail.Food != food+12 {
 		t.Error("the choice wasn't saved")
 	}
-	if effect, err := w.Choose(e, 1); err != nil || !strings.HasPrefix(effect, "Not enough 铜钱") {
+	if effect, err := w.Choose(e, 1); !errors.Is(err, ErrUnpaid) || !strings.HasPrefix(effect, "Not enough 铜钱") {
 		t.Errorf("a price the purse can't pay: %q %v", effect, err)
 	}
 	if _, err := w.Choose(e, 2); err == nil {
@@ -75,11 +77,11 @@ func TestEffectText(t *testing.T) {
 func TestCrossingPutsThePartyOnTheFarSide(t *testing.T) {
 	w := open(t, 0)
 	e := w.Region.Crossing.Event(rand.New(rand.NewSource(1)))
-	if _, err := w.Choose(e, 2); err != nil { // wait a day
+	if _, err := w.ChooseCrossing(e, 2); err != nil { // wait a day
 		t.Fatal(err)
 	}
-	if err := w.Cross(); err != nil || w.Pos != w.Region.CrossAt || !w.HasCrossed() {
-		t.Fatalf("crossed: at %v, crossed %v, %v", w.Pos, w.HasCrossed(), err)
+	if w.Cross(); w.Pos != w.Region.CrossAt || !w.HasCrossed() {
+		t.Fatalf("crossed: at %v, crossed %v", w.Pos, w.HasCrossed())
 	}
 	again := reloaded(t, w)
 	if !again.HasCrossed() || again.Pos != w.Region.CrossAt {
@@ -97,5 +99,26 @@ func TestATollTheStoreCantTakeIsAnError(t *testing.T) {
 	}
 	if effect, err := w.Choose(event(journey.Outcome{Coins: -5}), 0); err == nil || effect != "" {
 		t.Errorf("a toll with the progress closed: %q %v", effect, err)
+	}
+}
+
+// A way across, once chosen and paid for, is saved as crossed in the same
+// write: a restart before walking on doesn't bring the crossing, and its
+// price, back (#585).
+func TestAChosenCrossingIsSavedWithItsPrice(t *testing.T) {
+	w := open(t, 0)
+	if err := w.Store.Earn(wiki.Wallet{Tongqian: 50}); err != nil {
+		t.Fatal(err)
+	}
+	e := event(journey.Outcome{Coins: -5}) // a ferry
+	if _, err := w.ChooseCrossing(e, 0); err != nil {
+		t.Fatal(err)
+	}
+	again := reloaded(t, w) // quit before walking on
+	if !again.HasCrossed() || again.Pos != w.Region.CrossAt {
+		t.Errorf("a paid crossing wasn't saved as crossed: %v at %v", again.HasCrossed(), again.Pos)
+	}
+	if p, err := again.Store.Wallet(); err != nil || p.Tongqian != 45 {
+		t.Errorf("purse %d (%v), want 45", p.Tongqian, err)
 	}
 }

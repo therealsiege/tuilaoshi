@@ -101,6 +101,16 @@ func TestSearchFindsPinyinWithoutTonesAndTypesAnyKey(t *testing.T) {
 	}
 }
 
+// A space types one space, as the terminal sends it: KeySpace carrying ' '.
+func TestASpaceInTheSearchIsOneSpace(t *testing.T) {
+	m := testBrowser(t, 100, 24)
+	m = typeKeys(press(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/")}), "hsk1")
+	m = typeKeys(press(m, tea.KeyMsg{Type: tea.KeySpace, Runes: []rune{' '}}), "look")
+	if m.query != "hsk1 look" {
+		t.Errorf("query %q, want %q", m.query, "hsk1 look")
+	}
+}
+
 func TestSearchRanksWholeWordsFirst(t *testing.T) {
 	entries := buildIndex(nil)
 	for _, e := range []struct{ title, pinyin string }{{"小说 novel", "xiǎoshuō"}, {"水 water", "shuǐ"}, {"书 book", "shū"}} {
@@ -138,4 +148,25 @@ func TestLongTitlesTruncateCleanly(t *testing.T) {
 
 func TestBrowserScreen(t *testing.T) {
 	uitest.Golden(t, "browser", testBrowser(t, 100, 24).View())
+}
+
+// After a search is done and a page read, esc clears it, as its line
+// says, rather than leaving the browser; with no query esc leaves.
+func TestEscClearsAFinishedSearch(t *testing.T) {
+	m := testBrowser(t, 100, 24).StartSearch()
+	m = typeKeys(m, "shu")
+	m = press(m, tea.KeyMsg{Type: tea.KeyEnter}) // reads the page
+	m = press(m, tea.KeyMsg{Type: tea.KeyTab})   // back to the list
+	if m.Searching() || m.query == "" || !strings.Contains(uitest.Plain(m.View()), "esc to clear") {
+		t.Fatalf("searching %v, query %q:\n%s", m.Searching(), m.query, uitest.Plain(m.View()))
+	}
+	if !m.OwnsEsc() {
+		t.Fatal("with a search set, esc would leave the browser")
+	}
+	if m = press(m, tea.KeyMsg{Type: tea.KeyEsc}); m.query != "" || len(m.shown) != len(m.entries) {
+		t.Errorf("esc: query %q, %d of %d shown", m.query, len(m.shown), len(m.entries))
+	}
+	if m.OwnsEsc() {
+		t.Error("with no search, esc should leave the browser")
+	}
 }

@@ -24,6 +24,7 @@ import (
 type Grader = camp.Grader
 
 type gradeMsg struct {
+	text     string // the entry that was graded
 	score    int
 	feedback string
 	err      error
@@ -42,11 +43,13 @@ type Model struct {
 	written  bool // today's entry is in the diary
 	grading  bool
 	feedback string
-	passed   int // the grade of the entry written on this visit, 0 until it passes
+	passed   int              // the grade of the entry written on this visit, 0 until it passes
+	unsaved  *wiki.DiaryEntry // graded and passing, but not saved yet: enter tries again
 
 	note          string
 	width, height int
 	loadErr       error
+	saveErr       error // why the entry in unsaved couldn't be saved
 }
 
 // New creates the diary; with no Claude client, entries can't be graded.
@@ -79,16 +82,28 @@ func (m Model) Composing() bool { return m.input.Composing() }
 // entry when it isn't written yet.
 func (m Model) Refresh() (Model, tea.Cmd) {
 	m.note, m.feedback, m.passed, m.grading = "", "", 0, false
+	if m.unsaved != nil && m.unsaved.Date != m.now().Format("2006-01-02") {
+		m.unsaved = nil // a day old: write today's
+	}
+	if m.unsaved == nil {
+		m.saveErr = nil
+	}
 	entries, err := m.store.Diary()
 	cleared, clearErr := m.store.ClearedStages()
 	t, _, trailErr := journey.LoadTrail(m.store, cleared)
 	m.entries, m.day, m.loadErr = entries, t.Day, firstErr(err, clearErr, trailErr)
 	m.written = wiki.DiaryWritten(entries, m.now())
 	if m.written {
+		m.unsaved, m.saveErr = nil, nil
 		m.input.Blur()
 		return m, nil
 	}
 	m.input.Reset()
+	m.input.SetMode(ui.AnswerMode()) // as Settings → Typing has it now
+	if m.unsaved != nil {
+		m.input.SetValue(m.unsaved.Text)
+		m.feedback, m.note = m.unsaved.Feedback, unsavedNote
+	}
 	return m, m.input.Focus()
 }
 
@@ -114,6 +129,9 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		return m, ui.SwitchTo(ui.ViewDashboard)
 	case m.written:
 		return m, nil
+	case m.unsaved != nil && k.Type == tea.KeyEnter && !m.input.Composing() &&
+		strings.TrimSpace(m.input.Value()) == m.unsaved.Text: // edited, it is graded again
+		return m.keep(*m.unsaved), nil
 	case k.Type == tea.KeyEnter && !m.input.Composing():
 		return m.submit()
 	}
@@ -136,13 +154,17 @@ func (m Model) submit() (Model, tea.Cmd) {
 	grader, prompt := m.grader, camp.DiaryTask(m.day)
 	return m, func() tea.Msg {
 		score, fb, err := grader(context.Background(), prompt, camp.DiaryCriteria, text)
-		return gradeMsg{score, fb, err}
+		return gradeMsg{text, score, fb, err}
 	}
 }
 
 // onGrade keeps a passing entry and lifts the party's spirits; one that
-// doesn't pass stays open to revise.
+// doesn't pass stays open to revise. A grade that comes back once today's
+// entry is kept (sent again after leaving and reopening the diary) is dropped.
 func (m Model) onGrade(msg gradeMsg) Model {
+	if m.written {
+		return m
+	}
 	m.grading = false
 	if msg.err != nil {
 		m.note = "Couldn't reach Claude: " + msg.err.Error()
@@ -152,10 +174,23 @@ func (m Model) onGrade(msg gradeMsg) Model {
 	if msg.score == 0 {
 		return m
 	}
-	e := wiki.DiaryEntry{Date: m.now().Format("2006-01-02"), Day: m.day, Text: strings.TrimSpace(m.input.Value()), Score: msg.score, Feedback: msg.feedback}
-	m.loadErr = camp.KeepDiaryEntry(m.store, e)
+	e := wiki.DiaryEntry{Date: m.now().Format("2006-01-02"), Day: m.day, Text: msg.text, Score: msg.score, Feedback: msg.feedback}
+	return m.keep(e)
+}
+
+// unsavedNote says how to keep a graded entry that couldn't be saved.
+const unsavedNote = "The entry couldn't be saved: enter saves it again."
+
+// keep saves a passing entry with its morale; if that fails, nothing is
+// kept and the entry waits on the screen for enter to try again.
+func (m Model) keep(e wiki.DiaryEntry) Model {
+	if err := camp.KeepDiaryEntry(m.store, e); err != nil {
+		m.saveErr, m.unsaved, m.note = err, &e, unsavedNote
+		return m
+	}
 	m.entries = append(m.entries, e)
-	m.written, m.passed = true, msg.score
+	m.written, m.passed, m.unsaved, m.saveErr, m.note = true, e.Score, nil, nil, ""
+	m.feedback = e.Feedback
 	m.input.Blur()
 	return m
 }

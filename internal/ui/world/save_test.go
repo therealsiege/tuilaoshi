@@ -1,6 +1,7 @@
 package world
 
 import (
+	"context"
 	"database/sql"
 	"path/filepath"
 	"strings"
@@ -84,5 +85,38 @@ func TestARequestWhoseAnswerCantBeSavedStaysOpen(t *testing.T) {
 	m, _ = m.Update(press(itoa(m.right + 1)))
 	if m.answered != m.right || strings.Contains(m.View(), "disk full") {
 		t.Errorf("answered again:\n%s", m.View())
+	}
+}
+
+func TestAWritingAnswerWhosePayCantBeSavedCanBeSentAgain(t *testing.T) {
+	m := worldAt(t, 11)
+	m.grader = func(context.Context, string, string, string) (int, string, error) {
+		return 2, "好 good", nil
+	}
+	for i, q := range m.towns[0].Quests {
+		if q.Writing() {
+			m.quest = i
+		}
+	}
+	m, _ = m.Update(enter)
+	m.input.SetValue("大便宜")
+	send := func() {
+		t.Helper()
+		m2, cmd := m.Update(enter)
+		if cmd == nil {
+			t.Fatalf("nothing sent:\n%s", m2.View())
+		}
+		m, _ = m2.Update(cmd())
+	}
+	restore := failSaves(t, m.store.Dir)
+	send()
+	if m.answered > 0 || strings.Contains(m.View(), "pays you") || !strings.Contains(m.View(), "disk full") {
+		t.Fatalf("a payment that wasn't saved:\n%s", m.View())
+	}
+	restore()
+	send()
+	w, err := m.store.Wallet()
+	if err != nil || w.Tongqian != 40 || !strings.Contains(m.View(), "pays you 40") || strings.Contains(m.View(), "disk full") {
+		t.Errorf("sent again: purse %+v %v\n%s", w, err, m.View())
 	}
 }
