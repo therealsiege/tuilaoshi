@@ -76,14 +76,14 @@ func TestTheCollectionIsClaimedOnThePhone(t *testing.T) {
 	if out := must[collectionOut](t)(c.ClaimSet(1, "radical-氵")); !out.NoteErr || !strings.Contains(out.Note, "1 more") {
 		t.Errorf("an incomplete set: %+v", out.Note)
 	}
-	out := must[collectionOut](t)(c.ClaimSet(1, "radical-火"))
+	out := must[collectionOut](t)(c.ClaimSet(1, "radical-灬"))
 	if !out.Paid || !out.Tabs[1].Sets[1].Claimed {
 		t.Errorf("claiming fire: %q", out.Note)
 	}
-	if out := must[collectionOut](t)(c.ClaimSet(1, "radical-火")); out.Paid || out.Note != "Already claimed." {
+	if out := must[collectionOut](t)(c.ClaimSet(1, "radical-灬")); out.Paid || out.Note != "Already claimed." {
 		t.Errorf("claimed twice: %q", out.Note)
 	}
-	if _, err := c.ClaimSet(2, "radical-火"); err == nil {
+	if _, err := c.ClaimSet(2, "radical-灬"); err == nil {
 		t.Error("no third tab")
 	}
 }
