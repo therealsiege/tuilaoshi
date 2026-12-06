@@ -81,3 +81,48 @@ func TestDict(t *testing.T) {
 		t.Errorf("an unknown character: %q", got)
 	}
 }
+
+// 嗯 ǹg, 呣 m̀ and 噷 hm are syllables of their own, with no vowel.
+func TestInterjections(t *testing.T) {
+	cases := map[string][]string{
+		"Ǹg, wǒ zhīdào.": {"Ǹg", "wǒ", "zhī", "dào"},
+		"ńg? ňg":         {"ńg", "ňg"},
+		"m̀, hm, hng":    {"m̀", "hm", "hng"},
+		"ḿ":              {"ḿ"},
+		"5 m, n":         nil, // unmarked m and n are letters, not syllables
+	}
+	for in, want := range cases {
+		if got := Syllables(in); !reflect.DeepEqual(got, want) {
+			t.Errorf("Syllables(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := ForHan("嗯，好。", "Ǹg, hǎo."); !reflect.DeepEqual(got, []string{"Ǹg", "hǎo"}) {
+		t.Errorf("ForHan(嗯) = %q", got)
+	}
+	if got := Slug("ǹg m̄"); got != "ng4-m1" {
+		t.Errorf("Slug = %q", got)
+	}
+	if !HasToneMark("ǹg") || !HasToneMark("m̀") || HasToneMark("hm") {
+		t.Error("HasToneMark on a syllable with no vowel")
+	}
+}
+
+// A tone mark typed as a combining mark after its vowel (Unicode NFD, as
+// some keyboards and OCR write it) marks that vowel, like the precomposed one.
+func TestCombiningMarks(t *testing.T) {
+	hao := "hǎo"      // hǎo
+	lv := "lǜ"       // lǜ
+	nver := "nǚ'ér" // nǚ'ér
+	if got := Syllables(hao + " " + lv); !reflect.DeepEqual(got, []string{hao, lv}) {
+		t.Errorf("Syllables = %q", got)
+	}
+	if got := Slug(hao + " " + lv + " " + nver); got != "hao3-lv4-nv3-er2" {
+		t.Errorf("Slug = %q", got)
+	}
+	if !HasToneMark(hao) {
+		t.Error("HasToneMark(hao) = false")
+	}
+	if got := ForHan("好", hao); !reflect.DeepEqual(got, []string{hao}) {
+		t.Errorf("ForHan = %q", got)
+	}
+}

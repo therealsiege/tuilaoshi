@@ -7,6 +7,7 @@ package pinyin
 import (
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // marked maps each tone-marked vowel to its plain letter (v for ü) and tone.
@@ -29,6 +30,19 @@ func init() {
 			}{unicode.ToUpper(base), i + 1}
 		}
 	}
+	// The syllables with no vowel (嗯 ǹg, 呣 ḿ) carry the mark on n or m;
+	// n̄, m̄ and m̀ have no precomposed letter, only combining marks.
+	for r, base := range map[rune]rune{'ń': 'n', 'ň': 'n', 'ǹ': 'n', 'ḿ': 'm'} {
+		tone := map[rune]int{'ń': 2, 'ň': 3, 'ǹ': 4, 'ḿ': 2}[r]
+		marked[r] = struct {
+			base rune
+			tone int
+		}{base, tone}
+		marked[unicode.ToUpper(r)] = struct {
+			base rune
+			tone int
+		}{unicode.ToUpper(base), tone}
+	}
 	marked['ü'] = struct {
 		base rune
 		tone int
@@ -39,10 +53,16 @@ func init() {
 	}{'V', 0}
 }
 
-// HasToneMark reports whether s has a tone-marked vowel.
+// combining maps each combining tone mark (as in Unicode NFD, "a" then
+// U+030C for ǎ) to its tone.
+var combining = map[rune]int{'\u0304': 1, '\u0301': 2, '\u030C': 3, '\u0300': 4}
+
+const diaeresis = '\u0308' // the dots of a combining ü
+
+// HasToneMark reports whether s has a tone-marked vowel (or n or m).
 func HasToneMark(s string) bool {
 	for _, r := range s {
-		if m, ok := marked[r]; ok && m.tone > 0 {
+		if m, ok := marked[r]; (ok && m.tone > 0) || combining[r] > 0 {
 			return true
 		}
 	}
@@ -52,18 +72,28 @@ func HasToneMark(s string) bool {
 // plain strips a syllable's tone mark, lower-cased with ü as v, and gives
 // its tone (0 when unmarked).
 func plain(s string) (string, int) {
-	var b strings.Builder
+	var b []rune
 	tone := 0
 	for _, r := range s {
+		if t := combining[r]; t > 0 {
+			tone = t
+			continue
+		}
+		if r == diaeresis {
+			if n := len(b); n > 0 && b[n-1] == 'u' {
+				b[n-1] = 'v'
+			}
+			continue
+		}
 		if m, ok := marked[r]; ok {
 			r = m.base
 			if m.tone > 0 {
 				tone = m.tone
 			}
 		}
-		b.WriteRune(unicode.ToLower(r))
+		b = append(b, unicode.ToLower(r))
 	}
-	return b.String(), tone
+	return string(b), tone
 }
 
 var initials = []string{"zh", "ch", "sh", "b", "p", "m", "f", "d", "t", "n", "l", "g", "k", "h", "j", "q", "x", "r", "z", "c", "s", "y", "w"}
@@ -90,6 +120,19 @@ func valid(s string) bool {
 	return false
 }
 
+// interjection reports whether a whole word is one of the syllables with no
+// vowel: 嗯 ng and hng, 噷 hm, and 呣 m or 嗯 n, which need their tone mark
+// (an unmarked m or n is just a letter).
+func interjection(p string, tone int) bool {
+	switch p {
+	case "ng", "hng", "hm":
+		return true
+	case "m", "n":
+		return tone > 0
+	}
+	return false
+}
+
 func startsWithVowel(s string) bool { return s != "" && strings.ContainsRune("aoe", rune(s[0])) }
 
 // splitWord cuts one written word ("xuésheng", "zhèr") into syllables, the
@@ -97,10 +140,16 @@ func startsWithVowel(s string) bool { return s != "" && strings.ContainsRune("ao
 // (pinyin writes an apostrophe before a vowel), and a final r is erhua.
 // It returns nil when the word isn't pinyin.
 func splitWord(word string) []string {
-	rs := []rune(word)
-	p, _ := plain(word)
-	pr := []rune(p)
+	rs := letters(word)
+	pr := make([]rune, len(rs)) // each letter's plain form
+	for i, l := range rs {
+		p, _ := plain(l)
+		pr[i] = []rune(p)[0]
+	}
 	n := len(rs)
+	if p, tone := plain(word); interjection(p, tone) {
+		return []string{word}
+	}
 	best := make([]int, n+1) // fewest syllables for rs[:i], -1 when impossible
 	from := make([]int, n+1)
 	for i := 1; i <= n; i++ {
@@ -124,7 +173,21 @@ func splitWord(word string) []string {
 	}
 	var out []string
 	for i := n; i > 0; i = from[i] {
-		out = append([]string{string(rs[from[i]:i])}, out...)
+		out = append([]string{strings.Join(rs[from[i]:i], "")}, out...)
+	}
+	return out
+}
+
+// letters splits a word into its letters, each with the combining marks
+// written after it.
+func letters(word string) []string {
+	var out []string
+	for i, r := range word {
+		if unicode.Is(unicode.Mn, r) && len(out) > 0 {
+			out[len(out)-1] += string(r)
+			continue
+		}
+		out = append(out, word[i:i+utf8.RuneLen(r)])
 	}
 	return out
 }
@@ -134,7 +197,7 @@ func splitWord(word string) []string {
 func Words(text string) []string {
 	return strings.FieldsFunc(text, func(r rune) bool {
 		_, isMarked := marked[r]
-		return !isMarked && (!unicode.IsLetter(r) || r >= 128)
+		return !isMarked && !unicode.Is(unicode.Mn, r) && (!unicode.IsLetter(r) || r >= 128)
 	})
 }
 
