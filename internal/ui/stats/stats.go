@@ -298,9 +298,13 @@ func (m Model) renderSRSDistribution() string {
 		}
 	}
 
+	peak := 0
+	for _, n := range buckets {
+		peak = max(peak, n)
+	}
 	for _, name := range bucketOrder {
 		count := buckets[name]
-		lines = append(lines, fmt.Sprintf("  %-7s %s %d", name, miniBar(count, 12), count)) // room for 5 digits
+		lines = append(lines, fmt.Sprintf("  %-7s %s %d", name, scaledBar(count, peak, 12), count)) // room for 5 digits
 	}
 
 	return lipgloss.JoinVertical(lipgloss.Left, lines...)
@@ -324,9 +328,10 @@ func (m Model) renderMasteryLevels() string {
 		"Long-term": lipgloss.NewStyle().Foreground(lipgloss.Color("#61AFEF")),
 	}
 
-	total := 0
+	total, peak := 0, 0
 	for _, c := range levels {
 		total += c
+		peak = max(peak, c)
 	}
 
 	for _, name := range levelOrder {
@@ -336,7 +341,7 @@ func (m Model) renderMasteryLevels() string {
 			pct = fmt.Sprintf(" (%d%%)", count*100/total)
 		}
 		label := styles[name].Render(fmt.Sprintf("  %-10s", name))
-		lines = append(lines, fmt.Sprintf("%s %s %d%s", label, miniBar(count, 12), count, ui.MutedStyle.Render(pct)))
+		lines = append(lines, fmt.Sprintf("%s %s %d%s", label, scaledBar(count, peak, 12), count, ui.MutedStyle.Render(pct)))
 	}
 
 	// "Mastered" means one thing across the app: the journey's rule.
@@ -397,6 +402,20 @@ func (m Model) renderStreak() string {
 }
 
 // miniBar renders a small horizontal bar for distribution displays.
+// scaledBar draws count against the biggest of its box, peak, so the bars
+// tell buckets apart however many cards there are; a count above 0 always
+// shows at least one cell.
+func scaledBar(count, peak, maxWidth int) string {
+	width := 0
+	if peak > 0 {
+		width = count * maxWidth / peak
+	}
+	if count > 0 {
+		width = max(width, 1)
+	}
+	return miniBar(width, maxWidth)
+}
+
 func miniBar(count, maxWidth int) string {
 	width := min(count, maxWidth)
 	if width <= 0 {

@@ -123,3 +123,11 @@ func TestANarratedQuoteIsNotATurn(t *testing.T) {
 		}
 	}
 }
+
+// A short line after prose that ends in a curly quote stands alone (#641).
+func TestAShortLineAfterACurlyQuoteStandsAlone(t *testing.T) {
+	b := readUnits([]string{"He said, “See you tomorrow.”", "Li You", "Then we all went home."}, englishSentences)
+	if len(b.units) != 3 || b.units[1] != "Li You" {
+		t.Errorf("units %q, want Li You alone between the sentences", b.units)
+	}
+}

@@ -3,6 +3,7 @@ package remote
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -21,6 +22,10 @@ import (
 type fakeServer struct {
 	mu      sync.Mutex
 	exports map[string]map[string]string
+	updated map[string]string
+	writes  int
+	ownDown bool // refuse to give a device its own export
+	ownGets int
 }
 
 func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -39,7 +44,14 @@ func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				out = append(out, exp{d, files})
 			}
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"devices": out}) //nolint:errcheck // test server
+		_ = json.NewEncoder(w).Encode(map[string]any{"devices": out, "mine": f.updated[device]}) //nolint:errcheck // test server
+	case r.Method == "GET" && r.URL.Path == "/api/sync/"+device:
+		f.ownGets++
+		if f.ownDown {
+			w.WriteHeader(500)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"device": device, "files": f.exports[device]}) //nolint:errcheck // test server
 	case r.Method == "PUT" && strings.HasPrefix(r.URL.Path, "/api/sync/"):
 		if strings.TrimPrefix(r.URL.Path, "/api/sync/") != device {
 			w.WriteHeader(403)
@@ -54,7 +66,12 @@ func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.exports[device] = body.Files
-		_, _ = w.Write([]byte(`{}`)) //nolint:errcheck // test server
+		f.writes++
+		if f.updated == nil {
+			f.updated = map[string]string{}
+		}
+		f.updated[device] = fmt.Sprintf("write %d", f.writes)
+		_ = json.NewEncoder(w).Encode(map[string]any{"updated": f.updated[device]}) //nolint:errcheck // test server
 	case r.Method == "POST" && r.URL.Path == "/api/pair/claim":
 		_, _ = w.Write([]byte(`{"token":"token-mac","device":"mac","expiresAt":"2027-11-27T00:00:00Z","claude":true}`)) //nolint:errcheck // test server
 	default:
@@ -120,6 +137,63 @@ func TestSyncThroughTheServer(t *testing.T) {
 	}
 	if due(t, mac) != 0 {
 		t.Error("the phone's review didn't reach the Mac through the server")
+	}
+}
+
+// A reinstalled phone, syncing under the name its earlier install used,
+// gets that install's progress back rather than replacing it.
+func TestSyncAfterAReinstall(t *testing.T) {
+	f := &fakeServer{exports: map[string]map[string]string{}}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	ctx := context.Background()
+	wikiDir := oneCardWiki(t)
+	c := Client{Base: srv.URL, Token: "token-iphone"}
+	install := func() *wiki.Store {
+		s := wiki.NewStore(wikiDir)
+		s.Progress = t.TempDir()
+		t.Cleanup(func() { _ = s.Close() }) //nolint:errcheck // test
+		return s
+	}
+
+	before := install()
+	cards, err := before.DrillableCards()
+	if err != nil || len(cards) != 1 {
+		t.Fatalf("cards = %v, %v", cards, err)
+	}
+	if err := before.RecordReview(&cards[0], model.DrillDifficulty(2), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := c.Sync(ctx, before, "iphone"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if f.ownGets != 0 {
+		t.Errorf("a phone read its own last upload back %d times", f.ownGets)
+	}
+	reviews := f.exports["iphone"]["reviews.csv"]
+
+	after := install()
+	f.ownDown = true
+	if err := c.Sync(ctx, after, "iphone"); err == nil {
+		t.Error("a sync that couldn't read the earlier progress should fail")
+	}
+	if got := f.exports["iphone"]["reviews.csv"]; got != reviews {
+		t.Fatalf("the failed sync replaced the server's reviews with %q", got)
+	}
+	f.ownDown = false
+	if err := c.Sync(ctx, after, "iphone"); err != nil {
+		t.Fatal(err)
+	}
+	if due(t, after) != 0 {
+		t.Error("the review didn't come back")
+	}
+	if got := f.exports["iphone"]["reviews.csv"]; got != reviews {
+		t.Errorf("the server's reviews are now %q, want %q", got, reviews)
+	}
+	if err := c.Sync(ctx, after, "iphone"); err != nil || f.ownGets != 2 {
+		t.Errorf("after merging it once: err %v, %d reads", err, f.ownGets)
 	}
 }
 
