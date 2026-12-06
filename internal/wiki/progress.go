@@ -27,6 +27,10 @@ CREATE TABLE IF NOT EXISTS docs (
 	body    TEXT NOT NULL,    -- its YAML
 	updated TEXT NOT NULL     -- RFC 3339
 );
+CREATE TABLE IF NOT EXISTS deletions (
+	name TEXT PRIMARY KEY, -- a deleted save's doc (deletions.go)
+	at   TEXT NOT NULL     -- RFC 3339
+);
 CREATE TABLE IF NOT EXISTS schedules (
 	card_id         TEXT PRIMARY KEY, -- a page path, or path#word for a vocabulary row
 	introduced      TEXT NOT NULL DEFAULT '',
@@ -53,6 +57,10 @@ CREATE TABLE IF NOT EXISTS usage (
 	input  INTEGER NOT NULL DEFAULT 0, -- tokens
 	output INTEGER NOT NULL DEFAULT 0,
 	PRIMARY KEY (day, model)
+);
+CREATE TABLE IF NOT EXISTS uploads (
+	device  TEXT PRIMARY KEY, -- the name this install syncs under
+	updated TEXT NOT NULL     -- when the server took its last upload, as the server gave it
 );
 `
 

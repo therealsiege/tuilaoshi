@@ -51,7 +51,11 @@ func (m Model) updateEvent(k tea.KeyMsg) (Model, tea.Cmd) {
 	}
 	e.chose = int(s[0] - '1')
 	w := m.walk()
-	effect, err := w.Choose(e.Event, e.chose) // see the road package for the rules
+	choose := w.Choose // see the road package for the rules
+	if e.cross {
+		choose = w.ChooseCrossing // saved as crossed with what it paid
+	}
+	effect, err := choose(e.Event, e.chose)
 	m.trail, e.effect = w.Trail, effect
 	if m.note == unpaidCrossing {
 		m.note = ""
@@ -118,9 +122,7 @@ func (m Model) eventView() string {
 // crossed puts the party on the far side of the obstacle, for good.
 func (m Model) crossed() Model {
 	w := m.walk()
-	if err := w.Cross(); err != nil {
-		m.loadErr = err
-	}
+	w.Cross() // saved when the way across was chosen
 	m.pos, m.trail = w.Pos, w.Trail
 	return m
 }

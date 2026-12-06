@@ -263,3 +263,29 @@ func TestJourneyAchievementsFollowTheStagesCleared(t *testing.T) {
 		t.Error("earned before Wukong's stage")
 	}
 }
+
+// Diligent Scholar counts today's answers, done at 10 (#659).
+func TestDiligentScholarCountsTodaysReviews(t *testing.T) {
+	store := charWiki(t, 1)
+	items := make([]model.SessionItem, 12)
+	for i := range items {
+		items[i] = model.SessionItem{CardID: "c00", UserAnswer: "word", Correct: true, Difficulty: model.DiffGood}
+	}
+	now := time.Now()
+	if err := store.WriteSession(model.Session{StartedAt: now, EndedAt: now.Add(time.Minute), Type: "drill", Items: items}); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Calculate(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range s.Quests {
+		if q.Name == "Diligent Scholar" {
+			if q.Current != 10 || !q.Done {
+				t.Errorf("quest %+v after 12 reviews today, want 10/10 done", q)
+			}
+			return
+		}
+	}
+	t.Error("no Diligent Scholar quest")
+}

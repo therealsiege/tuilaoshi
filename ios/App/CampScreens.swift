@@ -198,7 +198,12 @@ struct DiaryView: View {
                     }
                     .disabled(sending || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     if let grade, !grade.kept {
-                        Text("Not quite yet: \(grade.feedback) Revise it and send it again.").font(.footnote)
+                        if let unsaved = grade.unsaved {
+                            Text("Claude passed it: \(grade.feedback)").font(.footnote)
+                            Text(unsaved).font(.footnote).foregroundStyle(Theme.cinnabar)
+                        } else {
+                            Text("Not quite yet: \(grade.feedback) Revise it and send it again.").font(.footnote)
+                        }
                     }
                 } else if written {
                     if let grade, grade.kept {
