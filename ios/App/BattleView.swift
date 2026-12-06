@@ -394,6 +394,18 @@ private struct ResultSheet: View {
     let back: () -> Void
 
     var body: some View {
+        VStack(spacing: 12) {
+            ScrollView { lines.frame(maxWidth: .infinity, alignment: .leading) }
+                .scrollBounceBehavior(.basedOnSize)
+            buttons
+        }
+        .padding(24)
+        .presentationDetents([.medium, .large])
+    }
+
+    /// Scrolls at large text sizes: the sheet can't be swiped away, so the
+    /// lines must never squeeze the buttons off it (#892).
+    private var lines: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(result.won ? "胜利！ Victory" : "败了 Defeat").font(Theme.heading(30))
                 .foregroundStyle(result.won ? Theme.jade : Theme.cinnabar)
@@ -420,20 +432,20 @@ private struct ResultSheet: View {
                 Text("Your companions carry you back to the last town, to wake with half your HP.").font(.subheadline)
             }
             if let e = result.error { Text(e).font(.footnote).foregroundStyle(Theme.cinnabar) }
-            Spacer(minLength: 0)
-            if let n = result.next {
-                Button { next() } label: { Text("On to \(n)").frame(maxWidth: .infinity, minHeight: 36) }
-                    .buttonStyle(.borderedProminent).tint(Theme.cinnabar)
-                    .accessibilityIdentifier("battle.next")
-                Button("Leave the tribulation for now", action: back).frame(maxWidth: .infinity)
-                    .accessibilityIdentifier("battle.done")
-            } else {
-                Button { back() } label: { Text("Back to \(backTo)").frame(maxWidth: .infinity, minHeight: 36) }
-                    .buttonStyle(.borderedProminent).tint(Theme.jade)
-                    .accessibilityIdentifier("battle.done")
-            }
         }
-        .padding(24)
-        .presentationDetents([.medium, .large])
+    }
+
+    @ViewBuilder private var buttons: some View {
+        if let n = result.next {
+            Button { next() } label: { Text("On to \(n)").frame(maxWidth: .infinity, minHeight: 36) }
+                .buttonStyle(.borderedProminent).tint(Theme.cinnabar)
+                .accessibilityIdentifier("battle.next")
+            Button("Leave the tribulation for now", action: back).frame(maxWidth: .infinity)
+                .accessibilityIdentifier("battle.done")
+        } else {
+            Button { back() } label: { Text("Back to \(backTo)").frame(maxWidth: .infinity, minHeight: 36) }
+                .buttonStyle(.borderedProminent).tint(Theme.jade)
+                .accessibilityIdentifier("battle.done")
+        }
     }
 }
