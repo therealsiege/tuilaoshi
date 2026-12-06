@@ -133,13 +133,19 @@ func (w writer) vocabPage(l Lesson) error {
 	return w.write(w.vocabRel(l), b.String())
 }
 
+// grammarPrefix begins the names of a lesson's grammar point's pages:
+// "grammar/l1-03-2-", then the slug of its pattern.
+func (w writer) grammarPrefix(l Lesson, number int) string {
+	return fmt.Sprintf("grammar/%s-%d-", w.lessonID(l), number)
+}
+
 // grammarPage writes a grammar point the wiki has no page for.
 func (w writer) grammarPage(l Lesson, g *GrammarPoint) error {
 	slug := pinyin.Slug(strings.Join(hanKeysPinyin(g), " "))
 	if slug == "" {
 		slug = englishSlug(g.Title)
 	}
-	g.Page = fmt.Sprintf("grammar/%s-%d-%s.md", w.lessonID(l), g.Number, slug)
+	g.Page = w.grammarPrefix(l, g.Number) + slug + ".md"
 	var b strings.Builder
 	fmt.Fprintf(&b, "---\ntype: grammar\nlevel: %s\nstatus: active\ntags: [%s]\nnext_review: %s\n---\n\n",
 		w.c.hsk(l), w.tags(l), w.due(l))

@@ -26,7 +26,7 @@ func writeLesson(t *testing.T, w writer, l *Lesson) {
 	if err := w.lessonPage(*l); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.dropStale(*l); err != nil {
+	if _, _, err := w.dropStale(*l); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -115,5 +115,109 @@ func TestRerunKeepsOtherLessonsPages(t *testing.T) {
 	writeLesson(t, w, &l)
 	if _, err := os.Stat(other); err != nil {
 		t.Errorf("lesson 10's page went with lesson 1's rerun: %v", err)
+	}
+}
+
+// reviewed records a review of each card whose id ends with one of ids.
+func reviewed(t *testing.T, store *wiki.Store, suffixes ...string) {
+	t.Helper()
+	cards, err := store.DrillableCards()
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for i := range cards {
+		for _, s := range suffixes {
+			if strings.HasSuffix(cards[i].ID, s) {
+				if err := store.RecordReview(&cards[i], model.DiffGood, time.Now()); err != nil {
+					t.Fatal(err)
+				}
+				n++
+			}
+		}
+	}
+	if n != len(suffixes) {
+		t.Fatalf("reviewed %d cards of %v", n, suffixes)
+	}
+}
+
+func staleWriter(t *testing.T) writer {
+	dir := t.TempDir()
+	store := wiki.NewStore(dir)
+	store.Progress = t.TempDir()
+	t.Cleanup(func() { store.Close() }) //nolint:errcheck // a test's store
+	return writer{wiki: dir, c: integratedChinese(1), today: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), store: store}
+}
+
+// A point the rerun no longer finds keeps its page and its reviews: a
+// failed or partial read of the book mustn't delete what it missed.
+func TestRerunKeepsAPointItNoLongerFinds(t *testing.T) {
+	w := staleWriter(t)
+	l := testLesson()
+	l.Grammar = l.Grammar[:1]
+	l.Grammar[0].Number = 1
+	writeLesson(t, w, &l)
+	page := l.Grammar[0].Page
+	l.Grammar = nil
+	n, kept, err := w.dropStale(l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(w.path(page)); err != nil || n != 0 || kept != 1 {
+		t.Errorf("deleted %d, kept %d (%v): want %s kept and counted", n, kept, err, page)
+	}
+}
+
+// A point that now links to the wiki's own grammar page takes its reviews
+// there.
+func TestRerunCarriesAPointsReviewsToTheWikiPageItLinks(t *testing.T) {
+	w := staleWriter(t)
+	wikiPage := "---\ntype: grammar\n---\n\n# Questions with 吗\n\n- **Pattern**: Statement + 吗？\n"
+	if err := os.MkdirAll(filepath.Join(w.wiki, "grammar"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	l := testLesson()
+	l.Grammar = l.Grammar[:1]
+	l.Grammar[0].Number = 1
+	writeLesson(t, w, &l)
+	old := l.Grammar[0].Page
+	reviewed(t, w.store, old)
+	if err := os.WriteFile(filepath.Join(w.wiki, "grammar", "ma5-questions.md"), []byte(wikiPage), 0644); err != nil {
+		t.Fatal(err)
+	}
+	l.Grammar[0].Page, l.Grammar[0].Link = "", "grammar/ma5-questions"
+	if _, _, err := w.dropStale(l); err != nil {
+		t.Fatal(err)
+	}
+	got, err := w.store.Scheduled()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got["grammar/ma5-questions.md"] {
+		t.Errorf("scheduled %v: the point's review didn't go to the wiki's page", got)
+	}
+	if _, err := os.Stat(w.path(old)); !os.IsNotExist(err) {
+		t.Errorf("%s is still there", old)
+	}
+}
+
+// A page named as the rerun names it but for letter case is the page the
+// rerun just wrote, on a disk that ignores case: it stays.
+func TestRerunKeepsAPageNamedButForCase(t *testing.T) {
+	w := staleWriter(t)
+	l := testLesson()
+	l.Grammar = nil
+	writeLesson(t, w, &l)
+	vocab := w.vocabRel(l)
+	upper := strings.Replace(vocab, "gong1", "Gong1", 1)
+	if err := os.Rename(w.path(vocab), w.path(upper)); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := w.dropStale(l); err != nil {
+		t.Fatal(err)
+	}
+	pages, _ := filepath.Glob(w.path("vocabulary/*.md")) //nolint:errcheck // a fixed pattern
+	if len(pages) != 1 {
+		t.Errorf("vocabulary pages %v: the page written went with its old-case name", pages)
 	}
 }

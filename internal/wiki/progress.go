@@ -349,8 +349,9 @@ func moveCards(db *sql.DB, old, now string) error {
 		return err
 	}
 	for _, update := range []string{"UPDATE OR IGNORE schedules", "UPDATE reviews"} {
-		if _, err := tx.Exec(update+` SET card_id = ? || substr(card_id, ?) WHERE card_id = ? OR substr(card_id, 1, ?) = ?`,
-			now, len(old)+1, old, len(old)+1, old+"#"); err != nil {
+		// SQLite measures old: substr counts characters, not Go's bytes.
+		if _, err := tx.Exec(update+` SET card_id = ?1 || substr(card_id, length(?2) + 1) WHERE card_id = ?2 OR substr(card_id, 1, length(?2) + 1) = ?2 || '#'`,
+			now, old); err != nil {
 			_ = tx.Rollback() //nolint:errcheck // the update error is the one to report
 			return err
 		}
