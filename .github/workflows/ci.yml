@@ -60,6 +60,12 @@ jobs:
         if: steps.changes.outputs.code != 'false'
         run: make check
 
+      - name: Test far from UTC (UTC+14, then UTC-11)
+        if: steps.changes.outputs.code != 'false'
+        run: |
+          TZ=Pacific/Kiritimati go test -count=1 ./...
+          TZ=Pacific/Pago_Pago go test -count=1 ./...
+
       # golangci-lint's own analysis cache; setup-go already caches modules
       # and the build cache.
       - uses: actions/cache@v4
