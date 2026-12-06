@@ -1,7 +1,10 @@
 package wiki
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -10,6 +13,10 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
+
+	"golang.org/x/text/encoding/simplifiedchinese"
+	xunicode "golang.org/x/text/encoding/unicode"
 
 	"github.com/therealsiege/tuilaoshi/internal/model"
 )
@@ -50,7 +57,7 @@ func (s *Store) PrivateEpisodes() ([]model.Episode, error) {
 			ep, err = readEpisodeDir(path)
 		case ext == ".srt" || ext == ".txt":
 			var data []byte
-			data, err = os.ReadFile(path)
+			data, err = readText(path)
 			ep = ParseSubtitles(e.Name(), data)
 		default:
 			continue
@@ -76,7 +83,7 @@ func (s *Store) CourseEpisodes() ([]model.Episode, error) {
 		if root == "" {
 			continue
 		}
-		found, err := filepath.Glob(filepath.Join(root, PrivateCoursesDir, "*"))
+		found, err := subfolders(filepath.Join(root, PrivateCoursesDir))
 		if err != nil {
 			return nil, err
 		}
@@ -91,29 +98,47 @@ func (s *Store) CourseEpisodes() ([]model.Episode, error) {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	var dirs []string
+	var episodes []model.Episode
 	for _, name := range names {
-		found, err := filepath.Glob(filepath.Join(courses[name], "episodes", "*"))
+		dirs, err := subfolders(filepath.Join(courses[name], "episodes"))
 		if err != nil {
 			return nil, err
 		}
-		sort.Strings(found)
-		dirs = append(dirs, found...)
-	}
-	var episodes []model.Episode
-	for _, dir := range dirs {
-		if info, err := os.Stat(dir); err != nil || !info.IsDir() || strings.HasPrefix(filepath.Base(dir), ".") {
-			continue
-		}
-		ep, err := readEpisodeDir(dir)
-		if err != nil {
-			return nil, fmt.Errorf("read course episode %s: %w", filepath.Base(dir), err)
-		}
-		if len(ep.Lines) > 0 {
-			episodes = append(episodes, ep)
+		for _, dir := range dirs {
+			ep, err := readEpisodeDir(dir)
+			if err != nil {
+				return nil, fmt.Errorf("read course episode %s: %w", filepath.Base(dir), err)
+			}
+			if len(ep.Lines) > 0 {
+				episodes = append(episodes, ep)
+			}
 		}
 	}
 	return episodes, nil
+}
+
+// subfolders lists the folders in dir that aren't hidden, by name, following
+// links. A missing dir has none. It lists rather than globs, so a [ or ] in
+// a name is only a name.
+func subfolders(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("list %s: %w", dir, err)
+	}
+	var out []string
+	for _, e := range entries {
+		path := filepath.Join(dir, e.Name())
+		if strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		if info, err := os.Stat(path); err == nil && info.IsDir() {
+			out = append(out, path)
+		}
+	}
+	return out, nil
 }
 
 // Files of an episode folder with a meaning of their own: the pinyin of
@@ -169,7 +194,7 @@ func readEpisodeDir(dir string) (model.Episode, error) {
 		}
 		path := filepath.Join(dir, e.Name())
 		if e.Name() == titleFile || e.Name() == pinyinSubs {
-			data, err := os.ReadFile(path)
+			data, err := readText(path)
 			if err != nil {
 				return model.Episode{}, err
 			}
@@ -184,7 +209,7 @@ func readEpisodeDir(dir string) (model.Episode, error) {
 			audio = path
 			continue
 		}
-		data, err := os.ReadFile(path)
+		data, err := readText(path)
 		if err != nil {
 			return model.Episode{}, err
 		}
@@ -208,6 +233,36 @@ func readEpisodeDir(dir string) (model.Episode, error) {
 		matchPinyin(ep.Lines, parseCues(pinyinData))
 	}
 	return ep, nil
+}
+
+// readText reads a subtitle or title file as UTF-8 text, whatever it was
+// saved as: UTF-16 with a byte order mark, UTF-8, or else GB18030 (which
+// reads GBK and GB2312 too), as Chinese subtitles often are.
+func readText(path string) ([]byte, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return decodeText(data), nil
+}
+
+// decodeText turns text in any of readText's encodings into UTF-8; text it
+// can't decode is returned as it is.
+func decodeText(data []byte) []byte {
+	var out []byte
+	var err error
+	switch {
+	case bytes.HasPrefix(data, []byte{0xFF, 0xFE}) || bytes.HasPrefix(data, []byte{0xFE, 0xFF}):
+		out, err = xunicode.UTF16(xunicode.LittleEndian, xunicode.ExpectBOM).NewDecoder().Bytes(data)
+	case utf8.Valid(data):
+		return data
+	default:
+		out, err = simplifiedchinese.GB18030.NewDecoder().Bytes(data)
+	}
+	if err != nil {
+		return data
+	}
+	return out
 }
 
 var (

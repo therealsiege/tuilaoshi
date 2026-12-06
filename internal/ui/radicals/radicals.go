@@ -184,10 +184,16 @@ func (m Model) renderDetail() string {
 	return b.String()
 }
 
-// SetSize updates the terminal dimensions.
+// SetSize updates the terminal dimensions, keeping the selected radical in
+// the list.
 func (m Model) SetSize(w, h int) Model {
 	m.width = w
 	m.height = h
+	visible := m.visibleRows()
+	if m.cursor >= m.scrollOff+visible {
+		m.scrollOff = m.cursor - visible + 1
+	}
+	m.scrollOff = max(0, min(m.scrollOff, len(m.groups)-visible)) // a taller window fills from the top
 	return m
 }
 

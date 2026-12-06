@@ -36,7 +36,11 @@ var difficultyMultipliers = map[model.DrillDifficulty]float64{
 // Either way no interval passes a year and long ones spread.
 func updateSRS(card *model.Card, difficulty model.DrillDifficulty, now time.Time, mem *fsrsMemory, useFSRS bool) {
 	if mem != nil {
-		*mem = mem.next(difficulty, card.ReviewInterval, daysBetween(card.LastReviewed, now))
+		since := card.LastReviewed
+		if since.IsZero() {
+			since = card.Introduced // marked known: spaced from that day
+		}
+		*mem = mem.next(difficulty, card.ReviewInterval, daysBetween(since, now))
 	}
 	card.LastReviewed = now
 

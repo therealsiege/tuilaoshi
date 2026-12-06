@@ -1,10 +1,10 @@
 package drill
 
 import (
+	"cmp"
 	"context"
-	"fmt"
 	"math/rand"
-	"strings"
+	"strconv"
 	"time"
 
 	"github.com/charmbracelet/bubbles/key"
@@ -60,6 +60,7 @@ type Model struct {
 	current int
 	state   state
 	mode    model.DrillMode
+	salt    string // this drill's own, so Random Mix differs from drill to drill (mix.go)
 
 	// Mode picker
 	modeCursor int
@@ -67,6 +68,8 @@ type Model struct {
 	input    input.Model
 	feedback string
 	result   model.DrillResult
+	asked    int   // answers sent to be checked; a grade for an earlier one is late
+	gradeErr error // why the last grading call failed, while its card waits
 
 	correct int
 	total   int
@@ -91,6 +94,7 @@ type Model struct {
 	height  int
 	err     error
 	saveErr error // first failed save this drill, shown until the next drill
+	unsaved error // the card's rating couldn't be saved; it waits to be rated again
 	ttsErr  error // why the last speech failed
 }
 
@@ -117,21 +121,26 @@ func (m Model) Init() tea.Cmd {
 type loadCardsMsg struct{}
 
 type evalResultMsg struct {
+	asked  int // the answer it grades (Model.asked)
 	result model.DrillResult
 	err    error
 }
 
-// effectiveMode returns the mode for the current card.
-// For "random" mode, picks a random mode per card.
+// effectiveMode returns the mode for the current card, shown and graded
+// alike: Random Mix's is the card's own for this drill (mixMode); a sentence card with no
+// sentence holding its word is asked its meaning, as recognition.
 func (m *Model) effectiveMode() model.DrillMode {
-	if m.mode == model.DrillMode("random") {
-		modes := []model.DrillMode{
-			model.ModeRecognition,
-			model.ModeProduction,
-			model.ModeListening,
-			model.ModeSentence,
+	if m.current >= len(m.cards) {
+		return m.mode
+	}
+	card := m.cards[m.current]
+	switch {
+	case m.mode == model.DrillMode("random"):
+		return mixMode(m.salted(card))
+	case m.mode == model.ModeSentence:
+		if _, ok := sentenceFor(card); !ok {
+			return model.ModeRecognition
 		}
-		return modes[rand.Intn(len(modes))]
 	}
 	return m.mode
 }
@@ -145,9 +154,11 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			m.state = stateDone
 			return m, nil
 		}
-		m.saveErr = nil
+		m.err, m.saveErr, m.unsaved = nil, nil, nil
+		due = askable(due, m.mode)
 		if len(due) == 0 { // practise the words being studied, or the first new ones
 			m.cards, m.err = m.store.StudyPool(time.Now(), drillPractice)
+			m.cards = askable(m.cards, m.mode)
 		} else {
 			m.cards = due
 		}
@@ -162,6 +173,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			return m, nil
 		}
 		m.current = 0
+		m.salt = strconv.FormatUint(rand.Uint64(), 36)
 		m.state = statePrompt
 		m.input.Reset()
 		m.input.Focus()
@@ -170,19 +182,24 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			Type:      "drill",
 		}
 
-		card := m.cards[m.current]
-		return m, tea.Batch(textinput.Blink, ui.SpeakCmd(m.tts, card.Chinese, "zh"))
+		return m, tea.Batch(textinput.Blink, m.sayPrompt())
 
 	case evalResultMsg:
+		if msg.asked != m.asked || m.state != stateEval {
+			return m, nil // its card was left before the grade came
+		}
 		if msg.err != nil {
-			m.feedback = fmt.Sprintf("Error: %v", msg.err)
-			m.result = model.DrillResult{Feedback: m.feedback}
-		} else {
-			m.result = msg.result
-			m.feedback = msg.result.Feedback
-			if msg.result.Correct {
-				m.correct++
-			}
+			// Not graded, so not wrong: the answer waits in the box.
+			m.gradeErr = msg.err
+			m.state = statePrompt
+			m.input.Focus()
+			return m, textinput.Blink
+		}
+		m.gradeErr = nil
+		m.result = msg.result
+		m.feedback = msg.result.Feedback
+		if msg.result.Correct {
+			m.correct++
 		}
 		m.total++
 		m.totalAnswered++
@@ -202,6 +219,9 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		}
 
 		m.state = stateDifficulty
+		if m.hushed() && m.current < len(m.cards) {
+			return m, ui.SpeakCmd(m.tts, m.cards[m.current].Chinese, "zh") // answered: now hear it
+		}
 		return m, nil
 
 	case ui.SpeechDoneMsg:
@@ -235,23 +255,31 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 				return m, cmd
 			}
 			if msg.Type == tea.KeyCtrlR {
-				return m, ui.SpeakCmd(m.tts, m.cards[m.current].Chinese, "zh")
+				return m, m.sayPrompt()
 			}
 
-			if key.Matches(msg, m.gkeys.Enter) {
+			if msg.Type == tea.KeyTab && m.gradeErr != nil && m.input.Value() != "" {
+				result := claude.LocalGrade(m.cards[m.current], m.input.Value(), m.effectiveMode())
+				m.state = stateEval
+				return m.Update(evalResultMsg{asked: m.asked, result: result})
+			}
+
+			if key.Matches(msg, m.gkeys.Enter) && !m.input.Composing() { // composing, enter picks the character
 				answer := m.input.Value()
 				if answer == "" {
 					return m, nil
 				}
 				m.state = stateEval
+				m.asked++
+				asked := m.asked
 				card := m.cards[m.current]
 				mode := m.effectiveMode()
 				if result, ok := exactChinese(card, answer, mode); ok {
-					return m, func() tea.Msg { return evalResultMsg{result: result} }
+					return m, func() tea.Msg { return evalResultMsg{asked: asked, result: result} }
 				}
 				return m, func() tea.Msg {
 					result, err := m.claude.EvaluateDrill(context.Background(), card, answer, mode)
-					return evalResultMsg{result: result, err: err}
+					return evalResultMsg{asked: asked, result: result, err: err}
 				}
 			}
 
@@ -286,6 +314,25 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 }
 
 func (m *Model) advanceCard(diff model.DrillDifficulty) tea.Cmd {
+	// Rate a copy: RecordReview reschedules it before saving, so a rating
+	// that fails to save leaves the card as it was, here to rate again.
+	if m.current < len(m.cards) {
+		card := m.cards[m.current]
+		if err := m.store.RecordReview(&card, diff, time.Now()); err != nil {
+			m.unsaved = err
+			return nil
+		}
+		m.cards[m.current], m.unsaved = card, nil
+		m.session.Items = append(m.session.Items, model.SessionItem{
+			CardID:     card.ID,
+			UserAnswer: m.input.Value(),
+			Correct:    m.result.Correct,
+			Score:      m.result.Score,
+			Difficulty: diff,
+			Feedback:   m.feedback,
+		})
+	}
+
 	// Update combo based on difficulty rating
 	if diff == model.DiffAgain {
 		m.combo = 0
@@ -305,36 +352,17 @@ func (m *Model) advanceCard(diff model.DrillDifficulty) tea.Cmd {
 		m.encounterHits = 0
 	}
 
-	// Record session item
-	if m.current < len(m.cards) {
-		card := &m.cards[m.current]
-		m.noteSaveErr(m.store.RecordReview(card, diff, time.Now()))
-		m.session.Items = append(m.session.Items, model.SessionItem{
-			CardID:     card.ID,
-			UserAnswer: m.input.Value(),
-			Correct:    m.result.Correct,
-			Score:      m.result.Score,
-			Difficulty: diff,
-			Feedback:   m.feedback,
-		})
-	}
-
 	m.current++
 	if m.current >= len(m.cards) {
 		m.state = stateDone
-		// Save session
-		m.session.EndedAt = time.Now()
-		m.session.CardsTotal = m.total
-		m.session.CardsCorrect = m.correct
-		m.noteSaveErr(m.store.WriteSession(m.session))
+		*m = m.Leave() // save the session
 		return nil
 	}
 	m.state = statePrompt
 	m.input.Reset()
 	m.input.Focus()
 
-	card := m.cards[m.current]
-	return tea.Batch(textinput.Blink, ui.SpeakCmd(m.tts, card.Chinese, "zh"))
+	return tea.Batch(textinput.Blink, m.sayPrompt())
 }
 
 // exactChinese grades a typed answer locally when it is exactly the word a
@@ -346,11 +374,15 @@ func exactChinese(card model.Card, answer string, mode model.DrillMode) (model.D
 	default:
 		return model.DrillResult{}, false
 	}
-	if card.Chinese == "" || strings.TrimSpace(answer) != card.Chinese {
+	if card.Chinese == "" || model.TrimAnswer(answer) != model.TrimAnswer(card.Chinese) {
 		return model.DrillResult{}, false
 	}
 	return model.DrillResult{Correct: true, Score: 5, Feedback: "完全正确！Exactly right: " + card.Chinese}, true
 }
+
+// SaveErr is the first save that failed this drill, or else a rating not
+// saved yet; nil when all were kept.
+func (m Model) SaveErr() error { return cmp.Or(m.saveErr, m.unsaved) }
 
 // noteSaveErr keeps the first failed save so the player sees it.
 func (m *Model) noteSaveErr(err error) {
@@ -358,6 +390,9 @@ func (m *Model) noteSaveErr(err error) {
 		m.saveErr = err
 	}
 }
+
+// Typing reports whether the answer box has the keyboard.
+func (m Model) Typing() bool { return m.state == statePrompt }
 
 // InputComposing reports whether the input is in Chinese composition mode.
 func (m Model) InputComposing() bool {
@@ -379,17 +414,20 @@ func (m Model) Refresh() Model {
 	m.totalAnswered = 0
 	m.encounter = nil
 	m.encounterHits = 0
+	m.combo, m.maxCombo, m.comboMsg = 0, 0, ""
 	m.state = stateModePick
 	m.modeCursor = 0
 	m.feedback = ""
+	m.gradeErr = nil
 	m.input.Reset()
 	return m
 }
 
 // Leave saves the answers given so far, when the learner leaves before
-// the deck is done: their coins, streak, bounties and misses count.
+// the deck is done: their coins, streak, bounties and misses count. They
+// are saved once; the next answers start a new session.
 func (m Model) Leave() Model {
-	if m.state == stateDone || len(m.session.Items) == 0 {
+	if len(m.session.Items) == 0 {
 		return m
 	}
 	m.session.EndedAt = time.Now()

@@ -42,6 +42,7 @@ type shadowState struct {
 }
 
 type shadowMsg struct {
+	take  int // the recording it is, against Model.takes
 	heard string
 	err   error
 }
@@ -109,18 +110,23 @@ func (m Model) updateShadow(k tea.KeyMsg) (Model, tea.Cmd) {
 		l := m.eps[m.ep].Lines[s.line]
 		d := recordFor(l.Start, l.End, len([]rune(l.Chinese)))
 		s.phase = shadowRecording
-		listen := shadowListen
+		m.takes++
+		take, listen := m.takes, shadowListen
 		return m, func() tea.Msg {
 			heard, err := listen(d)
-			return shadowMsg{heard, err}
+			return shadowMsg{take, heard, err}
 		}
 	}
 	return m, nil
 }
 
-// onShadow scores what was heard against the line.
+// onShadow scores what was heard against the line. A recording that
+// isn't the one in progress (shadowing was left while it ran) is dropped.
 func (m Model) onShadow(msg shadowMsg) Model {
 	s := &m.shadow
+	if msg.take != m.takes || m.screen != screenShadow || s.phase != shadowRecording {
+		return m
+	}
 	if msg.err != nil {
 		s.phase, m.note = shadowReadyToSay, msg.err.Error()
 		return m

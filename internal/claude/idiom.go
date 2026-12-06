@@ -2,8 +2,10 @@ package claude
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
+	"unicode"
 
 	"github.com/anthropics/anthropic-sdk-go"
 )
@@ -54,42 +56,65 @@ func (c *Client) IdiomMove(ctx context.Context, companion string, chain []string
 	if err != nil {
 		return IdiomTurn{}, fmt.Errorf("claude idiom: %w", err)
 	}
-	return ParseIdiomTurn(extractText(msg)), nil
+	text, err := replyText(msg)
+	if err != nil {
+		return IdiomTurn{}, fmt.Errorf("claude idiom: %w", err)
+	}
+	turn, judged, replied := parseIdiomTurn(text)
+	switch opening := len(chain) == 0; {
+	case opening && turn.Reply.Text == "",
+		!opening && !hint && !judged,
+		!opening && (hint || turn.Valid) && !replied:
+		return IdiomTurn{}, fmt.Errorf("claude idiom: %w", ErrNoVerdict)
+	}
+	return turn, nil
 }
 
-// ParseIdiomTurn reads the judge's lines.
-func ParseIdiomTurn(response string) IdiomTurn {
-	var t IdiomTurn
+// ErrNoVerdict is a reply in an idiom chain without the lines the move
+// needs: cut off, or not in the format asked for. It says nothing about the
+// learner's idiom, nor that the companion is stumped.
+var ErrNoVerdict = errors.New("the referee's answer couldn't be read; try again")
+
+// parseIdiomTurn reads the judge's lines: judged says whether there was a
+// yes or no, and replied whether REPLY was answered, if only with "none".
+func parseIdiomTurn(response string) (t IdiomTurn, judged, replied bool) {
 	for _, line := range strings.Split(response, "\n") {
-		key, val, ok := strings.Cut(strings.TrimSpace(line), ":")
-		if !ok {
-			continue
-		}
-		val = strings.TrimSpace(val)
-		switch strings.ToUpper(strings.TrimSpace(key)) {
+		label, val := gradeField(strings.TrimSpace(line))
+		val = strings.Trim(val, "* \t")
+		switch label {
 		case "VALID":
-			t.Valid = strings.HasPrefix(strings.ToLower(val), "y")
+			v := strings.ToLower(val)
+			t.Valid = strings.HasPrefix(v, "y")
+			judged = t.Valid || strings.HasPrefix(v, "n")
 		case "NOTE":
 			t.Note = val
 		case "PLAYED":
 			t.Played = parseIdiom(val)
 		case "REPLY":
 			t.Reply = parseIdiom(val)
+			replied = t.Reply.Text != "" || strings.HasPrefix(strings.ToLower(val), "none")
 		}
 	}
-	return t
+	return t, judged, replied
 }
 
+// splitBars splits a reply's fields on | or the full-width ｜ Claude may
+// write in a Chinese line.
+func splitBars(s string) []string {
+	return strings.Split(strings.ReplaceAll(s, "｜", "|"), "|")
+}
+
+// parseIdiom reads "idiom | pinyin | meaning", or nothing from "none".
 func parseIdiom(s string) Idiom {
-	if strings.EqualFold(strings.TrimSpace(s), "none") {
-		return Idiom{}
-	}
-	parts := strings.Split(s, "|")
+	parts := splitBars(s)
 	for i := range parts {
 		parts[i] = strings.TrimSpace(parts[i])
 	}
 	for len(parts) < 3 {
 		parts = append(parts, "")
+	}
+	if !strings.ContainsFunc(parts[0], func(r rune) bool { return unicode.Is(unicode.Han, r) }) {
+		return Idiom{}
 	}
 	return Idiom{Text: parts[0], Pinyin: parts[1], Meaning: parts[2]}
 }

@@ -3,6 +3,8 @@ package rpg
 import (
 	"testing"
 	"time"
+
+	"github.com/therealsiege/tuilaoshi/internal/model"
 )
 
 func TestTheAnswerModeFollowsHowWellTheWordIsKnown(t *testing.T) {
@@ -93,5 +95,27 @@ func TestFinishIsTheFinishingBlow(t *testing.T) {
 	}
 	if right, dmg := b.Finish(true); !right || dmg != b.Enemy.MaxHP || b.Enemy.HP != 0 || b.TotalDealt != b.Enemy.MaxHP {
 		t.Errorf("a right one takes the enemy's last HP: %v %d, enemy %d, dealt %d", right, dmg, b.Enemy.HP, b.TotalDealt)
+	}
+}
+
+// A word due again that can't be picked from four (its only other word
+// shares its meaning) is drawn far more often than a known word, which can
+// always be typed; Ask still finds the typed question every time (#597).
+func TestAskFindsTheOneQuestionThatCanBeFormed(t *testing.T) {
+	now := time.Now()
+	due := model.Card{ID: "a", Chinese: "你", English: "you", ReviewInterval: 1,
+		LastReviewed: now.AddDate(0, 0, -3), NextReview: now.AddDate(0, 0, -2)}
+	known := model.Card{ID: "b", Chinese: "您", Pinyin: "nín", English: "you (polite)", ReviewInterval: 30,
+		LastReviewed: now, NextReview: now.AddDate(0, 0, 30)}
+	deck := []model.Card{due, known}
+	b := testBattle(deck)
+	for i := range 200 {
+		q := b.Ask(deck, false)
+		if q == nil {
+			t.Fatalf("try %d: no question, though 您's pinyin can be typed", i)
+		}
+		if q.Chinese != "您" || q.Mode() != ModePinyin {
+			t.Fatalf("try %d: asked %s as %s", i, q.Chinese, q.Mode())
+		}
 	}
 }

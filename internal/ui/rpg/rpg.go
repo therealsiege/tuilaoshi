@@ -69,7 +69,7 @@ type Model struct {
 
 	// Results of this battle, saved to the wiki when it ends or the player flees.
 	session  model.Session
-	reviewed map[string]bool // cards whose correct answer has counted this battle
+	reviewed fight.Reviewed // cards this battle has rescheduled
 	saved    bool
 	saveErr  error
 	loadErr  error // why the wiki could not be read for this battle
@@ -115,6 +115,8 @@ type Model struct {
 	nightmare *journey.Boss
 	// road is set for battles fought on the road (see road.go).
 	road bool
+	// fell is set once a lost road battle has carried the pilgrim to town.
+	fell bool
 	// inner is set when fighting the week's Inner Demon (see innerdemon.go).
 	inner bool
 	// loot is the materials the last fight earned (see road.go).
@@ -156,6 +158,7 @@ func (m Model) Init() tea.Cmd {
 func (m Model) SetSize(w, h int) Model {
 	m.width = w
 	m.height = h
+	m.scene = m.scene.SetSize(w, h) // the story scene, open or not
 	return m
 }
 
@@ -215,10 +218,17 @@ func (m Model) Refresh() Model {
 	return m.openScene()
 }
 
-// Leave saves the battle's results when the player flees mid-fight.
+// Leave saves the battle's results when the player flees mid-fight. A lost
+// fight is lost all the same: on the road it carries the pilgrim to town.
 func (m Model) Leave() Model {
-	m.keepWounds()
+	lost := m.battle != nil && m.battle.IsOver() && !m.battle.PlayerWon()
+	if m.state != stateVictory && !lost { // a win kept them, and its answers healed since
+		m.keepWounds()
+	}
 	m.saveSession()
+	if lost {
+		m.carry()
+	}
 	return m
 }
 
@@ -253,8 +263,9 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		if m.state == stateBaigu && (!key.Matches(msg, m.gkeys.Back) || m.bgIn.Composing()) {
 			return m.updateBaigu(msg)
 		}
-		// Global escape: flee battle.
-		if key.Matches(msg, m.gkeys.Back) {
+		// Global escape: flee battle; while pinyin is composing, esc goes to
+		// the answer box and cancels it.
+		if key.Matches(msg, m.gkeys.Back) && !m.input.Composing() {
 			return m, ui.SwitchTo(ui.ViewMap)
 		}
 
@@ -464,6 +475,9 @@ func (m Model) nextTurn() (Model, tea.Cmd) {
 			m.state = stateDefeat
 		}
 		m.saveSession()
+		if m.state == stateDefeat {
+			m.carry() // at once, as on the phone: leaving now can't dodge it
+		}
 		return m, nil
 	}
 	// Back to player turn with a new question.

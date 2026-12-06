@@ -192,10 +192,31 @@ func (c *Core) SparEnd(duelJSON string) error {
 	if err := json.Unmarshal([]byte(duelJSON), &d); err != nil {
 		return fmt.Errorf("reading the duel: %w", err)
 	}
-	if d.Over {
-		return nil
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if d.Over || c.sparsEnded[sparKey(&d)] {
+		return nil // a move in flight finished it
 	}
+	c.sparEnded(&d)
 	return d.Finish(c.store, time.Now())
+}
+
+// errLeftSpar refuses a move on a duel that is over, or was left while
+// the referee thought (it was saved then).
+var errLeftSpar = errors.New("this duel is over; start another")
+
+// sparKey names a duel by its companion and when it started.
+func sparKey(d *campnews.Duel) string {
+	return d.With + " " + d.Session.StartedAt.Format(time.RFC3339Nano)
+}
+
+// sparEnded marks the duel saved, so neither a late move nor a late
+// SparEnd saves it again. The caller holds c.mu.
+func (c *Core) sparEnded(d *campnews.Duel) {
+	if c.sparsEnded == nil {
+		c.sparsEnded = map[string]bool{}
+	}
+	c.sparsEnded[sparKey(d)] = true
 }
 
 func readDuel(data string) (*campnews.Duel, error) {
@@ -204,7 +225,7 @@ func readDuel(data string) (*campnews.Duel, error) {
 		return nil, fmt.Errorf("reading the duel: %w", err)
 	}
 	if d.With == "" || d.Over {
-		return nil, errors.New("this duel is over; start another")
+		return nil, errLeftSpar
 	}
 	return &d, nil
 }
@@ -216,13 +237,28 @@ func (c *Core) sparMove(server, token string, d *campnews.Duel, attempt string, 
 	if err != nil {
 		return "", err
 	}
+	c.mu.Lock()
+	left := c.sparsEnded[sparKey(d)]
+	c.mu.Unlock()
+	if left {
+		return "", errLeftSpar
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	turn, err := cl.IdiomMove(ctx, d.With, d.Chain, attempt, hint)
 	if err != nil {
 		return "", err
 	}
-	if err := d.Apply(c.store, turn, attempt, hint, time.Now()); err != nil {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.sparsEnded[sparKey(d)] { // left while the referee thought: saved then
+		return "", errLeftSpar
+	}
+	err = d.Apply(c.store, turn, attempt, hint, time.Now())
+	if d.Over {
+		c.sparEnded(d)
+	}
+	if err != nil {
 		return "", err
 	}
 	data, err := json.Marshal(d)

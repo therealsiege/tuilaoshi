@@ -60,3 +60,15 @@ func TestAWeeklyLetterComesAfterAWeekOfReviews(t *testing.T) {
 		t.Errorf("a second letter the same week: %d %v", len(letters), err)
 	}
 }
+
+// Before the first letter, n says when one comes instead of doing nothing.
+func TestNBeforeTheFirstLetterSaysWhenOneComes(t *testing.T) {
+	m := dashboardFor(t, 110)
+	if m.letter != nil {
+		t.Fatalf("a letter before any week of reviews: %+v", m.letter)
+	}
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("n")})
+	if out := m.View(); m.reading || !strings.Contains(out, "Guanyin writes each Monday") {
+		t.Errorf("n before the first letter:\n%s", out)
+	}
+}

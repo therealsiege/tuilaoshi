@@ -26,7 +26,7 @@ final class ChecksTests: XCTestCase {
         XCTAssertEqual(book.tabs.map(\.english), ["Enemies", "Characters"])
         XCTAssertFalse(book.tabs[0].sets.isEmpty)
         XCTAssertTrue(book.tabs[0].sets.allSatisfy { $0.members.allSatisfy { !$0.got && $0.chinese == nil } }, "no enemy met yet")
-        let claimed = try decode(CardCollection.self, core.claimSet(0, i: 0, error: &error), error)
+        let claimed = try decode(CardCollection.self, core.claimSet(0, setID: book.tabs[0].sets[0].id, error: &error), error)
         XCTAssertEqual(claimed.noteErr, true)
         XCTAssertNotEqual(claimed.paid, true)
 

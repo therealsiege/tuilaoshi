@@ -298,7 +298,7 @@ func TestCrossingTheRegionsRiver(t *testing.T) {
 	if m.event == nil || !m.event.cross || m.pos == m.region.CrossAt {
 		t.Fatalf("stepping onto the river: event %v, at %v", m.event, m.pos)
 	}
-	m, _ = m.Update(press("2")) // the ferry
+	m, _ = m.Update(press("3")) // wait a day (the purse can't pay the ferry)
 	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if m.event != nil || m.pos != m.region.CrossAt || !m.hasCrossed() {
 		t.Fatalf("after crossing: event %v, at %v, crossed %v", m.event, m.pos, m.hasCrossed())
@@ -346,5 +346,30 @@ func TestASmallWindowShowsAWholeEvent(t *testing.T) {
 				t.Errorf("plot: a line %d wide:\n%s", lipgloss.Width(l), l)
 			}
 		}
+	}
+}
+
+func TestACollapsedMasterMeetsNoSoldierWhereHeFell(t *testing.T) {
+	m := roadWith(t, 0, 0)
+	defer func(f func() int) { encounterRoll = f }(encounterRoll)
+	encounterRoll = func() int { return 0 } // wild ground always meets a soldier
+	r := m.region
+	found := false
+	for y := 0; y < r.H && !found; y++ {
+		for x := 0; x+1 < r.W && !found; x++ {
+			wild, next := journey.Point{X: x, Y: y}, journey.Point{X: x + 1, Y: y}
+			if r.At(wild) == journey.TileWild && (r.At(next) == journey.TileWild || r.At(next) == journey.TilePath) {
+				m.pos, found = next, true
+			}
+		}
+	}
+	if !found {
+		t.Fatal("no wild cell to step into")
+	}
+	m.trail.Health[journey.Master], m.trail.Food, m.trail.Water = 5, 0, 0
+	m.trail.Pace, m.trail.Steps = "steady", 5 // the next step ends the day
+	m, cmd := m.step(-1, 0)
+	if !strings.Contains(m.note, "collapses") || cmd != nil {
+		t.Errorf("collapsed stepping into the wild: note %q, command %v", m.note, cmd != nil)
 	}
 }

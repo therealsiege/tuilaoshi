@@ -22,7 +22,8 @@ type Model struct {
 	week    [7]wiki.DailyStats
 	streak  int
 	pages   []model.Page
-	hist    history // the review log: week ahead, retention, hard words (ahead.go)
+	cards   []cardStat // every card, a vocabulary page's words one by one (cards.go)
+	hist    history    // the review log: week ahead, retention, hard words (ahead.go)
 	now     func() time.Time
 	loadErr error  // why the wiki could not be read, shown above the numbers
 	spider  spider // the web of studied words, shown with w (webview.go)
@@ -93,10 +94,11 @@ func (m Model) scrolled(page string) string {
 		return page
 	}
 	head, body := lines[:2], lines[2:]
-	room := m.height - len(head) - 1
+	room := max(m.height-len(head)-1, 0) // a window a line or two tall has room only for the title
 	top := min(m.scroll, len(body)-room)
 	more := fmt.Sprintf("  ↑↓ scroll · line %d of %d · w the web · esc back", top+1, len(body))
-	return strings.Join(append(append(head, body[top:top+room]...), ui.HelpStyle.UnsetMarginTop().Render(more)), "\n")
+	shown := append(append(head, body[top:top+room]...), ui.HelpStyle.UnsetMarginTop().Render(more))
+	return strings.Join(shown[:min(len(shown), m.height)], "\n")
 }
 
 // pair puts two boxes side by side, or one above the other when the
@@ -218,8 +220,7 @@ func (m Model) renderWeekActivity() string {
 				}
 				if level >= row {
 					line += ui.SuccessStyle.Render(bars[7]) + "  "
-				} else if level == row-1 && d.CardsReviewed > 0 {
-					frac := d.CardsReviewed * maxHeight % maxCards
+				} else if frac := d.CardsReviewed * maxHeight % maxCards; level == row-1 && frac > 0 {
 					barIdx := frac * 7 / maxCards
 					if barIdx > 7 {
 						barIdx = 7
@@ -232,12 +233,10 @@ func (m Model) renderWeekActivity() string {
 			lines = append(lines, line)
 		}
 
-		// Day labels
+		// Day labels, each from the day its counts are
 		dayLine := "  "
-		now := time.Now()
-		for i := 0; i < 7; i++ {
-			day := now.AddDate(0, 0, i-6)
-			dayLine += day.Format("Mo") + " "
+		for _, d := range m.week {
+			dayLine += weekday(d.Date) + " "
 		}
 		lines = append(lines, ui.MutedStyle.Render(dayLine))
 
@@ -250,6 +249,16 @@ func (m Model) renderWeekActivity() string {
 	}
 
 	return lipgloss.JoinVertical(lipgloss.Left, lines...)
+}
+
+// weekday labels a day such as "2026-12-04" by its weekday in two letters,
+// "Fr"; a date it can't read is left blank.
+func weekday(date string) string {
+	day, err := time.Parse(time.DateOnly, date)
+	if err != nil {
+		return "  "
+	}
+	return day.Format("Mon")[:2]
 }
 
 func (m Model) renderSRSDistribution() string {
@@ -268,13 +277,8 @@ func (m Model) renderSRSDistribution() string {
 	}
 	bucketOrder := []string{"1d", "2-3d", "4-7d", "8-14d", "15-30d", "30d+"}
 
-	for _, p := range m.pages {
-		switch p.Type {
-		case "character", "vocabulary", "grammar":
-		default:
-			continue
-		}
-		iv := p.ReviewInterval
+	for _, c := range m.cards {
+		iv := c.interval
 		if iv <= 0 {
 			continue
 		}
@@ -294,9 +298,13 @@ func (m Model) renderSRSDistribution() string {
 		}
 	}
 
+	peak := 0
+	for _, n := range buckets {
+		peak = max(peak, n)
+	}
 	for _, name := range bucketOrder {
 		count := buckets[name]
-		lines = append(lines, fmt.Sprintf("  %-7s %s %d", name, miniBar(count, 15), count))
+		lines = append(lines, fmt.Sprintf("  %-7s %s %d", name, scaledBar(count, peak, 12), count)) // room for 5 digits
 	}
 
 	return lipgloss.JoinVertical(lipgloss.Left, lines...)
@@ -308,11 +316,8 @@ func (m Model) renderMasteryLevels() string {
 	lines = append(lines, "")
 
 	levels := map[string]int{}
-	for _, p := range m.pages {
-		switch p.Type {
-		case "character", "vocabulary", "grammar":
-			levels[reviewLevel(p.ReviewInterval)]++
-		}
+	for _, c := range m.cards {
+		levels[reviewLevel(c.interval)]++
 	}
 
 	styles := map[string]lipgloss.Style{
@@ -323,9 +328,10 @@ func (m Model) renderMasteryLevels() string {
 		"Long-term": lipgloss.NewStyle().Foreground(lipgloss.Color("#61AFEF")),
 	}
 
-	total := 0
+	total, peak := 0, 0
 	for _, c := range levels {
 		total += c
+		peak = max(peak, c)
 	}
 
 	for _, name := range levelOrder {
@@ -335,7 +341,7 @@ func (m Model) renderMasteryLevels() string {
 			pct = fmt.Sprintf(" (%d%%)", count*100/total)
 		}
 		label := styles[name].Render(fmt.Sprintf("  %-10s", name))
-		lines = append(lines, fmt.Sprintf("%s %s %d%s", label, miniBar(count, 15), count, ui.MutedStyle.Render(pct)))
+		lines = append(lines, fmt.Sprintf("%s %s %d%s", label, scaledBar(count, peak, 12), count, ui.MutedStyle.Render(pct)))
 	}
 
 	// "Mastered" means one thing across the app: the journey's rule.
@@ -396,14 +402,24 @@ func (m Model) renderStreak() string {
 }
 
 // miniBar renders a small horizontal bar for distribution displays.
-func miniBar(count, maxWidth int) string {
-	if count == 0 {
-		return ui.MutedStyle.Render(strings.Repeat("░", 1))
+// scaledBar draws count against the biggest of its box, peak, so the bars
+// tell buckets apart however many cards there are; a count above 0 always
+// shows at least one cell.
+func scaledBar(count, peak, maxWidth int) string {
+	width := 0
+	if peak > 0 {
+		width = count * maxWidth / peak
 	}
-	// Scale: use log-ish scaling for visual clarity
-	width := count
-	if width > maxWidth {
-		width = maxWidth
+	if count > 0 {
+		width = max(width, 1)
+	}
+	return miniBar(width, maxWidth)
+}
+
+func miniBar(count, maxWidth int) string {
+	width := min(count, maxWidth)
+	if width <= 0 {
+		return ui.MutedStyle.Render(strings.Repeat("░", maxWidth)) // as wide as the rest, so the counts line up
 	}
 	return ui.SuccessStyle.Render(strings.Repeat("█", width)) +
 		ui.MutedStyle.Render(strings.Repeat("░", maxWidth-width))
@@ -413,6 +429,7 @@ func miniBar(count, maxWidth int) string {
 func (m Model) SetSize(w, h int) Model {
 	m.width = w
 	m.height = h
+	m.scroll = min(m.scroll, m.lastScroll()) // a taller window has less to scroll
 	return m
 }
 
@@ -424,9 +441,12 @@ func (m Model) Refresh() Model {
 	m.streak = m.store.Streak()
 	m.week = m.store.WeekStats()
 	m.pages, pagesErr = m.store.ListPages()
+	cards, cardsErr := m.store.DrillableCardsOf(m.pages)
+	scheduled, schedErr := m.store.Scheduled()
+	m.cards = cardStats(m.pages, cards, scheduled)
 	var histErr error
 	m.hist, histErr = loadHistory(m.store, m.now())
-	m.loadErr = errors.Join(statsErr, pagesErr, histErr)
+	m.loadErr = errors.Join(statsErr, pagesErr, cardsErr, schedErr, histErr)
 	if m.spider.on {
 		m = m.loadWeb()
 	}

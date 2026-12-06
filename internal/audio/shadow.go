@@ -25,6 +25,8 @@ const whisperPrompt = "以下是普通话的句子。"
 
 // WhisperModel returns the whisper.cpp model to use, or "" when none is
 // installed. Larger models are preferred: they hear Mandarin far better.
+// English-only models (ggml-medium.en.bin) are skipped: they ignore the
+// language and write what they hear as English.
 func WhisperModel() string {
 	if m := os.Getenv(WhisperModelEnv); m != "" {
 		return m
@@ -33,8 +35,17 @@ func WhisperModel() string {
 	if err != nil {
 		return ""
 	}
-	found, err := filepath.Glob(filepath.Join(home, ".local", "share", "whisper", "ggml-*.bin"))
-	if err != nil || len(found) == 0 {
+	all, err := filepath.Glob(filepath.Join(home, ".local", "share", "whisper", "ggml-*.bin"))
+	if err != nil {
+		return ""
+	}
+	var found []string
+	for _, p := range all {
+		if !strings.Contains(filepath.Base(p), ".en") { // English only: can't hear Mandarin
+			found = append(found, p)
+		}
+	}
+	if len(found) == 0 {
 		return ""
 	}
 	rank := func(p string) int {

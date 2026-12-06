@@ -33,6 +33,7 @@ func (m Model) WithGazette(c *claude.Client) Model {
 
 // gazetteMsg is an issue written by Claude.
 type gazetteMsg struct {
+	ask     int // which ask it answers (Model.gazetteAsks)
 	week    string
 	zh, en  string
 	err     error
@@ -68,16 +69,22 @@ func (m Model) openGazette() (Model, tea.Cmd) {
 	if m.writer == nil {
 		return m.printGazette(clerk), nil
 	}
+	m.gazetteAsks++
 	m.printing, m.note = true, "The court gazette is being printed…"
-	write, prompt := m.writer, facts.Prompt(week)
+	write, prompt, ask := m.writer, facts.Prompt(week), m.gazetteAsks
 	return m, func() tea.Msg {
 		zh, en, err := write(context.Background(), prompt)
-		return gazetteMsg{week: week, zh: zh, en: en, err: err, byClerk: clerk}
+		return gazetteMsg{ask: ask, week: week, zh: zh, en: en, err: err, byClerk: clerk}
 	}
 }
 
-// onGazette keeps Claude's issue, or the clerk's when Claude failed.
+// onGazette keeps Claude's issue, or the clerk's when Claude failed. A reply
+// to an earlier ask (camp refreshed and u asked again) is dropped, so it
+// doesn't replace the issue being read.
 func (m Model) onGazette(msg gazetteMsg) Model {
+	if msg.ask != m.gazetteAsks {
+		return m
+	}
 	m.printing, m.note = false, ""
 	if msg.err != nil {
 		m = m.printGazette(msg.byClerk)

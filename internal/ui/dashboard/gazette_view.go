@@ -18,9 +18,12 @@ func (m Model) updateGazette(k tea.KeyMsg) Model {
 	case k.String() == "e":
 		m.gazetteEN, m.gazetteTop = !m.gazetteEN, 0
 	case key.Matches(k, m.gkeys.Up):
-		m.gazetteTop = max(m.gazetteTop-1, 0)
+		_, _, last, _ := m.gazettePage() // a window grown since keeps a smaller end
+		m.gazetteTop = max(min(m.gazetteTop, last)-1, 0)
 	case key.Matches(k, m.gkeys.Down):
-		m.gazetteTop++
+		if _, _, last, _ := m.gazettePage(); m.gazetteTop < last {
+			m.gazetteTop++
+		}
 	}
 	return m
 }
@@ -50,6 +53,40 @@ func (m Model) bodyWidth() int {
 	return 76
 }
 
+// gazetteNote is the note under the issue, wrapped to the window.
+func (m Model) gazetteNote() string {
+	var foot strings.Builder
+	if m.note != "" {
+		for _, l := range ui.WrapDisplay(m.note, m.bodyWidth()) {
+			foot.WriteString(ui.WarningStyle.Render("  "+l) + "\n")
+		}
+	}
+	return foot.String()
+}
+
+// gazettePage is what of the issue the window holds: its lines, and
+// rows for them, at least one line and the "for more" row. last is the
+// furthest it scrolls, 0 when it doesn't; split says only one language
+// fits at a time.
+func (m Model) gazettePage() (body []string, room, last int, split bool) {
+	zh, en := m.gazetteBody()
+	body = append(append(append([]string{}, zh...), ""), en...)
+	room = 1 << 30
+	if m.height > 0 {
+		room = max(m.height-4-strings.Count(m.gazetteNote(), "\n"), 2)
+	}
+	if len(body) > room {
+		body, split = zh, true
+		if m.gazetteEN {
+			body = en
+		}
+		if len(body) > room {
+			last = len(body) - room + 1
+		}
+	}
+	return body, room, last, split
+}
+
 // gazetteView is the open issue, with its English below when the window
 // holds both, else one at a time (e swaps) and scrolled with ↑↓.
 func (m Model) gazetteView() string {
@@ -59,30 +96,16 @@ func (m Model) gazetteView() string {
 		head.WriteString(ui.MutedStyle.Render(" · set by the clerk"))
 	}
 	head.WriteString("\n\n")
-	var foot strings.Builder
-	zh, en := m.gazetteBody()
-	if m.note != "" {
-		for _, l := range ui.WrapDisplay(m.note, m.bodyWidth()) {
-			foot.WriteString(ui.WarningStyle.Render("  "+l) + "\n")
-		}
-	}
-	body := append(append(append([]string{}, zh...), ""), en...)
+	foot := m.gazetteNote()
+	body, room, last, split := m.gazettePage()
 	help := "  ctrl+r hear it · enter or esc back to camp"
-	room := 1 << 30
-	if m.height > 0 {
-		room = m.height - 4 - strings.Count(foot.String(), "\n")
-	}
-	if len(body) > room {
-		body = zh
-		if m.gazetteEN {
-			body = en
-		}
+	if split {
 		help = "  ctrl+r hear it · e English/中文 · enter or esc back to camp"
-		if len(body) > room {
-			top := min(m.gazetteTop, len(body)-room+1)
-			body = append(body[top:top+room-1], ui.MutedStyle.Render("  … ↑↓ for more"))
-			help = "  ctrl+r hear it · e English/中文 · ↑↓ scroll · esc back"
-		}
 	}
-	return head.String() + strings.Join(body, "\n") + "\n\n" + foot.String() + ui.HelpStyle.UnsetMarginTop().Render(help)
+	if last > 0 {
+		top := min(m.gazetteTop, last)
+		body = append(body[top:top+room-1], ui.MutedStyle.Render("  … ↑↓ for more"))
+		help = "  ctrl+r hear it · e English/中文 · ↑↓ scroll · esc back"
+	}
+	return head.String() + strings.Join(body, "\n") + "\n\n" + foot + ui.HelpStyle.UnsetMarginTop().Render(help)
 }

@@ -226,7 +226,11 @@ func (m Model) viewDefeat() string {
 	fmt.Fprintf(&b, "  XP Earned:       %d\n", m.battle.XPEarned)
 	b.WriteString(m.renderSaveStatus())
 	b.WriteString("\n")
-	b.WriteString(ui.HelpStyle.Render("  enter/space try again  |  esc back"))
+	help := "  enter/space try again  |  esc back"
+	if m.road {
+		help = "  enter/space wake in the last town"
+	}
+	b.WriteString(ui.HelpStyle.Render(help))
 
 	return b.String()
 }
@@ -382,9 +386,7 @@ func (m Model) renderStakes() string {
 		}
 		b.WriteString(m.renderBaiguIntro())
 		if journey.SceneFor(m.stage.Number) == nil {
-			for _, line := range strings.Split(ui.WrapText(m.stage.Desc, 70), "\n") {
-				b.WriteString(ui.MutedStyle.Render("  "+line) + "\n")
-			}
+			b.WriteString(ui.MutedStyle.Render(ui.WrapIndent(m.stage.Desc, m.width)) + "\n")
 		}
 		if m.lastFoe() {
 			b.WriteString(ui.WarningStyle.Render("  Win to clear this tribulation."))

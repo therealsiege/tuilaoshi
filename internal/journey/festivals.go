@@ -49,8 +49,16 @@ func (o Occasion) On(now time.Time) bool {
 	return !day.Before(o.Date.AddDate(0, 0, -o.WindowBefore)) && !day.After(o.Date.AddDate(0, 0, o.WindowAfter))
 }
 
-// DaysUntil counts days from now's day to the occasion's date.
-func (o Occasion) DaysUntil(now time.Time) int { return int(o.Date.Sub(dayOf(now)).Hours() / 24) }
+// DaysUntil counts days from now's day to the occasion's date. It counts
+// calendar days, so a day of 23 or 25 hours at a change of clocks is a day.
+func (o Occasion) DaysUntil(now time.Time) int {
+	return int(civilDay(o.Date).Sub(civilDay(now)).Hours() / 24)
+}
+
+// civilDay is t's calendar date as a UTC midnight, where every day is 24 hours.
+func civilDay(t time.Time) time.Time {
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+}
 
 func dayOf(t time.Time) time.Time {
 	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.Local)

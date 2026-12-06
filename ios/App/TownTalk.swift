@@ -51,8 +51,7 @@ struct HaggleScreen: View {
     @Environment(Engine.self) private var engine
     @Environment(Account.self) private var account
     @State private var haggle: HaggleState?
-    @State private var waiting = false
-    @State private var trouble: String?
+    @State private var action = TownAction()
 
     var body: some View {
         List {
@@ -65,38 +64,36 @@ struct HaggleScreen: View {
                             ChineseText(text: "慢走！")
                         } else {
                             if h.roundsLeft > 0 {
-                                SayBox(prompt: "Bargain in Chinese", busy: waiting ? "The merchant strokes his beard…" : nil) { await say($0, via: s) }
+                                SayBox(prompt: "Bargain in Chinese", busy: action.busy ? "The merchant strokes his beard…" : nil) { await say($0, via: s) }
                             }
-                            Button("Buy at \(h.price) 铜钱") { Task { await buy() } }.disabled(waiting)
+                            Button("Buy at \(h.price) 铜钱") { Task { await buy() } }.disabled(action.busy)
                         }
                         if let note = h.note { Text(note).foregroundStyle(Theme.ochre) }
                     } footer: {
                         Text(h.bought ? "" : "\(h.roundsLeft) \(h.roundsLeft == 1 ? "round" : "rounds") of bargaining left.")
                     }
-                } else if trouble == nil {
+                } else if action.error == nil {
                     ProgressView()
                 }
             } else {
                 Text(ClaudeTrouble.signedOut("Haggling with the merchant, played by Claude,")).foregroundStyle(.secondary)
             }
-            if let trouble { Text(trouble).foregroundStyle(Theme.cinnabar).accessibilityIdentifier("claude.trouble") }
+            if let trouble = action.error { Text(trouble).foregroundStyle(Theme.cinnabar).accessibilityIdentifier("claude.trouble") }
         }
         .navigationTitle("讨价还价 Haggling")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             guard let s = account.claude else { return }
-            do { haggle = try await engine.startHaggle(town, via: s) } catch { trouble = ClaudeTrouble.explain(error) }
+            await action.run(explain: ClaudeTrouble.explain) { haggle = try await engine.startHaggle(town, via: s) }
         }
     }
 
     private func say(_ said: String, via s: ClaudeSession) async {
-        waiting = true
-        defer { waiting = false }
-        do { haggle = try await engine.haggleSay(town, said, via: s); trouble = nil } catch { trouble = ClaudeTrouble.explain(error) }
+        await action.run(explain: ClaudeTrouble.explain) { haggle = try await engine.haggleSay(town, said, via: s) }
     }
 
     private func buy() async {
-        do { haggle = try await engine.haggleBuy(town) } catch { trouble = error.localizedDescription }
+        await action.run { haggle = try await engine.haggleBuy(town) }
     }
 }
 
@@ -109,8 +106,7 @@ struct ErrandScreen: View {
     @Environment(Account.self) private var account
     @State private var errand: ErrandState?
     @State private var started = false
-    @State private var waiting = false
-    @State private var trouble: String?
+    @State private var action = TownAction()
 
     var body: some View {
         List {
@@ -130,10 +126,11 @@ struct ErrandScreen: View {
                     Section {
                         if e.finished == true {
                             Text("任务完成！\(name) thanks you: +\(e.reward ?? 0) 铜钱, and the party's spirits lift.").foregroundStyle(Theme.jade)
+                            if let unsaved = e.unsaved { Text(unsaved).foregroundStyle(Theme.cinnabar) }
                         } else if e.over == true {
                             Text("\(name) has someone else to see to. The errand is left undone; try another tomorrow.").foregroundStyle(Theme.ochre)
                         } else {
-                            SayBox(prompt: "Say it in Chinese", busy: waiting ? "\(name) thinks…" : nil) { await say($0, via: s) }
+                            SayBox(prompt: "Say it in Chinese", busy: action.busy ? "\(name) thinks…" : nil) { await say($0, via: s) }
                         }
                     } footer: {
                         if e.over != true { Text("\(e.turnsLeft ?? 0) things left to say before \(name) moves on.") }
@@ -143,27 +140,27 @@ struct ErrandScreen: View {
                         Text("Someone in town needs an errand done. Starting it spends today's errand here.").foregroundStyle(.secondary)
                         Button("Start the errand") { Task { await start(via: s) } }
                     }
-                } else if trouble == nil {
+                } else if action.error == nil {
                     ProgressView()
                 }
             } else {
                 Text(ClaudeTrouble.signedOut("Errands, with a townsperson played by Claude,")).foregroundStyle(.secondary)
             }
-            if let trouble { Text(trouble).foregroundStyle(Theme.cinnabar).accessibilityIdentifier("claude.trouble") }
+            if let trouble = action.error { Text(trouble).foregroundStyle(Theme.cinnabar).accessibilityIdentifier("claude.trouble") }
         }
         .navigationTitle("任务 An errand")
         .navigationBarTitleDisplayMode(.inline)
     }
 
     private func start(via s: ClaudeSession) async {
-        started = true
-        do { errand = try await engine.startErrand(town, via: s) } catch { started = false; trouble = ClaudeTrouble.explain(error) }
+        await action.run(explain: ClaudeTrouble.explain) {
+            started = true
+            do { errand = try await engine.startErrand(town, via: s) } catch { started = false; throw error }
+        }
     }
 
     private func say(_ said: String, via s: ClaudeSession) async {
-        waiting = true
-        defer { waiting = false }
-        do { errand = try await engine.errandSay(town, said, via: s); trouble = nil } catch { trouble = ClaudeTrouble.explain(error) }
+        await action.run(explain: ClaudeTrouble.explain) { errand = try await engine.errandSay(town, said, via: s) }
     }
 }
 
@@ -176,9 +173,10 @@ struct RumourScreen: View {
     @Environment(Account.self) private var account
     @State private var rumour: RumourState?
     @State private var who = 0
-    @State private var waiting = false
     @State private var english = false
-    @State private var trouble: String?
+    @State private var action = TownAction()
+    @State private var fighting: BattleStart?
+    @State private var fought = false
 
     var body: some View {
         List {
@@ -211,33 +209,40 @@ struct RumourScreen: View {
                                 if english, let en = x.english { Text(en).font(.caption).foregroundStyle(.secondary) }
                             }
                             if r.questionsLeft > 0 {
-                                SayBox(prompt: "问\(v.name) Ask in Chinese", busy: waiting ? "\(v.name) thinks…" : nil) { await ask($0, via: s) }
+                                SayBox(prompt: "问\(v.name) Ask in Chinese", busy: action.busy ? "\(v.name) thinks…" : nil) { await ask($0, via: s) }
                             }
                         } footer: {
                             Text("\(r.questionsLeft) \(r.questionsLeft == 1 ? "question" : "questions") left across all three.")
                         }
                         Section("Which one is the demon?") {
                             ForEach(villagers.indices, id: \.self) { i in
-                                Button("Accuse \(villagers[i].name)") { Task { await accuse(i) } }.disabled(waiting)
+                                Button("Accuse \(villagers[i].name)") { Task { await accuse(i) } }.disabled(action.busy)
                             }
                         }
                     }
-                } else if trouble == nil {
+                } else if action.error == nil {
                     ProgressView()
                 }
             } else {
                 Text(ClaudeTrouble.signedOut("Questioning villagers, played by Claude,")).foregroundStyle(.secondary)
             }
-            if let trouble { Text(trouble).foregroundStyle(Theme.cinnabar).accessibilityIdentifier("claude.trouble") }
+            if let trouble = action.error { Text(trouble).foregroundStyle(Theme.cinnabar).accessibilityIdentifier("claude.trouble") }
         }
         .navigationTitle("火眼金睛 Fiery Eyes")
         .navigationBarTitleDisplayMode(.inline)
+        .fullScreenCover(item: $fighting) { start in
+            BattleView(start: start, began: { fought = true }) {
+                fighting = nil
+                await engine.refresh()
+            }
+            .environment(engine)
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { Toggle("English", isOn: $english).toggleStyle(.button) }
         }
         .task {
             guard let s = account.claude else { return }
-            do { rumour = try await engine.openRumour(town, via: s) } catch { trouble = ClaudeTrouble.explain(error) }
+            await action.run(explain: ClaudeTrouble.explain) { rumour = try await engine.openRumour(town, via: s) }
         }
     }
 
@@ -254,21 +259,25 @@ struct RumourScreen: View {
             ChineseText(text: v.flaw, size: 17)
             Text(v.flawEnglish).font(.caption).foregroundStyle(.secondary)
             if let foe = v.foe {
-                Text("It shows its true form, \(foe) \(v.foeEnglish ?? ""), and flees into the wild before you can fight it.")
-                    .foregroundStyle(Theme.cinnabar)
+                if fought {
+                    Text("You fought \(foe), its true form.").foregroundStyle(.secondary)
+                } else {
+                    Text("It shows its true form, \(foe) \(v.foeEnglish ?? "")!").foregroundStyle(Theme.cinnabar)
+                    Button("Fight \(foe)") { fighting = .unmasked(town) }
+                        .accessibilityIdentifier("rumour.fight")
+                }
             } else if v.core {
                 Text("It flees unmasked, dropping a demon core (妖丹).").foregroundStyle(Theme.jade)
             }
+            if let unsaved = v.unsaved { Text(unsaved).foregroundStyle(Theme.cinnabar) }
         }
     }
 
     private func ask(_ q: String, via s: ClaudeSession) async {
-        waiting = true
-        defer { waiting = false }
-        do { rumour = try await engine.askVillager(town, who, q, via: s); trouble = nil } catch { trouble = ClaudeTrouble.explain(error) }
+        await action.run(explain: ClaudeTrouble.explain) { rumour = try await engine.askVillager(town, who, q, via: s) }
     }
 
     private func accuse(_ i: Int) async {
-        do { rumour = try await engine.accuse(town, i) } catch { trouble = error.localizedDescription }
+        await action.run { rumour = try await engine.accuse(town, i) }
     }
 }

@@ -76,8 +76,8 @@ func SplitReply(reply string) (chinese, english string) {
 	var zh []string
 	for _, line := range strings.Split(strings.TrimSpace(reply), "\n") {
 		line = strings.TrimSpace(line)
-		if v, ok := strings.CutPrefix(line, "EN:"); ok {
-			english = strings.TrimSpace(v)
+		if v, ok := ReplyField(line, "EN"); ok {
+			english = v
 		} else if line != "" {
 			zh = append(zh, line)
 		}

@@ -67,6 +67,9 @@ func (m Model) View() string {
 	if m.note != "" {
 		b.WriteString(ui.WarningStyle.Render("  "+m.note) + "\n")
 	}
+	if m.unsaved != nil {
+		b.WriteString(ui.ErrorStyle.Render(ui.WrapIndent("Could not save progress: "+m.unsaved.Error(), m.width)) + "\n")
+	}
 	b.WriteString(ui.HelpStyle.Render("  arrows walk · enter act · p pace · f rations · r rest a day · c camp · ? help"))
 	return b.String()
 }

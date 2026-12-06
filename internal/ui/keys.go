@@ -98,6 +98,12 @@ const (
 // InnerDemonMsg asks the app to start the fight with the week's Inner Demon.
 type InnerDemonMsg struct{}
 
+// Reply is an answer from Claude to the screen that asked for it. The app
+// gives it to that screen even when another is in view.
+type Reply interface {
+	ReplyTo() View
+}
+
 // SwitchViewMsg tells the app to change views.
 type SwitchViewMsg struct {
 	Target View

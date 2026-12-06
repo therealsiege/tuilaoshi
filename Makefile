@@ -1,4 +1,4 @@
-.PHONY: build run test fmt check lint golden recordings launcher demonart freqlist proofsheet sweep reminder reminder-off ios ios-core ios-test ios-archive clean
+.PHONY: build run test fmt check lint golden recordings launcher demonart freqlist proofsheet contentcheck sweep reminder reminder-off ios ios-core ios-test ios-archive clean
 
 GOLANGCI_LINT = go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0
 
@@ -95,6 +95,11 @@ sweep:
 # make proofsheet OUT="$$HOME/Desktop/proofsheet.md".
 proofsheet:
 	go run ./cmd/proofsheet -out "$(OUT)"
+
+# Check the game's content files: unknown keys, missing English or pinyin,
+# traditional characters, pinyin format, duplicate ids (cmd/contentcheck).
+contentcheck:
+	go run ./cmd/contentcheck
 
 demonart:
 	zsh -c 'source ~/.config/tuilaoshi/env 2>/dev/null; go run ./cmd/demonart $(ARGS)'

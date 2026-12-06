@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/therealsiege/tuilaoshi/internal/claude"
 	"github.com/therealsiege/tuilaoshi/internal/ui"
@@ -52,7 +53,7 @@ func (m Model) menuView() string {
 		detail := ""
 		switch c {
 		case choiceContinue:
-			detail = m.saves[0].Name + " · " + describe(m.saves[0], m.now())
+			detail = ansi.Truncate(m.saves[0].Name, nameWidth, "…") + " · " + describe(m.saves[0], m.now())
 		case choiceLoad:
 			detail = fmt.Sprintf("%d saved", len(m.saves))
 		case choiceNew:
@@ -74,7 +75,7 @@ func (m Model) loadView() string {
 	var b strings.Builder
 	b.WriteString(ui.SubtitleStyle.Render("      Saved journeys") + "\n\n")
 	for i, s := range m.saves {
-		line := lipgloss.NewStyle().Width(24).Render(s.Name) + "  " + ui.MutedStyle.Render(describe(s, m.now()))
+		line := nameCell(s.Name) + "  " + ui.MutedStyle.Render(describe(s, m.now()))
 		if i == m.pick {
 			line = ui.SelectedStyle.UnsetPadding().UnsetMargins().Render("▸ ") + line
 		} else {
@@ -109,4 +110,15 @@ func ago(t, now time.Time) string {
 		return fmt.Sprintf("%d h ago", int(d.Hours()))
 	}
 	return t.Format("2 Jan")
+}
+
+// nameWidth is the columns a journey's name takes in the saved list.
+const nameWidth = 24
+
+// nameCell is a journey's name in nameWidth columns, cut with an ellipsis
+// when it is wider (a Chinese character takes two), so every save is one
+// line.
+func nameCell(name string) string {
+	name = ansi.Truncate(name, nameWidth, "…")
+	return name + strings.Repeat(" ", max(nameWidth-lipgloss.Width(name), 0))
 }

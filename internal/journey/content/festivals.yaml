@@ -46,7 +46,7 @@
     - {chinese: 准备, pinyin: zhǔnbèi, meaning: to prepare}
     - {chinese: 过年, pinyin: guònián, meaning: to celebrate the New Year}
     - {chinese: 寺庙, pinyin: sìmiào, meaning: temple}
-    - {chinese: 煮, pinyin: zhǔ, meaning: to boil, to cook}
+    - {chinese: 煮, pinyin: zhǔ, meaning: "to boil, to cook"}
     - {chinese: 甜, pinyin: tián, meaning: sweet}
   text: |
     腊八节在农历十二月初八。
@@ -100,7 +100,7 @@
     - {chinese: 灯笼, pinyin: dēnglong, meaning: lantern}
     - {chinese: 猜, pinyin: cāi, meaning: to guess}
     - {chinese: 灯谜, pinyin: dēngmí, meaning: lantern riddle}
-    - {chinese: 热闹, pinyin: rènao, meaning: lively, bustling}
+    - {chinese: 热闹, pinyin: rènao, meaning: "lively, bustling"}
     - {chinese: 月圆, pinyin: yuè yuán, meaning: full moon}
     - {chinese: 正月, pinyin: zhēngyuè, meaning: first lunar month}
     - {chinese: 街上, pinyin: jiē shang, meaning: in the street}
@@ -155,7 +155,7 @@
     - {chinese: 端午节, pinyin: Duānwǔ jié, meaning: Dragon Boat Festival}
     - {chinese: 粽子, pinyin: zòngzi, meaning: sticky rice dumpling in leaves}
     - {chinese: 龙舟, pinyin: lóngzhōu, meaning: dragon boat}
-    - {chinese: 比赛, pinyin: bǐsài, meaning: race, competition}
+    - {chinese: 比赛, pinyin: bǐsài, meaning: "race, competition"}
     - {chinese: 诗人, pinyin: shīrén, meaning: poet}
     - {chinese: 纪念, pinyin: jìniàn, meaning: to commemorate}
     - {chinese: 包, pinyin: bāo, meaning: to wrap}
@@ -209,9 +209,9 @@
     - {chinese: 中秋节, pinyin: Zhōngqiū jié, meaning: Mid-Autumn Festival}
     - {chinese: 月饼, pinyin: yuèbing, meaning: mooncake}
     - {chinese: 赏月, pinyin: shǎng yuè, meaning: to admire the moon}
-    - {chinese: 嫦娥, pinyin: Cháng'é, meaning: Chang'e, the moon goddess}
-    - {chinese: 圆, pinyin: yuán, meaning: round, full}
-    - {chinese: 思念, pinyin: sīniàn, meaning: to miss, long for}
+    - {chinese: 嫦娥, pinyin: Cháng'é, meaning: "Chang'e, the moon goddess"}
+    - {chinese: 圆, pinyin: yuán, meaning: "round, full"}
+    - {chinese: 思念, pinyin: sīniàn, meaning: "to miss, long for"}
     - {chinese: 家乡, pinyin: jiāxiāng, meaning: hometown}
     - {chinese: 团圆, pinyin: tuányuán, meaning: (family) reunion}
   text: |
@@ -238,7 +238,7 @@
     - {chinese: 菊花, pinyin: júhuā, meaning: chrysanthemum}
     - {chinese: 老人, pinyin: lǎorén, meaning: the elderly}
     - {chinese: 尊敬, pinyin: zūnjìng, meaning: to respect}
-    - {chinese: 健康, pinyin: jiànkāng, meaning: healthy, health}
+    - {chinese: 健康, pinyin: jiànkāng, meaning: "healthy, health"}
     - {chinese: 爬山, pinyin: páshān, meaning: to climb a mountain}
     - {chinese: 秋天, pinyin: qiūtiān, meaning: autumn}
   text: |

@@ -22,6 +22,7 @@ type haggling struct {
 }
 
 type haggleMsg struct {
+	of    *haggling // the haggle it answers
 	reply string
 	err   error
 }
@@ -65,7 +66,7 @@ func (m Model) updateHaggle(k tea.KeyMsg) (Model, tea.Cmd) {
 		talker := m.talker
 		return m, func() tea.Msg {
 			reply, err := talker(context.Background(), system, history, said)
-			return haggleMsg{reply, err}
+			return haggleMsg{h, reply, err}
 		}
 	}
 	var cmd tea.Cmd
@@ -76,15 +77,21 @@ func (m Model) updateHaggle(k tea.KeyMsg) (Model, tea.Cmd) {
 // onHaggle takes the merchant's answer.
 func (m Model) onHaggle(msg haggleMsg) Model {
 	h := m.haggle
-	if h == nil {
-		return m
+	if h == nil || msg.of != h || !h.waiting {
+		return m // that haggle was left, or its answer already came
 	}
 	h.waiting = false
+	if h.Bought {
+		return m // bought at the price on offer before he answered
+	}
 	if msg.err != nil {
+		h.Unsay() // a failed call costs nothing
 		m.note = "Couldn't reach Claude: " + msg.err.Error()
 		return m
 	}
-	h.Hear(msg.reply)
+	if err := h.Hear(msg.reply); err != nil {
+		m.note = "Couldn't hear the merchant: " + err.Error()
+	}
 	return m
 }
 

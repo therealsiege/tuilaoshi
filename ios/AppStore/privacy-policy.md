@@ -1,13 +1,14 @@
 # TuiLaoShi privacy policy
 
-Effective 28 November 2026.
+Effective 3 December 2026.
 
 TuiLaoShi (推老师) is a Mandarin study game for iPhone and Mac, made by Clint Johnson. This policy says what the game and its server (tuilaoshi.vercel.app) keep about you, and why.
 
 ## In short
 
-- The game works without an account. Until you sign in, nothing leaves your device.
-- If you sign in with Apple, the server keeps your Apple user id and your study progress, so your devices can share it.
+- The game works without an account. Until you sign in, nothing reaches the server.
+- If you sign in with Apple, the server keeps your Apple user id and your study progress, so your devices can share it. An invited account's email may be kept too.
+- Some features use Claude, Anthropic's AI model. Using one sends what you wrote to Anthropic.
 - There are no ads, no analytics and no tracking. Nothing is sold or shared for marketing.
 
 ## What stays on your device
@@ -25,7 +26,9 @@ Your study progress (review schedules, answers, saves and settings) is kept in t
 
 ## Claude
 
-Some features of the game (on the Mac today) ask Claude, Anthropic's AI model, to write or grade text. The game sends those requests through its server so that its API key stays private. The server passes your prompt to Anthropic and streams the reply back to you. It does not store or log the prompt or the reply. Anthropic processes them under its commercial API terms. The iPhone app does not send anything to Claude yet.
+Some features of the game ask Claude, Anthropic's AI model, to write, to grade an answer or to hold a talk. A request holds what you wrote or the talk so far, and the study words and game details the feature needs. The game adds no name, email address or Apple user id to it. Anthropic processes requests under its commercial API terms.
+
+On the iPhone these features are for invited accounts and stay off until you turn on "Let Claude read what you write" in Settings. You can turn it off again there. The game sends the requests through its server so that the server's API key stays private. The server passes your prompt to Anthropic and streams the reply back to you. It does not store or log the prompt or the reply. The Mac game uses an Anthropic API key of your own and sends its requests straight to Anthropic.
 
 ## Who else handles your data
 
@@ -38,7 +41,7 @@ Nothing is shared with anyone else, and nothing is sold.
 
 ## How long it is kept
 
-Your study progress and account id are kept until you delete your account. You can do that in the app (Settings, Account and sync, Delete account), which removes your progress, any recorded email and the counts, or ask through the support page below. Pairing codes are deleted a day after they expire. Signing out removes the session from your device; it does not delete what the server holds.
+Your study progress, any recorded email and the counts are kept until you delete your account. You can do that in the app (Settings, Account and sync, Delete account), which removes all of them, or ask through the support page below. After a deletion the server still keeps your Apple user id, with a count of the deletions and nothing else, so that devices signed in before it stay signed out. Pairing codes are deleted a day after they expire. Signing out removes the session from your device; it does not delete what the server holds.
 
 ## Your choices
 

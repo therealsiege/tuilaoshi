@@ -77,10 +77,10 @@ Answers for the age rating questionnaire, with the reason for each:
 | Alcohol, tobacco or drug use or references | Infrequent/Mild, or None | Some vocabulary and readings name drinks (啤酒 beer, 酒 wine) as words to learn, as any textbook does. Clint decides whether word lists count; it does not change the rating. |
 | Medical or treatment information | None | A healthcare vocabulary pack teaches words only. |
 | Gambling, simulated gambling, contests | None | |
-| Unrestricted web access | No | The app opens no web pages. |
+| Unrestricted web access | No | The app shows no web pages; Settings links the privacy policy, which opens in Safari. |
 | User-generated content shared with others | No | Nothing a learner writes is shown to anyone else. |
-| Messaging or chat | No | |
+| Messaging or chat | No | Learners can't message each other. Talks are with Claude, below. |
 | In-app purchases, ads | No | |
-| AI-generated content | No, in this build | The iPhone app sends nothing to Claude yet; the diary and gazette say they wait for the server. Update this answer when it does. |
+| AI-generated content | Yes | For invited accounts, Claude writes the gazette and stories, grades writing, and plays the tutor, townspeople and party in talks. Check the rating the questionnaire gives for this answer. |
 
-Mild fantasy violence alone gives 9+ on Apple's scale. Everything else is None, so the proposal is **9+**.
+Mild fantasy violence alone gives 9+ on Apple's scale, so the proposal is **9+**, unless the AI answer raises it.

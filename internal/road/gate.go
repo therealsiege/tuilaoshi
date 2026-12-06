@@ -29,6 +29,8 @@ type Gate struct {
 	Picked []int      // the shown tiles laid so far, in order
 	Misses int        // wrong orders of this round's sentence
 	Note   string     // what came of the last try
+	// Feedback is the grader's word on the typed sentence.
+	Feedback string
 }
 
 // OpenGate starts the grammar gate of region from its first round: all
@@ -133,6 +135,24 @@ func (g *Gate) Advance() {
 	}
 }
 
+// TilesInstead turns the typed round into one more tile round, for when
+// the grader can't be reached: a sentence not laid yet in this run, or
+// any when every one has been.
+func (g *Gate) TilesInstead() {
+	if !g.Typed() {
+		return
+	}
+	next := g.Rng.Intn(len(g.Sentences))
+	for _, i := range g.Rng.Perm(len(g.Sentences)) {
+		if !slices.Contains(g.Rounds, i) {
+			next = i
+			break
+		}
+	}
+	g.Rounds = append(g.Rounds, next)
+	g.Shuffle()
+}
+
 // Unused is what to say when a typed sentence doesn't use the gate's
 // pattern by its simple rules; "" when it does, and may go to the grader.
 func (g *Gate) Unused(sentence string) string {
@@ -153,14 +173,23 @@ func (g *Gate) Criteria() string {
 }
 
 // PassGate records this region's gate passed for the journey, and the gate
-// run g (if any) as through.
+// run g (if any) as through. The lair opens (GatePassed) only once the
+// pass is saved; when the save fails, g stays through and PassGate can be
+// called again (Unsaved).
 func (w *Walk) PassGate(g *Gate) error {
 	id := w.Region.Region.ID
-	if !slices.Contains(w.Gates, id) {
-		w.Gates = append(w.Gates, id)
-	}
 	if g != nil {
 		g.Round = GateRounds
 	}
-	return w.Store.PassGrammarGate(id)
+	if err := w.Store.PassGrammarGate(id); err != nil {
+		return err
+	}
+	if !slices.Contains(w.Gates, id) {
+		w.Gates = append(w.Gates, id)
+	}
+	return nil
 }
+
+// Unsaved reports whether gate run g is through but its pass isn't saved
+// for the journey yet: PassGate failed, and should be tried again.
+func (w Walk) Unsaved(g *Gate) bool { return g != nil && g.Passed() && !w.GatePassed() }

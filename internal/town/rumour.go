@@ -81,12 +81,19 @@ func (r *Rumour) Ask(who int, q string) (string, []claude.ChatMessage, error) {
 	return r.Mystery.VillagerPrompt(who, r.Demon), history[max(len(history)-EyesTurns, 0):], nil
 }
 
-// Hear records villager who's answer.
-func (r *Rumour) Hear(who int, reply string) {
+// Hear records villager who's answer; one with no Chinese in it gives the
+// question back (claude.ErrNoReply).
+func (r *Rumour) Hear(who int, reply string) error {
+	zh, en := journey.SplitReply(reply)
+	if zh == "" {
+		r.Unask(who)
+		return claude.ErrNoReply
+	}
 	if talks := r.Talks[who]; len(talks) > 0 {
 		last := &talks[len(talks)-1]
-		last.Answer, last.English = journey.SplitReply(reply)
+		last.Answer, last.English = zh, en
 	}
+	return nil
 }
 
 // Unask gives back a question whose call failed.
@@ -108,8 +115,7 @@ func (r *Rumour) Talk(ctx context.Context, talk Talker, who int, q string) error
 		r.Unask(who)
 		return err
 	}
-	r.Hear(who, reply)
-	return nil
+	return r.Hear(who, reply)
 }
 
 // Accuse names villager n the demon and settles the town's rumour today.
@@ -120,29 +126,33 @@ func (r *Rumour) Accuse(s *wiki.Store, n int, now time.Time) error {
 	if n < 0 || n >= len(r.Mystery.Villagers) {
 		return fmt.Errorf("no villager %d", n+1)
 	}
-	r.Accused = n
+	// Settled first, bounty and all: a settlement that can't be saved
+	// leaves nothing written, and the accusation to make again.
 	pay := wiki.Wallet{}
-	var errs []error
 	if n == r.Demon {
 		pay.Tongqian = journey.MysteryBounty
-		errs = append(errs, s.AddDeed(wiki.Deed{Date: Day(now), Kind: wiki.DeedUnmask, Town: r.Town, What: r.Mystery.Villagers[n].Name}))
-		if at := journey.SoldiersAt(r.Stage); len(at) > 0 {
-			foe := at[len(at)-1] // the strongest serving here
-			r.Foe = &foe
-		} else if err := s.AddMaterials([]string{"core"}); err != nil {
-			errs = append(errs, err)
-		} else {
-			r.Materials = true
-		}
-	} else {
-		errs = append(errs, WithTrail(s, func(tr *journey.Trail, members []string) {
+	}
+	if err := s.SettleMystery(r.Town, now, pay); err != nil {
+		return err
+	}
+	r.Accused = n
+	if n != r.Demon {
+		return WithTrail(s, func(tr *journey.Trail, members []string) {
 			for _, who := range members {
 				tr.Morale[who] = max(tr.Morale[who]-journey.MysteryMorale, 0)
 			}
-		}))
+		})
 	}
-	errs = append(errs, s.SettleMystery(r.Town, now, pay))
-	return errors.Join(errs...)
+	err := s.AddDeed(wiki.Deed{Date: Day(now), Kind: wiki.DeedUnmask, Town: r.Town, What: r.Mystery.Villagers[n].Name})
+	if at := journey.SoldiersAt(r.Stage); len(at) > 0 {
+		foe := at[len(at)-1] // the strongest serving here
+		r.Foe = &foe
+	} else if e := s.AddMaterials([]string{"core"}); e != nil {
+		err = errors.Join(err, e)
+	} else {
+		r.Materials = true
+	}
+	return err
 }
 
 // LastWords is villager who's latest answer, or the rumour itself, to
