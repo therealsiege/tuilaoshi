@@ -193,7 +193,7 @@ func (m Model) View() string {
 		}
 		fmt.Fprintf(&b, "  %s%-16s %s\n", marker, o.label, strings.Join(choices, ""))
 	}
-	b.WriteString("\n  " + ui.MutedStyle.Render(ui.WrapText(options[m.cursor].help, 72)) + "\n")
+	b.WriteString("\n" + ui.MutedStyle.Render(ui.WrapIndent(options[m.cursor].help, m.width)) + "\n")
 	if m.saveErr != nil {
 		b.WriteString(ui.ErrorStyle.Render(ui.WrapIndent("Could not save the change: "+m.saveErr.Error(), m.width)) + "\n")
 	}

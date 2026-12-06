@@ -204,9 +204,11 @@ func (m Model) renderDetail() string {
 func (m Model) SetSize(w, h int) Model {
 	m.width = w
 	m.height = h
-	if visible := m.visibleRows(); m.cursor >= m.scrollOff+visible {
+	visible := m.visibleRows()
+	if m.cursor >= m.scrollOff+visible {
 		m.scrollOff = m.cursor - visible + 1
 	}
+	m.scrollOff = max(0, min(m.scrollOff, len(m.groups)-visible)) // a taller window fills from the top
 	return m
 }
 

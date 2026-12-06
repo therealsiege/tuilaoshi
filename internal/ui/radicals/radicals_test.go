@@ -37,3 +37,16 @@ func TestThePanesFitANarrowWindow(t *testing.T) {
 		}
 	}
 }
+
+// Scrolled to the last radical, then the window grows: the list scrolls
+// back so it fills the window, rather than leaving blank rows below.
+func TestGrowingShowsTheRadicalsAboveAgain(t *testing.T) {
+	m := New().SetSize(100, 20)
+	for range 40 {
+		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	}
+	m = m.SetSize(100, 45)
+	if want := max(0, len(m.groups)-m.visibleRows()); m.scrollOff != want {
+		t.Errorf("after growing the list starts at radical %d, want %d (%d fit)", m.scrollOff, want, m.visibleRows())
+	}
+}

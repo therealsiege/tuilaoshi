@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"github.com/therealsiege/tuilaoshi/internal/journey"
 	"github.com/therealsiege/tuilaoshi/internal/ui/uitest"
@@ -121,5 +122,18 @@ func TestALateGradeKeepsItsEntryOnce(t *testing.T) {
 	}
 	if len(entries) != 1 || entries[0].Text != "今天走了很远。" {
 		t.Fatalf("diary holds %+v, want the first entry once", entries)
+	}
+}
+
+// The note under the entry wraps inside the window, two spaces in.
+func TestTheDiaryNoteFitsTheWindow(t *testing.T) {
+	m, _ := diaryWith(t, 2).SetSize(80, 40).Refresh()
+	m.grader = nil
+	m.input.SetValue("今天下雨了。")
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	for _, l := range strings.Split(uitest.Plain(m.View()), "\n") {
+		if lipgloss.Width(l) > 80 {
+			t.Errorf("a %d-column line in an 80-column window: %q", lipgloss.Width(l), l)
+		}
 	}
 }
