@@ -87,7 +87,12 @@ func (w writer) due(l Lesson) string {
 	return wiki.FormatDate(w.today.AddDate(0, 0, w.c.start+2*(l.Number-1)))
 }
 
-func cell(s string) string { return strings.ReplaceAll(strings.TrimSpace(s), "|", "/") }
+// cell makes text safe for a table cell: one line (merged OCR text can
+// hold line breaks) and no pipes.
+func cell(s string) string { return strings.ReplaceAll(oneLine(s), "|", "/") }
+
+// oneLine joins text onto a single line, collapsing runs of whitespace.
+func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // exampleLine writes an example as the wiki does:
 // "- 我喝茶。(Wǒ hē chá.) — I drink tea."
@@ -161,7 +166,7 @@ func writeExamples(b *strings.Builder, ex []Example) {
 	}
 	b.WriteString("## Example Sentences\n\n")
 	for _, e := range ex {
-		fmt.Fprintf(b, "- %s\n", exampleLine(e))
+		fmt.Fprintf(b, "- %s\n", oneLine(exampleLine(e)))
 	}
 	b.WriteString("\n")
 }
