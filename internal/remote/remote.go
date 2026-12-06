@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -187,15 +188,17 @@ func (c Client) Sync(ctx context.Context, store *wiki.Store, device string) erro
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(root) //nolint:errcheck // a temp folder
+	defer os.RemoveAll(root)      //nolint:errcheck // a temp folder
+	failed := wiki.FolderErrors{} // other devices' exports not merged in; reported after the upload
 	for _, d := range others.Devices {
 		if d.Device == device || !filepath.IsLocal(d.Device) || strings.ContainsAny(d.Device, `/\`) {
 			continue
 		}
 		if err := d.write(root, d.Device); err != nil {
-			return err
+			failed[d.Device] = err
 		}
 	}
+	earlier := device + "+earlier" // this device's export from the server, another install's
 	last, err := store.Uploaded(device)
 	if err != nil {
 		return err
@@ -206,12 +209,18 @@ func (c Client) Sync(ctx context.Context, store *wiki.Store, device string) erro
 			return err // uploading now would lose it
 		}
 		// No device's name may hold a "+" (web/lib/config.ts).
-		if err := own.write(root, device+"+earlier"); err != nil {
+		if err := own.write(root, earlier); err != nil {
 			return err
 		}
 	}
 	if err := store.Sync(root, device); err != nil {
-		return err
+		var skipped wiki.FolderErrors
+		if !errors.As(err, &skipped) || skipped[earlier] != nil {
+			return err // uploading now would lose what this device's earlier export holds
+		}
+		for name, e := range skipped {
+			failed[name] = e
+		}
 	}
 	mine := filepath.Join(root, device)
 	files := map[string]string{}
@@ -236,5 +245,11 @@ func (c Client) Sync(ctx context.Context, store *wiki.Store, device string) erro
 	if err := c.call(ctx, "PUT", "/api/sync/"+device, map[string]any{"files": files}, &done); err != nil {
 		return err
 	}
-	return store.SetUploaded(device, done.Updated)
+	if err := store.SetUploaded(device, done.Updated); err != nil {
+		return err
+	}
+	if len(failed) > 0 {
+		return failed
+	}
+	return nil
 }
