@@ -145,7 +145,16 @@ func (c *Core) StartStage() (string, error) {
 	if barred {
 		return "", errors.New("the grammar gate stands before the lair: pass it first")
 	}
-	return c.start(func(setting string) (*fight.Run, error) { return fight.Stage(c.store, setting, fightRand()) })
+	c.mu.Lock()
+	first := c.bossFirst
+	c.mu.Unlock()
+	return c.start(func(setting string) (*fight.Run, error) {
+		r, err := fight.Stage(c.store, setting, fightRand())
+		if err == nil && first {
+			err = r.SkipToDemon()
+		}
+		return r, err
+	})
 }
 
 // lairBarred reports whether the open stage is its region's lair with the
@@ -246,6 +255,14 @@ func (c *Core) LeaveBattle() error {
 func (c *Core) ForceEncounters(on bool) {
 	c.mu.Lock()
 	c.forced = on
+	c.mu.Unlock()
+}
+
+// BossFirst opens every stage battle on its demon, past the soldiers, for
+// the app's UI tests (-boss-first).
+func (c *Core) BossFirst(on bool) {
+	c.mu.Lock()
+	c.bossFirst = on
 	c.mu.Unlock()
 }
 

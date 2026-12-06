@@ -16,6 +16,7 @@ struct BattleView: View {
     /// Back to the road, which reloads, and camp.
     let done: () async -> Void
     @Environment(Engine.self) private var engine
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var battle: Battle?
     @State private var typed = ""
     @State private var drawing = PKDrawing() // a boss's character, written by hand
@@ -272,14 +273,17 @@ struct BattleView: View {
                     .frame(height: 220)
                     .clipShape(.rect(cornerRadius: 12))
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.slate.opacity(0.4)))
-                HStack {
+                // Stacked at accessibility sizes, where in one row all three
+                // broke mid-word ("Clea / r", "Str / ike"; #894).
+                let large = typeSize.isAccessibilitySize
+                (large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout())) {
                     Button("Clear") { drawing = PKDrawing() }.disabled(drawing.strokes.isEmpty || reading)
                         .accessibilityIdentifier("battle.clear")
                     Button("Type instead") { typeInstead = true }.disabled(reading)
                         .accessibilityIdentifier("battle.typeInstead")
-                    Spacer()
+                    if !large { Spacer() }
                     Button { strike = Task { await strikeWritten() } } label: {
-                        if reading { ProgressView() } else { Text("Strike") }
+                        if reading { ProgressView() } else { Text("Strike").frame(maxWidth: large ? .infinity : nil) }
                     }
                     .buttonStyle(.borderedProminent).tint(Theme.cinnabar)
                     .disabled(drawing.strokes.isEmpty || reading)

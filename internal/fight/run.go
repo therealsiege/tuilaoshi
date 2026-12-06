@@ -356,6 +356,18 @@ func (r *Run) Opponent(foe int) string {
 	return r.For.Stage.Opponent.Name
 }
 
+// SkipToDemon puts a stage's battle straight on its demon, past the
+// soldiers: for the app's UI tests (-boss-first), which can't win a
+// gauntlet to reach a boss's written question.
+func (r *Run) SkipToDemon() error {
+	if r.For.Stage == nil || r.For.LastFoe {
+		return nil
+	}
+	r.Foe, r.For.LastFoe = len(r.Gauntlet), true
+	r.Battle = StageBattle(r.cards, *r.For.Stage, r.Gauntlet, r.Foe, r.mastered)
+	return r.begin()
+}
+
 // NextFoe goes on to the stage's next fight once a soldier falls, the HP
 // left carried in with a little rest.
 func (r *Run) NextFoe() error {

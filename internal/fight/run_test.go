@@ -256,9 +256,7 @@ func TestABossFallsInTwoPhases(t *testing.T) {
 	if err != nil || r.For.Stage.Number != 8 || r.For.Stage.Boss == nil {
 		t.Fatalf("the boss stage: %v", err)
 	}
-	r.Foe, r.For.LastFoe = len(r.Gauntlet), true
-	r.Battle = StageBattle(r.cards, *r.For.Stage, r.Gauntlet, r.Foe, r.mastered)
-	if err := r.begin(); err != nil {
+	if err := r.SkipToDemon(); err != nil {
 		t.Fatal(err)
 	}
 	if !r.Boss() || r.Phase != PhaseVocabulary || r.Battle.Question.Mode() != rpg.ModeWrite {
