@@ -39,6 +39,7 @@ type Duel struct {
 	session model.Session
 	met     []wiki.Word
 	paid    bool // the win's copper
+	bond    int  // bond points earned but not yet saved
 }
 
 // NewDuel opens a duel with a member; its first move is the companion's
@@ -89,9 +90,7 @@ func (d *Duel) Apply(store *wiki.Store, turn claude.IdiomTurn, attempt string, h
 		d.meet(played)
 		d.Chain = append(d.Chain, played.Text)
 		if d.Hint == nil {
-			if _, err := store.AddTalkBond(d.With.Name, 1, now); err != nil {
-				errs = append(errs, err)
-			}
+			d.bond++
 		}
 		d.Hint, d.Note = nil, turn.Note
 		if turn.Reply.Text == "" {
@@ -107,8 +106,23 @@ func (d *Duel) Apply(store *wiki.Store, turn claude.IdiomTurn, attempt string, h
 	}
 	if d.Over {
 		errs = append(errs, d.Finish(store, now))
+	} else {
+		errs = append(errs, d.saveBond(store, now))
 	}
 	return errors.Join(errs...)
+}
+
+// saveBond saves the bond points earned and not yet saved; on a failure
+// they're kept for the next try.
+func (d *Duel) saveBond(store *wiki.Store, now time.Time) error {
+	if d.bond == 0 {
+		return nil
+	}
+	if _, err := store.AddTalkBond(d.With.Name, d.bond, now); err != nil {
+		return err
+	}
+	d.bond = 0
+	return nil
 }
 
 func (d *Duel) record(idiom string, right bool) {
@@ -126,7 +140,8 @@ func (d *Duel) meet(i claude.Idiom) {
 }
 
 // Finish saves the duel: the answers as a study session (each idiom pays
-// once a day), the idioms met as review words, and a win's reward. It may
+// once a day), the idioms met as review words, the bond earned, and a
+// win's reward. It may
 // be called again: what was saved isn't saved twice, and what failed is
 // kept for the next try.
 func (d *Duel) Finish(store *wiki.Store, now time.Time) error {
@@ -147,6 +162,9 @@ func (d *Duel) Finish(store *wiki.Store, now time.Time) error {
 		} else {
 			d.met = nil
 		}
+	}
+	if err := d.saveBond(store, now); err != nil {
+		errs = append(errs, err)
 	}
 	if d.Won && !d.paid {
 		if err := store.Earn(wiki.Wallet{Tongqian: DuelWinPay}); err != nil {
