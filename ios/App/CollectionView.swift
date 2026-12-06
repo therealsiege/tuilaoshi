@@ -121,7 +121,7 @@ struct CollectionScreen: View {
                 ForEach(Array(book.tabs[tab].sets.enumerated()), id: \.element.id) { i, s in
                     setSection(s, index: i)
                 }
-            } else if failed == nil {
+            } else if book == nil && failed == nil { // a paid claim can come back with no sets: its note says why
                 ProgressView()
             }
         }

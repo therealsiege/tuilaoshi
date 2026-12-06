@@ -135,6 +135,7 @@ type errandView struct {
 	Over        bool        `json:"over"` // finished, or out of turns
 	Reward      int         `json:"reward"`
 	Note        string      `json:"note,omitempty"`
+	Unsaved     string      `json:"unsaved,omitempty"` // what of a finished errand couldn't be saved
 }
 
 func toErrand(e *town.Errand) errandView {
@@ -177,7 +178,8 @@ func (c *Core) StartErrand(server, token, id string) (string, error) {
 
 // ErrandSay says something to the errand's person, played by Claude, and
 // returns the errand as JSON with their reply and the points got across;
-// the last point pays the reward.
+// the last point pays the reward. An errand finished whose spirits can't be
+// saved is still shown, with the error in its unsaved note.
 func (c *Core) ErrandSay(server, token, id, said string) (string, error) {
 	cl, err := claudeVia(server, token)
 	if err != nil {
@@ -194,10 +196,15 @@ func (c *Core) ErrandSay(server, token, id, said string) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), talkTimeout)
 	defer cancel()
-	if err := v.errand.Talk(ctx, c.store, cl.ChatAs, strings.TrimSpace(said), time.Now()); err != nil {
+	err = v.errand.Talk(ctx, c.store, cl.ChatAs, strings.TrimSpace(said), time.Now())
+	if err != nil && !v.errand.Finished { // nothing paid: say it again
 		return "", err
 	}
-	return marshal(toErrand(v.errand))
+	out := toErrand(v.errand)
+	if err != nil { // finished and the reward paid; the party's spirits weren't saved
+		out.Unsaved = "Part of this couldn't be saved: " + err.Error()
+	}
+	return marshal(out)
 }
 
 type exchangeView struct {

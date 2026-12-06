@@ -22,6 +22,7 @@ type IdiomMover func(ctx context.Context, companion string, chain []string, atte
 type duel struct {
 	*bonds.Duel
 	waiting bool
+	saveErr error // the last save that failed; esc tries it again
 }
 
 type duelMsg struct {
@@ -85,9 +86,7 @@ func (m Model) onDuel(msg duelMsg) Model {
 		}
 		return m
 	}
-	if err := d.Apply(m.store, msg.turn, msg.attempt, msg.hint, time.Now()); err != nil {
-		m.loadErr = err
-	}
+	d.saveErr = d.Apply(m.store, msg.turn, msg.attempt, msg.hint, time.Now())
 	return m
 }
 
@@ -96,13 +95,16 @@ func (m Model) updateDuel(k tea.KeyMsg) (Model, tea.Cmd) {
 	d := m.duel
 	switch {
 	case k.Type == tea.KeyEsc && !m.input.Composing():
-		if !d.Over {
-			if err := d.Finish(m.store, time.Now()); err != nil {
-				m.loadErr = err
-			}
+		var err error
+		if !d.Over || d.saveErr != nil {
+			err = d.Finish(m.store, time.Now()) // saves only what isn't yet
 		}
 		m.duel = nil
-		return m.Refresh(), nil
+		m = m.Refresh()
+		if err != nil {
+			m.note = "Could not save the duel: " + err.Error()
+		}
+		return m, nil
 	case d.Over || d.waiting:
 		return m, nil
 	case k.Type == tea.KeyCtrlH:
@@ -149,6 +151,9 @@ func (m Model) duelView() string {
 	}
 	if d.Note != "" {
 		b.WriteString(ui.MutedStyle.Render("  "+ui.WrapText(d.Note, 72)) + "\n")
+	}
+	if d.saveErr != nil {
+		b.WriteString(ui.ErrorStyle.Render(ui.WrapIndent("Could not save the duel: "+d.saveErr.Error()+" (esc tries again)", m.width)) + "\n")
 	}
 	b.WriteString("\n" + ui.HelpStyle.Render("  enter play · ctrl+h hint (no bond for that idiom) · esc end"))
 	return b.String()

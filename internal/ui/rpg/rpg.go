@@ -158,6 +158,7 @@ func (m Model) Init() tea.Cmd {
 func (m Model) SetSize(w, h int) Model {
 	m.width = w
 	m.height = h
+	m.scene = m.scene.SetSize(w, h) // the story scene, open or not
 	return m
 }
 

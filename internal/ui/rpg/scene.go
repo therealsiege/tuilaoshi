@@ -35,7 +35,7 @@ func (m Model) openScene() Model {
 // showScene opens sc in the reader, glossed by the story glossary.
 func (m Model) showScene(sc *journey.Scene) Model {
 	m.sceneOf, m.showEnglish = sc, false
-	m.scene = reader.New(m.store).Refresh().OpenText(sc.Title, sc.Text, journey.StoryGlossary())
+	m.scene = reader.New(m.store).SetSize(m.width, m.height).Refresh().OpenText(sc.Title, sc.Text, journey.StoryGlossary())
 	m.state = stateScene
 	return m
 }
@@ -66,10 +66,7 @@ func (m Model) viewScene() string {
 	sc := m.sceneOf
 	b.WriteString(m.scene.TextView(""))
 	if m.showEnglish {
-		b.WriteString("\n")
-		for _, line := range strings.Split(ui.WrapText(sc.English, 70), "\n") {
-			b.WriteString(ui.MutedStyle.Render("  "+line) + "\n")
-		}
+		b.WriteString("\n" + ui.MutedStyle.Render(ui.WrapIndent(sc.English, m.width)) + "\n")
 	}
 	fmt.Fprintf(&b, "\n  %s %s\n  %s\n\n", ui.ChineseStyle.Render(sc.Speaker+"："), ui.ChineseStyle.Render(sc.Line),
 		ui.MutedStyle.Render(sc.LineEnglish))

@@ -2,6 +2,7 @@ package wiki
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,7 +12,7 @@ import (
 
 // Sync between Macs: each Mac exports its progress, as readable files, to
 // its own folder in a shared one (iCloud Drive, say), and merges every
-// other Mac's folder in: the newer copy of each save and doc wins, a
+// other Mac's folder in: the newer copy of each save and doc wins (or a save's later deletion), a
 // card's schedule is the one reviewed last, and reviews are added once.
 // The live database never sits in the shared folder.
 
@@ -52,8 +53,38 @@ func (s *Store) Sync(root, name string) error {
 	return os.Rename(tmp, mine)
 }
 
+// Uploaded returns when the server took this install's last upload as
+// device, as the server gave it, or "" if this install never sent one.
+func (s *Store) Uploaded(device string) (string, error) {
+	db, err := s.progress()
+	if err != nil {
+		return "", err
+	}
+	var at string
+	err = db.QueryRow(`SELECT updated FROM uploads WHERE device = ?`, device).Scan(&at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return at, err
+}
+
+// SetUploaded remembers when the server took an upload as device. It never
+// travels in an export.
+func (s *Store) SetUploaded(device, at string) error {
+	db, err := s.progress()
+	if err != nil {
+		return err
+	}
+	_, err = db.Exec(`INSERT INTO uploads (device, updated) VALUES (?, ?)
+		ON CONFLICT(device) DO UPDATE SET updated = excluded.updated`, device, at)
+	return err
+}
+
 // newerDoc reports whether a doc saved at stamp is newer than this Mac's.
 func newerDoc(tx *sql.Tx, name, stamp string) bool {
+	if at, err := time.Parse(time.RFC3339, stamp); err == nil && deletedSince(tx, name, at) {
+		return false
+	}
 	var mine string
 	if err := tx.QueryRow(`SELECT updated FROM docs WHERE name = ?`, name).Scan(&mine); err != nil {
 		return true // this Mac has none
