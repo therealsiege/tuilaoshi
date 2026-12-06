@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
@@ -290,11 +292,8 @@ func (m Model) sentenceCard() Model {
 		m.status = "Pick a word with a meaning to make a sentence card."
 		return m
 	}
-	var line strings.Builder
-	for _, t := range m.lines[m.words[m.cursor].line] {
-		line.WriteString(t.Text)
-	}
-	added, err := m.store.AddSentenceCard(wiki.Word{Chinese: w, Pinyin: gl[0].Pinyin, Meaning: gl[0].English}, line.String(), time.Now())
+	at := m.words[m.cursor]
+	added, err := m.store.AddSentenceCard(wiki.Word{Chinese: w, Pinyin: gl[0].Pinyin, Meaning: gl[0].English}, spoken(m.lines[at.line], at.tok), time.Now())
 	m.saveErr = err // a card that saves clears an earlier failure
 	switch {
 	case err != nil:
@@ -392,3 +391,25 @@ func (m Model) lineStart(dir int) int {
 	}
 	return m.cursor
 }
+
+// spoken is a line for a sentence card made from its word at token tok:
+// the line without a speaker's "服务员：" in front, unless the word is
+// in the speaker's name.
+func spoken(toks []segment.Token, tok int) string {
+	var line strings.Builder
+	start := 0 // where the word begins in the line
+	for i, t := range toks {
+		if i == tok {
+			start = line.Len()
+		}
+		line.WriteString(t.Text)
+	}
+	s := line.String()
+	who, said, ok := strings.Cut(s, "：")
+	if !ok || utf8.RuneCountInString(who) > 6 || start < len(who) || !strings.ContainsFunc(said, isHan) {
+		return s
+	}
+	return strings.TrimSpace(said)
+}
+
+func isHan(r rune) bool { return unicode.Is(unicode.Han, r) }
