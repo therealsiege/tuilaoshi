@@ -12,13 +12,15 @@ final class CutOffUITests: XCTestCase {
         app.launch()
         let fits = app.buttons["sample.fits"]
         let squeezed = app.buttons["sample.squeezed"]
+        let midWord = app.buttons["sample.midWord"]
         let offEdge = app.buttons["sample.offEdge"]
         XCTAssertTrue(fits.waitForExistence(timeout: 30))
-        for b in [fits, squeezed, offEdge] {
+        for b in [fits, squeezed, midWord, offEdge] {
             XCTAssertTrue(b.isHittable, "\(b.identifier): XCUI calls it hittable")
         }
         XCTAssertNil(fits.cutOff(in: app), "a button that fits is whole")
         XCTAssertNotNil(squeezed.cutOff(in: app), "a label that reads … is cut off")
+        XCTAssertNotNil(midWord.cutOff(in: app), "a label broken mid-word is cut off")
         XCTAssertNotNil(offEdge.cutOff(in: app), "a button past the screen's edge is cut off")
     }
 }
