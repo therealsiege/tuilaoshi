@@ -91,3 +91,27 @@ func TestEveryCallGoesThroughTheMeter(t *testing.T) {
 		}
 	}
 }
+
+// A meaning counts without the brackets around it: a qualifier before it,
+// a part of speech after it, or a comma inside them (#882).
+func TestLocalGradeLooksPastBrackets(t *testing.T) {
+	for _, tt := range []struct {
+		english, answer string
+		want            bool
+	}{
+		{"(informal) besides (conj)", "besides", true},
+		{"(TV, radio) station (n)", "station", true},
+		{"(TV, radio) station (n)", "radio", false},
+		{"ski (vo)", "ski", true},
+		{"ski (vo)", "to ski", true},
+		{"(coll.) to go (v)", "go", true},
+		{"(a possessive particle)", "a possessive particle", true},
+		{"(a possessive particle)", "particle", false},
+		{"book; letter (to write)", "letter", true},
+	} {
+		got := LocalGrade(model.Card{English: tt.english}, tt.answer, model.ModeRecognition).Correct
+		if got != tt.want {
+			t.Errorf("%q answered %q: correct %v, want %v", tt.english, tt.answer, got, tt.want)
+		}
+	}
+}
