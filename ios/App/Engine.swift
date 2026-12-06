@@ -144,6 +144,7 @@ final class Engine {
             if args.contains("-force-encounter") { handle?.core.forceEncounters(true) }
             // UI tests fix which villager is the Fiery Eyes demon (-rumour-demon N, Debug only).
             if let d = Account.testArgument("-rumour-demon"), let n = Int(d) { handle?.core.setRumourDemon(n) }
+            if args.contains("-boss-first") { handle?.core.bossFirst(true) }
             _ = try? await settings()
             await syncNow()
             await refresh()
