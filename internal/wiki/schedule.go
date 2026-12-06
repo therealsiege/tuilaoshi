@@ -119,7 +119,21 @@ func (s *Store) RecordReview(card *model.Card, difficulty model.DrillDifficulty,
 // RecordForgotten starts a card over, due tomorrow: the learner marked it
 // unknown (while reading, say) rather than missing it in a review. It is
 // logged and counted as a miss, and its FSRS memory starts over too.
+// A card the game hasn't scheduled starts afresh, as a new word does in
+// the deck (splitDeck), not from its page's frontmatter: it is one of
+// today's new words.
 func (s *Store) RecordForgotten(card *model.Card, now time.Time) error {
+	db, err := s.progress()
+	if err != nil {
+		return err
+	}
+	var scheduled bool
+	if err := db.QueryRow(`SELECT EXISTS(SELECT 1 FROM schedules WHERE card_id = ?)`, card.ID).Scan(&scheduled); err != nil {
+		return fmt.Errorf("forget %s: %w", card.ID, err)
+	}
+	if !scheduled {
+		card.Introduced, card.LastReviewed, card.ReviewInterval = time.Time{}, time.Time{}, 0
+	}
 	was := card.ReviewInterval
 	card.ReviewInterval = 0
 	var mem fsrsMemory
