@@ -378,15 +378,28 @@ func (r *Run) NextFoe() error {
 	return err
 }
 
-// Leave flees the battle: the wounds and the answers so far are kept.
+// Leave flees the battle: the wounds and the answers so far are kept. One
+// that fails can be called again. The wounds go first, and the answers
+// only after them: saving the answers heals, which wounds kept later
+// would undo.
 func (r *Run) Leave() error {
+	if r.Result != nil || r.saved {
+		return nil
+	}
+	if r.For.Road {
+		if err := KeepWounds(r.Store, r.Battle); err != nil {
+			return err
+		}
+	}
+	return r.SaveAnswers()
+}
+
+// SaveAnswers saves the answers of a battle that was left unsaved, without
+// its wounds: the pilgrim may have rested since.
+func (r *Run) SaveAnswers() error {
 	if r.Result != nil {
 		return nil
 	}
 	var paid Paid
-	var wounds error
-	if r.For.Road {
-		wounds = KeepWounds(r.Store, r.Battle)
-	}
-	return errors.Join(wounds, r.save(&paid))
+	return r.save(&paid)
 }

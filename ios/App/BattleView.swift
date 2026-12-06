@@ -25,6 +25,8 @@ struct BattleView: View {
     @State private var error: String?
     @State private var turns = 0 // answers given, for the haptics
     @State private var busy = false
+    @State private var leaving = false
+    @State private var unsaved: String?
     @State private var clip: URL?
     @State private var shownEntrance = false
     @State private var secondsLeft = 0
@@ -75,6 +77,13 @@ struct BattleView: View {
         }
         .fullScreenCover(item: Binding(get: { clip.map { Clip(url: $0) } }, set: { if $0 == nil { clip = nil } })) { c in
             CutScenePlayer(url: c.url) { clip = nil }
+        }
+        .alert("The battle wasn't saved", isPresented: Binding(get: { unsaved != nil }, set: { if !$0 { unsaved = nil } })) {
+            Button("Try again") { Task { await leave() } }
+            // The engine keeps the answers, and saves them when the next battle starts.
+            Button("Leave", role: .cancel) { Task { await done() } }
+        } message: {
+            Text(unsaved ?? "")
         }
         .sensoryFeedback(trigger: turns) { _, _ in
             guard let right = battle?.baigu.map({ $0.phase == "right" }) ?? battle?.last?.correct else { return nil }
@@ -148,14 +157,22 @@ struct BattleView: View {
 
     /// Counts down a burning foe's question; time out is a miss.
     private func tick() {
-        guard secondsLeft > 0, battle?.result == nil, !busy else { return }
+        guard secondsLeft > 0, battle?.result == nil, !busy, !leaving, unsaved == nil else { return }
         secondsLeft -= 1
         if secondsLeft == 0 { Task { await move(.timeOut) } }
     }
 
     private func leave() async {
+        guard !leaving else { return }
+        leaving = true
+        defer { leaving = false }
         strike?.cancel()
-        try? await engine.leaveBattle()
+        do {
+            try await engine.leaveBattle()
+        } catch {
+            unsaved = error.localizedDescription
+            return
+        }
         await done()
     }
 
