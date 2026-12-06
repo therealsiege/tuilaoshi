@@ -422,7 +422,6 @@ var families = []Family{
 			{Hanzi: "城", Pinyin: "chéng", Meaning: "city, wall", Radical: "土"},
 			{Hanzi: "诚", Pinyin: "chéng", Meaning: "sincere, honest", Radical: "讠"},
 			{Hanzi: "盛", Pinyin: "shèng", Meaning: "flourishing, abundant", Radical: "皿"},
-			{Hanzi: "程", Pinyin: "chéng", Meaning: "journey, procedure", Radical: "禾"},
 		},
 	},
 	// ── 33. 丁 ─────────────────────────────────────────────
@@ -453,7 +452,7 @@ var families = []Family{
 		Component: "非",
 		Pinyin:    "fēi",
 		Members: []Member{
-			{Hanzi: "飞", Pinyin: "fēi", Meaning: "fly", Radical: "飞"},
+			{Hanzi: "诽", Pinyin: "fěi", Meaning: "slander", Radical: "讠"},
 			{Hanzi: "排", Pinyin: "pái", Meaning: "row, arrange", Radical: "扌"},
 			{Hanzi: "悲", Pinyin: "bēi", Meaning: "sad, sorrow", Radical: "心"},
 			{Hanzi: "辈", Pinyin: "bèi", Meaning: "generation, lifetime", Radical: "车"},
