@@ -228,3 +228,40 @@ func TestLearnedVocabularyWordsCountInProgress(t *testing.T) {
 		t.Errorf("known by level:\n%s", out)
 	}
 }
+
+// The SRS and mastery bars are drawn against the biggest bucket, so 12
+// cards and 900 don't both fill the bar, and a bucket of 1 still shows.
+func TestTheIntervalBarsAreScaledToTheBiggestBucket(t *testing.T) {
+	var m Model
+	for range 900 {
+		m.cards = append(m.cards, cardStat{interval: 40})
+	}
+	for range 12 {
+		m.cards = append(m.cards, cardStat{interval: 2})
+	}
+	m.cards = append(m.cards, cardStat{interval: 10})
+	count := regexp.MustCompile(`[█░]+ (\d+)`)
+	for _, out := range []string{m.renderSRSDistribution(), m.renderMasteryLevels()} {
+		for line := range strings.SplitSeq(out, "\n") {
+			c := count.FindStringSubmatch(line)
+			if c == nil || strings.Contains(line, "/") { // known by level
+				continue
+			}
+			full := strings.Count(line, "█")
+			switch c[1] {
+			case "900":
+				if full != 12 {
+					t.Errorf("the biggest bucket draws %d of 12: %q", full, line)
+				}
+			case "12":
+				if full > 1 {
+					t.Errorf("12 cards beside 900 draw %d of 12: %q", full, line)
+				}
+			case "1":
+				if full != 1 {
+					t.Errorf("a bucket of 1 draws %d: %q", full, line)
+				}
+			}
+		}
+	}
+}

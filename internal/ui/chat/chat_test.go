@@ -117,3 +117,22 @@ func TestALongMessageBeingTypedStaysInANarrowWindow(t *testing.T) {
 		}
 	}
 }
+
+// A window made narrower redraws the bubbles already shown to fit it,
+// not only the next message (#646).
+func TestAResizedWindowRedrawsTheBubbles(t *testing.T) {
+	m := New(claude.NewServer("http://127.0.0.1:1", "tok", nil), nil, nil).SetSize(100, 60)
+	m.messages = []Message{{Role: "user", Content: "我想学点菜。"}, {Role: "assistant", Content: "好主意！先学：请给我菜单。"}}
+	m.refreshViewport()
+	m = m.SetSize(30, 60)
+	m.viewport.Height = 200 // unscrolled
+	view := m.View()
+	for _, line := range strings.Split(view, "\n") {
+		if lipgloss.Width(line) > 30 {
+			t.Fatalf("a line %d wide in a 30-column window: %q", lipgloss.Width(line), line)
+		}
+	}
+	if shown := hanShown(view); !strings.Contains(shown, "我想学点菜。") || !strings.Contains(shown, "好主意！先学：请给我菜单。") {
+		t.Errorf("the messages aren't all shown after the resize:\n%s", view)
+	}
+}

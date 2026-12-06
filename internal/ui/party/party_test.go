@@ -8,6 +8,8 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/therealsiege/tuilaoshi/internal/bonds"
 	"github.com/therealsiege/tuilaoshi/internal/claude"
@@ -242,5 +244,46 @@ func TestAFailedOpenerEndsTheTalk(t *testing.T) {
 	}
 	if points, err := m.store.BondPoints(); err != nil || points["孙悟空"] != 2 {
 		t.Errorf("bond after the reopened talk: %v %v, note %q", points, err, m.note)
+	}
+}
+
+// A companion's long Chinese reply wraps to the window, as Chinese has no
+// spaces to break at.
+func TestALongChineseReplyKeepsToTheWindow(t *testing.T) {
+	m := partyWith(t, "cleared: {8: \"2026-11-01\"}\n").SetSize(60, 30)
+	reply := "小兄弟，今天我们走了很远的路，翻过了两座大山，又渡过了一条大河，师父说明天还要早起赶路，你累不累？"
+	m.talker = func(_ context.Context, _ string, _ []claude.ChatMessage, msg string) (string, error) {
+		return reply + "\nBOND: 0", nil
+	}
+	m, cmd := m.Update(press("t"))
+	m = runTalk(t, m, cmd)
+	view := m.View()
+	for _, line := range strings.Split(view, "\n") {
+		if w := lipgloss.Width(line); w > 60 {
+			t.Errorf("a line %d wide in a 60-column window: %q", w, line)
+		}
+	}
+	if shown := strings.Join(strings.Fields(ansi.Strip(view)), ""); !strings.Contains(shown, reply) {
+		t.Errorf("the reply isn't all shown:\n%s", view)
+	}
+}
+
+// A long line typed in a talk scrolls inside the window instead of
+// running past it, in a window resized after the talk opened too.
+func TestALongTypedLineKeepsToTheWindow(t *testing.T) {
+	m := partyWith(t, "cleared: {8: \"2026-11-01\"}\n").SetSize(100, 30)
+	m.talker = func(_ context.Context, _ string, _ []claude.ChatMessage, _ string) (string, error) {
+		return "你好！\nBOND: 0", nil
+	}
+	m, cmd := m.Update(press("t"))
+	m = runTalk(t, m, cmd)
+	m = m.SetSize(60, 30)
+	for range 120 {
+		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
+	}
+	for _, line := range strings.Split(m.View(), "\n") {
+		if w := lipgloss.Width(line); w > 60 {
+			t.Errorf("a line %d wide in a 60-column window: %q", w, line)
+		}
 	}
 }

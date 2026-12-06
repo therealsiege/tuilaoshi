@@ -457,3 +457,29 @@ func TestBadCallsIntoTheCoreAreRefused(t *testing.T) {
 		t.Errorf("DueCards(-1) = %v, want none", got)
 	}
 }
+
+// An errand finished whose spirits can't be saved still shows the last
+// reply and the reward, with the error beside it (#621).
+func TestAFinishedErrandWhoseSpiritsFailShowsItsEnd(t *testing.T) {
+	c := townCore(t, 0)
+	srv := claudetest.New(t)
+	e := decode[errandView](t)(c.StartErrand(srv.URL, "tok", "changan"))
+	var ids []string
+	for _, p := range e.Points {
+		ids = append(ids, p.ID)
+	}
+	run := onProgress(t, c)
+	run(`CREATE TABLE writes (n)`) // the reward's write goes through; the spirits' write after it fails
+	run(`CREATE TRIGGER spirits BEFORE UPDATE ON docs WHEN NEW.name LIKE '%journey%' BEGIN
+		SELECT RAISE(ABORT, 'disk full') WHERE (SELECT count(*) FROM writes) > 0;
+		INSERT INTO writes VALUES (1); END`)
+	srv = claudetest.New(t, "好的！\nEN: Fine!\nDONE: "+strings.Join(ids, ", "))
+	e = decode[errandView](t)(c.ErrandSay(srv.URL, "tok", "changan", "我们要……"))
+	run(`DROP TRIGGER spirits`)
+	if !e.Finished || len(e.Lines) != 3 || !strings.Contains(e.Unsaved, "disk full") {
+		t.Fatalf("a finished errand whose spirits failed: %+v", e)
+	}
+	if w, err := c.store.Wallet(); err != nil || w.Tongqian != e.Reward {
+		t.Errorf("purse %+v (%v), want the reward %d paid", w, err, e.Reward)
+	}
+}

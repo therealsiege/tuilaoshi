@@ -203,7 +203,11 @@ func (c *Core) Choose(i int) (string, error) {
 	case i < 0 || i >= len(e.Choices):
 		return "", fmt.Errorf("no choice %d of %d", i, len(e.Choices))
 	}
-	effect, err := c.walk.Choose(e.Event, i)
+	choose := c.walk.Choose
+	if e.cross {
+		choose = c.walk.ChooseCrossing // saved as crossed with what it paid
+	}
+	effect, err := choose(e.Event, i)
 	switch {
 	case errors.Is(err, road.ErrUnpaid) && e.cross:
 		return "", errors.New("not enough 铜钱 to pay: choose another way across")
@@ -321,9 +325,7 @@ func (c *Core) WalkOn() (string, error) {
 		return "", errors.New("choose first")
 	case c.event != nil:
 		if c.event.cross {
-			if err := w.Cross(); err != nil {
-				return "", err
-			}
+			w.Cross() // saved when the way across was chosen
 			out.Text = "The party is across " + w.Region.Crossing.Name + " " + w.Region.Crossing.English + "."
 		}
 		c.event = nil

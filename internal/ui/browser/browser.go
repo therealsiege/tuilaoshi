@@ -87,6 +87,10 @@ func (m Model) StartSearch() Model {
 // it rather than leaving the browser.
 func (m Model) Searching() bool { return m.searching }
 
+// OwnsEsc reports whether esc stays in the browser: it closes the search
+// box, or clears a search that is set, before it leaves.
+func (m Model) OwnsEsc() bool { return m.searching || m.query != "" }
+
 func (m *Model) applySearch() {
 	if m.query == "" {
 		m.shown = make([]int, len(m.entries))
@@ -107,6 +111,11 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	}
 	if m.searching {
 		return m.updateSearch(k)
+	}
+	if k.Type == tea.KeyEsc && m.query != "" {
+		m.focus, m.query = focusList, ""
+		m.applySearch()
+		return m, nil
 	}
 	if m.focus == focusContent {
 		return m.updateContent(k)

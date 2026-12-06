@@ -280,7 +280,6 @@ func (m Model) InputComposing() bool {
 	return m.state == stateReady && m.input.Composing()
 }
 
-// SetSize updates terminal dimensions.
 // fitWidth is what's left of a window w columns wide after its margin, or
 // the width before the window's size is known; never under 10 columns.
 func fitWidth(w, margin, before int) int {
@@ -290,7 +289,10 @@ func fitWidth(w, margin, before int) int {
 	return max(w-margin, 10)
 }
 
+// SetSize updates terminal dimensions, redrawing the messages for a new
+// width (their bubbles are drawn to it).
 func (m Model) SetSize(w, h int) Model {
+	resized := w != m.width
 	m.width = w
 	m.height = h
 	// The input scrolls by its stored width, so it's set here on the model
@@ -298,6 +300,10 @@ func (m Model) SetSize(w, h int) Model {
 	m.input.SetWidth(fitWidth(w, 4, 60) - 8)
 	in := m.input.Inner()
 	in.SetCursor(in.Position())
-	m.fit()
+	if resized {
+		m.refreshViewport()
+	} else {
+		m.fit()
+	}
 	return m
 }
