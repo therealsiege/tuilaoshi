@@ -157,11 +157,11 @@ func (c *Check) Known() []model.Card {
 }
 
 // SavedEstimate is the level check's estimate as saved in overview.md, for
-// a mock test sat on a later day; 0 with none.
+// a mock test sat on a later day; NoEstimate with none.
 func SavedEstimate(store *wiki.Store) int {
 	p, err := store.ReadPage(OverviewPage)
 	if err != nil {
-		return 0
+		return NoEstimate
 	}
 	return EstimateFromSection(PageSection(p.Body, OverviewSection))
 }
