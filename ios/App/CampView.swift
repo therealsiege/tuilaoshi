@@ -56,8 +56,11 @@ struct CampView: View {
             case .road: RoadView()
             case .talk: TalkView()
             case .towns: TownListView()
+            case .lookup: LookupView()
+            case .radicals: RadicalsView()
             }
         }
+        .lookupDestinations()
     }
 
     /// Camp's Chinese, as one passage to read aloud.
@@ -272,7 +275,7 @@ private struct StageCard: View {
 
 /// The places camp leads to.
 enum Door: String, CaseIterable, Identifiable, Hashable {
-    case study, read, road, talk, towns
+    case study, read, road, talk, towns, lookup, radicals
 
     var id: Self { self }
 
@@ -283,6 +286,8 @@ enum Door: String, CaseIterable, Identifiable, Hashable {
         case .road: "上路 The road"
         case .talk: "谈 Talk with Claude"
         case .towns: "城镇 Towns"
+        case .lookup: "查 Look up"
+        case .radicals: "部首 Radicals"
         }
     }
 
@@ -293,6 +298,8 @@ enum Door: String, CaseIterable, Identifiable, Hashable {
         case .road: "Walk the region to the next tribulation"
         case .talk: "The tutor's chat, and sparring with the party"
         case .towns: "The inn, the store, notices, riddles and errands"
+        case .lookup: "Grammar, words and characters in the wiki, by Chinese, pinyin or English"
+        case .radicals: "Radical families: what each means and the characters built from it"
         }
     }
 
@@ -303,6 +310,8 @@ enum Door: String, CaseIterable, Identifiable, Hashable {
         case .road: "map"
         case .talk: "bubble.left.and.bubble.right"
         case .towns: "building.columns"
+        case .lookup: "magnifyingglass"
+        case .radicals: "square.grid.3x3"
         }
     }
 }

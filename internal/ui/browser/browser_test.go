@@ -36,7 +36,7 @@ func testBrowser(t *testing.T, w, h int) Model {
 func titles(m Model) []string {
 	var out []string
 	for _, i := range m.shown {
-		out = append(out, m.entries[i].title)
+		out = append(out, m.entries[i].Title)
 	}
 	return out
 }
@@ -98,20 +98,6 @@ func TestSearchFindsPinyinWithoutTonesAndTypesAnyKey(t *testing.T) {
 	}
 	if m = press(m, tea.KeyMsg{Type: tea.KeyEnter}); m.Searching() || m.focus != focusContent {
 		t.Error("enter should close the search and open the page")
-	}
-}
-
-func TestSearchRanksWholeWordsFirst(t *testing.T) {
-	entries := buildIndex(nil)
-	for _, e := range []struct{ title, pinyin string }{{"小说 novel", "xiǎoshuō"}, {"水 water", "shuǐ"}, {"书 book", "shū"}} {
-		entries = append(entries, entry{title: e.title, key: fold(e.title + " " + e.pinyin)})
-	}
-	var got []string
-	for _, i := range match(entries, "shu") {
-		got = append(got, entries[i].title)
-	}
-	if strings.Join(got, ",") != "书 book,水 water,小说 novel" {
-		t.Errorf("ranked %v; want 书 (shu), then 水 (starts shui), then 小说 (shu inside xiaoshuo)", got)
 	}
 }
 

@@ -122,6 +122,10 @@ final class Engine {
             }
             // UI tests meet a soldier on every step onto wild ground.
             if args.contains("-force-encounter") { handle?.core.forceEncounters(true) }
+            // UI tests hear and answer a chapter the storyteller told without Claude.
+            if args.contains("-fresh-progress"), args.contains("-story-sample") {
+                try await call { try $0.core.tellSampleChapter() }
+            }
             _ = try? await settings()
             await syncNow()
             await refresh()

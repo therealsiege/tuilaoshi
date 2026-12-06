@@ -89,9 +89,9 @@ func (m Model) listView() string {
 	rows := make([]string, 0, end-m.offset)
 	for i := m.offset; i < end; i++ {
 		e := m.entries[m.shown[i]]
-		label := e.icon + " " + e.title
-		if e.level != "" {
-			label += " " + ui.MutedStyle.Render(e.level)
+		label := e.Icon + " " + e.Title
+		if e.Level != "" {
+			label += " " + ui.MutedStyle.Render(e.Level)
 		}
 		label = ansi.Truncate(label, w-1, "…") // one column for the ▸ marker
 		if i == m.cursor {

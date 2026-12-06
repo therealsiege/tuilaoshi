@@ -12,10 +12,12 @@ import (
 	"time"
 
 	"github.com/therealsiege/tuilaoshi/internal/bonds"
+	campnews "github.com/therealsiege/tuilaoshi/internal/camp"
 	"github.com/therealsiege/tuilaoshi/internal/episode"
 	"github.com/therealsiege/tuilaoshi/internal/fight"
 	"github.com/therealsiege/tuilaoshi/internal/forge"
 	"github.com/therealsiege/tuilaoshi/internal/journey"
+	"github.com/therealsiege/tuilaoshi/internal/lookup"
 	"github.com/therealsiege/tuilaoshi/internal/model"
 	"github.com/therealsiege/tuilaoshi/internal/remote"
 	"github.com/therealsiege/tuilaoshi/internal/road"
@@ -42,6 +44,9 @@ type Core struct {
 	duel        *bonds.Duel  // an idiom-chain duel (see duel.go)
 	forge       *forge.Round // a round of the forge (see forge.go)
 	forgeSample bool         // the forge works the sample's characters (UI tests)
+
+	hearing *campnews.Hearing // a told chapter's questions being answered (see hearing.go)
+	lookup  []lookup.Entry    // the wiki's pages for Look up, indexed once (see lookup.go)
 }
 
 // Open opens the wiki in wikiDir (the app bundle's copy, read-only) with
