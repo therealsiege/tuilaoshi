@@ -237,3 +237,32 @@ func TestAPageDueTomorrowKeepsItsDayInAnyZone(t *testing.T) {
 		t.Errorf("due on the 5th: %v, want the card", due)
 	}
 }
+
+// A page reviewed in tutoring with no interval is kept as studied, so its
+// first review in the game is no new word: today's allowance stays whole
+// (#889).
+func TestAKeptPageWithNoIntervalIsNoNewWordWhenReviewed(t *testing.T) {
+	dir := t.TempDir()
+	page := "---\ntype: character\nlevel: HSK2\nlast_reviewed: 2026-11-29\n---\n\n# 人\n\n- **Character**: 人\n- **Pinyin**: rén\n- **Meaning**: person\n"
+	if err := os.MkdirAll(filepath.Join(dir, "characters"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "characters", "ren2.md"), []byte(page), 0644); err != nil {
+		t.Fatal(err)
+	}
+	s := NewStore(dir)
+	now := time.Date(2026, 12, 5, 9, 0, 0, 0, time.Local)
+	if n, err := s.KeepPageReviews(now); err != nil || n != 1 {
+		t.Fatalf("kept %d, %v", n, err)
+	}
+	deck, err := s.Deck(now)
+	if err != nil || len(deck) != 1 {
+		t.Fatalf("deck: %d cards, %v", len(deck), err)
+	}
+	if err := s.RecordReview(&deck[0], model.DiffGood, now); err != nil {
+		t.Fatal(err)
+	}
+	if today, err := s.NewToday(now); err != nil || today.Learned != 0 {
+		t.Errorf("after reviewing the kept card: %+v %v, want no new word learned", today, err)
+	}
+}
