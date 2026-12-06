@@ -331,8 +331,8 @@ func TestSettingsKeepTheMacsOwnAndSync(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Speech || got.ReviewChunk != 30 || got.Scheduler != "fsrs" || got.Portraits != "small" || c.store.Scheduler != "fsrs" {
-		t.Errorf("settings = %+v (store scheduler %q)", got, c.store.Scheduler)
+	if got.Speech || got.ReviewChunk != 30 || got.Scheduler != "fsrs" || got.Portraits != "small" || c.store.Scheduler() != "fsrs" {
+		t.Errorf("settings = %+v (store scheduler %q)", got, c.store.Scheduler())
 	}
 	dir := t.TempDir()
 	if err := c.Export(dir); err != nil {

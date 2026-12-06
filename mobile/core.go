@@ -61,7 +61,7 @@ func Open(wikiDir, progressDir string) (*Core, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open progress: %w", err)
 	}
-	s.Scheduler = set.Scheduler
+	s.SetScheduler(set.Scheduler)
 	return &Core{store: s, progress: progressDir}, nil
 }
 

@@ -169,7 +169,7 @@ func (m Model) step(by int) Model {
 	}
 	m.set, m.saveErr = next, nil
 	ui.Prefs, m.saved = m.set, true
-	m.store.Scheduler = m.set.Scheduler
+	m.store.SetScheduler(m.set.Scheduler)
 	return m
 }
 

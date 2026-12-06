@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/therealsiege/tuilaoshi/internal/model"
@@ -42,9 +43,10 @@ type Store struct {
 	// bundle's copy is the fallback. Empty means none.
 	Content string
 
-	// Scheduler is how reviews are spaced: SchedulerClassic (or empty)
-	// or SchedulerFSRS. The app sets it from the learner's settings.
-	Scheduler string
+	// fsrs is whether reviews are spaced with FSRS, not the classic
+	// scheduler. The app sets it from the learner's settings with
+	// SetScheduler, which may run while a review is recorded.
+	fsrs atomic.Bool
 
 	// The progress file (see progress.go), opened on first use.
 	dbOnce sync.Once
