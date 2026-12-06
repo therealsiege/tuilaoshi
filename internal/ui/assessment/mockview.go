@@ -117,7 +117,7 @@ func (m Model) viewMockSection() string {
 		}
 		help = "  enter send · esc stop (nothing saved)"
 	default:
-		b.WriteString(m.viewChoices(it))
+		b.WriteString(m.viewChoices(it.Choices, m.mock.selected))
 		if it.Audio != "" {
 			help = "  ↑↓ choose · 1-4 answer · tab hear again · esc stop (nothing saved)"
 		}
@@ -133,16 +133,18 @@ func (m Model) viewMockSection() string {
 	return b.String()
 }
 
-func (m Model) viewChoices(it assess.Item) string {
+// viewChoices lists numbered choices, each wrapped to the window with its
+// later lines hanging under its text, the selected one marked.
+func (m Model) viewChoices(choices []string, selected int) string {
 	var b strings.Builder
 	width := 76
 	if m.width > 0 {
 		width = min(width, m.width-4)
 	}
-	for i, c := range it.Choices {
+	for i, c := range choices {
 		lines := ui.WrapDisplay(fmt.Sprintf("%d. %s", i+1, c), width-5)
 		line := strings.Join(lines, "\n       ")
-		if i == m.mock.selected {
+		if i == selected {
 			b.WriteString(ui.SelectedStyle.Render("  ▸ " + line))
 		} else {
 			b.WriteString(ui.UnselectedStyle.Render("    " + line))
