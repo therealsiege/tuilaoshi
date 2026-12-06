@@ -30,7 +30,8 @@ func (c *Client) IfReady() *Client {
 	return nil
 }
 
-// toneless maps pinyin vowels with tone marks to plain letters.
+// toneless maps pinyin vowels with tone marks to plain letters, and ü
+// (however typed) to v.
 var toneless = strings.NewReplacer(
 	"ā", "a", "á", "a", "ǎ", "a", "à", "a",
 	"ē", "e", "é", "e", "ě", "e", "è", "e",
@@ -38,6 +39,7 @@ var toneless = strings.NewReplacer(
 	"ō", "o", "ó", "o", "ǒ", "o", "ò", "o",
 	"ū", "u", "ú", "u", "ǔ", "u", "ù", "u",
 	"ǖ", "v", "ǘ", "v", "ǚ", "v", "ǜ", "v", "ü", "v",
+	"u:", "v", // nu:3, the CC-CEDICT spelling of nǚ (#884)
 )
 
 // plain lowercases text and keeps only its letters and characters, so
