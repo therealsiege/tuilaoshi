@@ -159,6 +159,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			return m, nil
 		}
 		m.ep, m.scenes, m.scene, m.screen, m.note = m.cursor, e.Scenes(), 0, screenEpisode, ""
+		m = m.claimFinish(e)
 	}
 	return m, nil
 }
@@ -222,27 +223,40 @@ func (m Model) answer(k tea.KeyMsg) Model {
 	if len(pressed) != 1 || pressed[0] < '1' || int(pressed[0]-'1') >= len(s.Choices) {
 		return m
 	}
-	m.answered = int(pressed[0] - '1')
+	picked := int(pressed[0] - '1')
 	e := m.eps[m.ep]
 	id := e.QuestID(s.Index)
-	if m.answered != s.Right {
-		if err := m.store.FailQuest(id, m.now()); err != nil {
-			m.loadErr = err
-		}
+	var err error
+	if picked != s.Right {
+		err = m.store.FailQuest(id, m.now())
+	} else {
+		err = m.store.FinishQuest(id, wiki.Wallet{Tongqian: episode.ScenePay})
+	}
+	if err != nil {
+		m.note = fmt.Sprintf("Not saved: %v. Answer again.", err)
 		return m
 	}
-	if err := m.store.FinishQuest(id, wiki.Wallet{Tongqian: episode.ScenePay}); err != nil {
-		m.loadErr = err
+	m.answered, m.note = picked, ""
+	if picked != s.Right {
 		return m
 	}
 	m.states[id] = wiki.QuestDone
-	if m.done(e) == len(m.scenes) {
-		paid, err := m.store.Claim(e.FinishID(), wiki.Wallet{Tongqian: episode.FinishCopper, Yuanbao: episode.FinishIngots})
-		if err != nil {
-			m.loadErr = err
-		} else if paid {
-			m.note = fmt.Sprintf("Episode finished! +%d 铜钱 +%d 元宝", episode.FinishCopper, episode.FinishIngots)
-		}
+	return m.claimFinish(e)
+}
+
+// claimFinish pays an episode's reward once every scene is answered. One
+// that can't be saved is claimed again when the episode is next opened.
+func (m Model) claimFinish(e episode.Episode) Model {
+	if m.done(e) < len(e.Scenes()) || m.claimed[e.FinishID()] {
+		return m
+	}
+	paid, err := m.store.Claim(e.FinishID(), wiki.Wallet{Tongqian: episode.FinishCopper, Yuanbao: episode.FinishIngots})
+	switch {
+	case err != nil:
+		m.note = fmt.Sprintf("The episode's reward wasn't saved: %v. Open the episode again to try again.", err)
+	case paid:
+		m.claimed[e.FinishID()] = true
+		m.note = fmt.Sprintf("Episode finished! +%d 铜钱 +%d 元宝", episode.FinishCopper, episode.FinishIngots)
 	}
 	return m
 }
