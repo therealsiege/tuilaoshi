@@ -23,7 +23,7 @@ func (m Model) View() string {
 		b.WriteString(m.puzzleView())
 	}
 	if m.note != "" {
-		b.WriteString("\n" + ui.WarningStyle.Render("  "+m.note) + "\n")
+		b.WriteString("\n" + ui.WarningStyle.Render(ui.WrapIndent(m.note, m.width)) + "\n")
 	}
 	help := "  esc back to camp"
 	switch m.state {
