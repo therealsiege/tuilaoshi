@@ -394,7 +394,7 @@ func (m Model) lineStart(dir int) int {
 
 // spoken is a line for a sentence card made from its word at token tok:
 // the line without a speaker's "服务员：" in front, unless the word is
-// in the speaker's name.
+// in the speaker's name or the line is narration quoting someone.
 func spoken(toks []segment.Token, tok int) string {
 	var line strings.Builder
 	start := 0 // where the word begins in the line
@@ -406,10 +406,27 @@ func spoken(toks []segment.Token, tok int) string {
 	}
 	s := line.String()
 	who, said, ok := strings.Cut(s, "：")
-	if !ok || utf8.RuneCountInString(who) > 6 || start < len(who) || !strings.ContainsFunc(said, isHan) {
+	if !ok || utf8.RuneCountInString(who) > 6 || start < len(who) || !strings.ContainsFunc(said, isHan) || narration(who, said) {
 		return s
 	}
 	return strings.TrimSpace(said)
+}
+
+// narration reports whether "who：said" quotes someone in the telling
+// ("老李说：“……”", "信上写道：……"), so "who" is part of the sentence.
+func narration(who, said string) bool {
+	said = strings.TrimSpace(said)
+	for _, quote := range []string{"“", "「", "\""} {
+		if strings.HasPrefix(said, quote) {
+			return true
+		}
+	}
+	for _, verb := range []string{"说", "道", "问", "喊", "想", "写着", "答"} {
+		if strings.HasSuffix(who, verb) {
+			return true
+		}
+	}
+	return false
 }
 
 func isHan(r rune) bool { return unicode.Is(unicode.Han, r) }

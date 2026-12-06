@@ -7,6 +7,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/therealsiege/tuilaoshi/internal/model"
+	"github.com/therealsiege/tuilaoshi/internal/segment"
 	"github.com/therealsiege/tuilaoshi/internal/ui/uitest"
 )
 
@@ -65,5 +66,31 @@ func TestASentenceCardForTheSpeakerKeepsTheLine(t *testing.T) {
 	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("c")})
 	if got := sentenceOf(t, m, "服务员"); !strings.Contains(got, "服务员") {
 		t.Errorf("sentence %q: lost the word itself", got)
+	}
+}
+
+// Narration that quotes someone isn't a speaker's label: "老李说：" is
+// part of the sentence, and so is anything before an opening quote.
+func TestASentenceCardKeepsNarrationBeforeAQuote(t *testing.T) {
+	known := map[string]bool{"老李": true, "父母": true, "你们": true, "小姐": true}
+	for _, line := range []string{
+		"老李说：“从小父母就不允许。”",
+		"小姐问：你们好！",
+		"信上写道：父母都好。",
+		"小姐：“你们好！”",
+	} {
+		toks := segment.Split(line, known)
+		tok := -1
+		for i, tk := range toks {
+			if tk.Text == "父母" || tk.Text == "你们" {
+				tok = i
+			}
+		}
+		if tok < 0 {
+			t.Fatalf("%s: no card word in %v", line, toks)
+		}
+		if got := spoken(toks, tok); got != line {
+			t.Errorf("sentence %q, want the whole line %q", got, line)
+		}
 	}
 }
