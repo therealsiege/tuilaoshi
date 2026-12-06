@@ -72,3 +72,9 @@ func (w writer) successor(rel, vocab string, grammarFor map[string]string) strin
 	}
 	return ""
 }
+
+// grammarPrefix begins the names of a lesson's grammar point's pages:
+// "grammar/l1-03-2-", then the slug of its pattern.
+func (w writer) grammarPrefix(l Lesson, number int) string {
+	return fmt.Sprintf("grammar/%s-%d-", w.lessonID(l), number)
+}
