@@ -117,7 +117,7 @@ func TestADuelIsWonByStumpingTheCompanion(t *testing.T) {
 	}
 	w, err := s.Wallet()
 	points, perr := s.BondPoints()
-	if err != nil || perr != nil || w.Tongqian != DuelWinPay+1 || points["孙悟空"] != 0 {
-		t.Errorf("the win pays once (and the session's fresh idiom), a hinted link no bond: %+v %v %v %v", w, points, err, perr)
+	if err != nil || perr != nil || w.Tongqian != DuelWinPay || points["孙悟空"] != 0 {
+		t.Errorf("the win pays once; a hinted link no copper and no bond: %+v %v %v %v", w, points, err, perr)
 	}
 }
