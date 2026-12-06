@@ -170,19 +170,19 @@ func (m Model) updateNormal(msg tea.KeyMsg) (Model, tea.Cmd) {
 }
 
 func (m Model) updatePinyin(msg tea.KeyMsg) (Model, tea.Cmd) {
-	// On space or enter, try to convert the last word
+	// A space ends the word before the cursor; enter ends the last one.
 	if msg.Type == tea.KeySpace || msg.Type == tea.KeyEnter {
+		if msg.Type == tea.KeySpace {
+			val, at := []rune(m.inner.Value()), m.inner.Position()
+			before := m.tryConvertLastWord(string(val[:at])) + " "
+			m.inner.SetValue(before + string(val[at:]))
+			m.inner.SetCursor(len([]rune(before)))
+			return m, nil
+		}
 		val := m.inner.Value()
-		converted := m.tryConvertLastWord(val)
-		if converted != val {
+		if converted := m.tryConvertLastWord(val); converted != val {
 			m.inner.SetValue(converted)
 			m.inner.SetCursor(len([]rune(converted)))
-		}
-		if msg.Type == tea.KeySpace {
-			// Add the space
-			m.inner.SetValue(m.inner.Value() + " ")
-			m.inner.SetCursor(len([]rune(m.inner.Value())))
-			return m, nil
 		}
 		// Enter — don't consume, let parent handle it
 		var cmd tea.Cmd
@@ -235,18 +235,18 @@ func (m Model) updateComposition(msg tea.KeyMsg) (Model, tea.Cmd) {
 		return m, nil
 
 	case tea.KeySpace:
-		// Select first candidate
+		// Select the first candidate shown
 		if len(m.candidates) > 0 {
-			m.selectCandidate(0)
+			m.selectCandidate(m.candPage * candidatesPerPage)
 		} else {
 			m.cancelComposition()
 		}
 		return m, nil
 
 	case tea.KeyEnter:
-		// Select first candidate and let enter propagate
+		// As space does
 		if len(m.candidates) > 0 {
-			m.selectCandidate(0)
+			m.selectCandidate(m.candPage * candidatesPerPage)
 		} else {
 			m.cancelComposition()
 		}
@@ -254,7 +254,7 @@ func (m Model) updateComposition(msg tea.KeyMsg) (Model, tea.Cmd) {
 
 	case tea.KeyRight:
 		// Next page of candidates
-		maxPage := len(m.candidates) / candidatesPerPage
+		maxPage := (len(m.candidates) - 1) / candidatesPerPage
 		if m.candPage < maxPage {
 			m.candPage++
 		}
@@ -308,8 +308,9 @@ func (m *Model) selectCandidate(idx int) {
 		return
 	}
 	char := m.candidates[idx].Char
-	m.inner.SetValue(m.inner.Value() + char)
-	m.inner.SetCursor(len([]rune(m.inner.Value())))
+	val, at := []rune(m.inner.Value()), m.inner.Position()
+	m.inner.SetValue(string(val[:at]) + char + string(val[at:]))
+	m.inner.SetCursor(at + len([]rune(char)))
 	m.cancelComposition()
 }
 
