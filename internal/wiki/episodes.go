@@ -354,9 +354,14 @@ func ParseSubtitles(name string, data []byte) model.Episode {
 
 // matchEnglish gives each English subtitle to the Chinese line it overlaps
 // most in time (the two files are timed separately), or the nearest line.
+// A line a bilingual subtitle already translated keeps its own English.
 func matchEnglish(lines []model.DialogueLine, english []cue) {
 	if len(lines) == 0 {
 		return
+	}
+	own := make([]bool, len(lines))
+	for i, l := range lines {
+		own[i] = l.English != ""
 	}
 	for _, en := range english {
 		text := strings.Join(en.lines, " ")
@@ -373,9 +378,11 @@ func matchEnglish(lines []model.DialogueLine, english []cue) {
 		if bestScore < -2*time.Second {
 			continue // nothing near it
 		}
-		if lines[best].English == "" {
+		switch {
+		case own[best]: // its own cue translated it
+		case lines[best].English == "":
 			lines[best].English = text
-		} else {
+		default:
 			lines[best].English += " " + text
 		}
 	}
