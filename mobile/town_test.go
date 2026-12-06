@@ -417,18 +417,24 @@ func TestASackBoughtWhoseDeedFailsIsShownBought(t *testing.T) {
 	}
 }
 
-// An accusation settled whose gazette entry can't be saved still shows its
-// verdict, and the unmasked demon to fight, with the error beside it (#615).
-func TestAnAccusationWhoseDeedFailsShowsItsVerdict(t *testing.T) {
+// An accusation whose deed can't be saved isn't settled at all: no
+// bounty, and the accusation to make again, verdict, bounty and foe.
+func TestAnAccusationWhoseDeedFailsCanBeMadeAgain(t *testing.T) {
 	c := townCore(t, 0)
 	srv := claudetest.New(t)
 	decode[rumourView](t)(c.OpenRumour(srv.URL, "tok", "changan"))
 	run := onProgress(t, c)
 	run(`CREATE TRIGGER deeds BEFORE UPDATE ON docs WHEN NEW.name = 'journey.yaml' AND NEW.body LIKE '%deeds%' BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
-	r := decode[rumourView](t)(c.Accuse("changan", c.visit.rumour.Demon))
+	if _, err := c.Accuse("changan", c.visit.rumour.Demon); err == nil || !strings.Contains(err.Error(), "disk full") {
+		t.Fatalf("a right accusation whose deed failed: %v", err)
+	}
+	if w, err := c.store.Wallet(); err != nil || w.Tongqian != 0 {
+		t.Errorf("purse %+v (%v), want no bounty for an accusation not saved", w, err)
+	}
 	run(`DROP TRIGGER deeds`)
-	if r.Verdict == nil || !r.Verdict.Right || r.Verdict.Foe == "" || !strings.Contains(r.Verdict.Unsaved, "disk full") {
-		t.Fatalf("a right accusation whose deed failed: %+v", r.Verdict)
+	r := decode[rumourView](t)(c.Accuse("changan", c.visit.rumour.Demon))
+	if r.Verdict == nil || !r.Verdict.Right || r.Verdict.Foe == "" || r.Verdict.Unsaved != "" {
+		t.Fatalf("accused again: %+v", r.Verdict)
 	}
 	if w, err := c.store.Wallet(); err != nil || w.Tongqian != journey.MysteryBounty {
 		t.Errorf("purse %+v (%v), want the bounty paid", w, err)
