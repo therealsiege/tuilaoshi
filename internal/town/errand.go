@@ -134,13 +134,22 @@ func (e *Errand) Hear(s *wiki.Store, reply string, now time.Time) error {
 	if e.Finished || len(e.Done) < len(e.Errand.Points) {
 		return nil
 	}
-	if err := s.FinishErrand(e.Town.ID, e.Errand.Goal, now, wiki.Wallet{Tongqian: e.Errand.Reward}); err != nil {
+	// The reward and the lift are saved in one write: a lift saved apart
+	// could fail after the reward, and the finished errand never lifts again.
+	cleared, err := s.ClearedStages()
+	if err != nil {
+		return err
+	}
+	tr, members, err := journey.LoadTrail(s, cleared)
+	if err != nil {
+		return err
+	}
+	tr.Apply(journey.Outcome{Morale: journey.ErrandMorale}, members)
+	if err := s.FinishErrandWithTrail(e.Town.ID, e.Errand.Goal, now, wiki.Wallet{Tongqian: e.Errand.Reward}, tr); err != nil {
 		return err
 	}
 	e.Finished = true
-	return WithTrail(s, func(tr *journey.Trail, members []string) {
-		tr.Apply(journey.Outcome{Morale: journey.ErrandMorale}, members)
-	})
+	return nil
 }
 
 // Talk says something and hears the reply through talk; a failed call or
