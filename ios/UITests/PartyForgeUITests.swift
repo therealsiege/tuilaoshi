@@ -73,6 +73,23 @@ final class PartyForgeUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["forge.verdict"].waitForExistence(timeout: 2), "the next character waits for its parts")
     }
 
+    /// Picking far more parts than the character has keeps every pick and
+    /// the "too many" warning on the screen (#888): the row wraps.
+    func testTooManyPartsStayOnTheScreen() throws {
+        let app = launch(["-forge-sample"])
+        open(app, "door.forge")
+        let pinyin = app.staticTexts["forge.pinyin"]
+        XCTAssertTrue(pinyin.waitForExistence(timeout: 30), "a character should be on the forge")
+        let part = try XCTUnwrap(Self.sample[pinyin.label]?.first, "a sample character: \(pinyin.label)")
+        for _ in 0..<8 { app.buttons["forge.tray.\(part)"].tap() }
+        let slots = app.descendants(matching: .any)["forge.slots"]
+        XCTAssertEqual(slots.label, Array(repeating: part, count: 8).joined(separator: "+"))
+        let screen = app.windows.firstMatch.frame
+        XCTAssertGreaterThanOrEqual(slots.frame.minX, screen.minX, "the first picks run off the left edge")
+        XCTAssertLessThanOrEqual(slots.frame.maxX, screen.maxX, "the row runs off the right edge")
+        shot(app, "forge-too-many")
+    }
+
     /// The sample's characters by their pinyin (mobile/forge.go).
     static let sample: [String: [String]] = [
         "hǎo": ["女", "子"], "hé": ["氵", "可"], "lín": ["木", "木"], "míng": ["日", "月"],
