@@ -52,7 +52,7 @@ func (m Model) updateAlms(k tea.KeyMsg) Model {
 		m.loadErr = err
 		return m
 	}
-	m.answered = n
+	m.answered, m.loadErr = n, nil
 	return m
 }
 
@@ -114,7 +114,7 @@ func (m Model) Hear() string {
 	case screenRiddle:
 		return m.riddle.Riddle
 	case screenHaggle:
-		return m.haggle.Lines[len(m.haggle.Lines)-1].Zh
+		return m.haggle.LastWords()
 	case screenErrand:
 		return m.errand.LastWords()
 	case screenGate:

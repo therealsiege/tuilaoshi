@@ -45,6 +45,7 @@ type journeyRecord struct {
 	Diary        []DiaryEntry      `yaml:"diary,omitempty"`         // the travel diary, oldest first
 	Offered      map[string]string `yaml:"offered,omitempty"`       // town id -> the day an offering was last made there
 	Riddles      map[string]int    `yaml:"riddles,omitempty"`       // town@day -> lantern riddles finished there today
+	RiddleMisses map[string]int    `yaml:"riddle_misses,omitempty"` // town@day -> wrong guesses at the riddle open there today
 	Stamps       []string          `yaml:"stamps,omitempty"`        // kingdoms (by town) that stamped the travel rescript
 	Mysteries    map[string]string `yaml:"eyes,omitempty"`          // town id -> the day its Fiery Eyes mystery was settled
 	Errands      map[string]string `yaml:"errands,omitempty"`       // town id -> the day its errand was taken
@@ -92,6 +93,29 @@ func (s *Store) RecordStageCleared(stage int, when time.Time) error {
 	}
 	rec.Cleared[stage] = when.Format(dateFmt)
 	return s.writeJourney(rec)
+}
+
+// ClearStageWon saves a boss's defeat that clears a stage, and its pay, in
+// one write, so a failed save pays nothing and a stage already cleared
+// isn't paid again. It reports whether this call cleared the stage.
+func (s *Store) ClearStageWon(stage int, when time.Time, foe string, pay Wallet) (bool, error) {
+	rec, err := s.readJourney()
+	if err != nil {
+		return false, err
+	}
+	if _, ok := rec.Cleared[stage]; ok {
+		return false, nil
+	}
+	if rec.Cleared == nil {
+		rec.Cleared = map[int]string{}
+	}
+	rec.Cleared[stage] = when.Format(dateFmt)
+	if !slices.Contains(rec.Defeated, foe) {
+		rec.Defeated = append(rec.Defeated, foe)
+	}
+	rec.Coins.Tongqian += pay.Tongqian
+	rec.Coins.Yuanbao += pay.Yuanbao
+	return true, s.writeJourney(rec)
 }
 
 // SceneSeen reports whether a stage's story scene has been shown.

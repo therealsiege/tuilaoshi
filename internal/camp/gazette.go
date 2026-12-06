@@ -139,7 +139,7 @@ func ComposeGazette(f Facts) (string, string) {
 		zh = append(zh, "在市场上，他们讨价还价："+strings.Join(f.Haggles, "；")+"。")
 		en = append(en, "At the market they haggled: "+strings.Join(f.HaggledEN, "; ")+".")
 	}
-	if len(f.Cleared)+len(f.Mysteries)+len(f.Errands)+len(f.Haggles) == 0 {
+	if len(f.Cleared)+len(f.Mysteries)+len(f.Unmasked)+len(f.Errands)+len(f.Haggles) == 0 {
 		zh, en = append(zh, "上周路上比较平静，没有什么大事。"), append(en, "The road was quiet last week, with nothing of note.")
 	}
 	if f.Diary != "" {

@@ -2,7 +2,6 @@ package drill
 
 import (
 	"fmt"
-	"math/rand"
 	"strings"
 
 	"github.com/therealsiege/tuilaoshi/internal/journey"
@@ -21,6 +20,10 @@ func (m Model) View() string {
 	b.WriteString(ui.AudioError(m.ttsErr))
 	if m.saveErr != nil {
 		b.WriteString(ui.ErrorStyle.Render(fmt.Sprintf("  Could not save progress: %v", m.saveErr)))
+		b.WriteString("\n\n")
+	}
+	if m.unsaved != nil {
+		b.WriteString(ui.ErrorStyle.Render(fmt.Sprintf("  Not saved: %v. Rate it again.", m.unsaved)))
 		b.WriteString("\n\n")
 	}
 
@@ -55,7 +58,12 @@ func (m Model) View() string {
 			b.WriteString("\n\n")
 			b.WriteString("  " + m.input.View())
 			b.WriteString("\n\n")
-			b.WriteString(ui.HelpStyle.Render("  enter submit · ctrl+space toggle input · ctrl+r replay · esc back"))
+			b.WriteString(ui.GradeError(m.gradeErr, m.width))
+			replay := " · ctrl+r replay"
+			if m.hushed() {
+				replay = ""
+			}
+			b.WriteString(ui.HelpStyle.Render("  enter submit · ctrl+space toggle input" + replay + " · esc back"))
 		}
 
 	case stateEval:
@@ -86,8 +94,8 @@ func (m Model) View() string {
 			b.WriteString(ui.SuccessStyle.Render(
 				m.encounter.Demon.English + " defeated!"))
 		}
-		b.WriteString("\n\n  ")
-		b.WriteString(m.feedback)
+		b.WriteString("\n\n")
+		b.WriteString(ui.WrapIndent(m.feedback, m.width))
 		if m.current < len(m.cards) {
 			if line := formatDecomposition(m.cards[m.current].Chinese); line != "" {
 				b.WriteString("\n\n")
@@ -242,16 +250,10 @@ func (m Model) renderCard(card model.Card) string {
 		content = "  What did you hear? Type it in Chinese.\n\n"
 		content += "      " + ui.ChineseStyle.Render("🔊 [Listen]")
 	case model.ModeSentence:
-		if len(card.Examples) > 0 {
-			ex := card.Examples[rand.Intn(len(card.Examples))]
-			ex = strings.TrimPrefix(ex, "- ")
-			content = fmt.Sprintf("  Fill in the blank:\n\n      %s\n\n  Hint: %s",
-				blankOut(ex, card.Chinese),
-				ui.Pinyin(card.English))
-		} else {
-			chinese := ui.ChineseStyle.Render(card.Chinese)
-			content = fmt.Sprintf("  What does this mean?\n\n      %s", chinese)
-		}
+		ex, _ := sentenceFor(m.salted(card)) // effectiveMode asks recognition of a card without one
+		content = fmt.Sprintf("  Fill in the blank:\n\n      %s\n\n  Hint: %s",
+			blankOut(ex, card.Chinese),
+			ui.Pinyin(card.English))
 	}
 
 	typeLabel := ui.MutedStyle.Render(fmt.Sprintf("[%s]", card.Type))

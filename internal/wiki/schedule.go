@@ -51,16 +51,13 @@ func (s *Store) DrillableCards() ([]model.Card, error) {
 	if err != nil {
 		return nil, err
 	}
+	return s.DrillableCardsOf(pages)
+}
 
-	var drillable []model.Page
-	for _, p := range pages {
-		switch p.Type {
-		case "character", "vocabulary", "grammar":
-			drillable = append(drillable, p)
-		}
-	}
-	cards := CardsFromPages(drillable)
-
+// DrillableCardsOf is DrillableCards over pages already listed, for a
+// caller that has the list and shouldn't walk the wiki for it again.
+func (s *Store) DrillableCardsOf(pages []model.Page) ([]model.Card, error) {
+	cards := drillableCards(pages)
 	schedules, err := s.readSchedules()
 	if err != nil {
 		return nil, err
@@ -76,6 +73,35 @@ func (s *Store) DrillableCards() ([]model.Card, error) {
 		cards[i].NextReview = parseDate(sch.NextReview)
 	}
 	return cards, nil
+}
+
+// drillableCards makes the cards of the character, vocabulary and grammar
+// pages, without their schedules.
+func drillableCards(pages []model.Page) []model.Card {
+	var drillable []model.Page
+	for _, p := range pages {
+		switch p.Type {
+		case "character", "vocabulary", "grammar":
+			drillable = append(drillable, p)
+		}
+	}
+	return CardsFromPages(drillable)
+}
+
+// cardIDs is the set of cards the wiki has now. A schedule row outside it
+// was left by a word renamed on its page, or a page renamed or deleted:
+// it is kept, so the word renamed back has its history, but nothing counts it.
+func (s *Store) cardIDs() (map[string]bool, error) {
+	pages, err := s.ListPages()
+	if err != nil {
+		return nil, err
+	}
+	cards := drillableCards(pages)
+	ids := make(map[string]bool, len(cards))
+	for _, c := range cards {
+		ids[c.ID] = true
+	}
+	return ids, nil
 }
 
 // RecordReview reschedules a card after a review and saves its schedule

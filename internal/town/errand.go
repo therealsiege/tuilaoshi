@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/therealsiege/tuilaoshi/internal/claude"
 	"github.com/therealsiege/tuilaoshi/internal/journey"
@@ -59,17 +60,16 @@ func ParseErrand(reply string, e journey.Errand) (zh, en string, done []string) 
 	var said []string
 	for _, line := range strings.Split(reply, "\n") {
 		line = strings.TrimSpace(line)
-		switch {
-		case strings.HasPrefix(line, "EN:"):
-			en = strings.TrimSpace(strings.TrimPrefix(line, "EN:"))
-		case strings.HasPrefix(line, "DONE:"):
-			for _, id := range strings.FieldsFunc(strings.TrimPrefix(line, "DONE:"), func(r rune) bool { return r == ',' || r == '，' || r == ' ' }) {
-				id = strings.ToLower(strings.TrimSpace(id))
+		if v, ok := journey.ReplyField(line, "EN"); ok {
+			en = v
+		} else if v, ok := journey.ReplyField(line, "DONE"); ok {
+			for _, id := range strings.FieldsFunc(v, func(r rune) bool { return r != '-' && r != '_' && !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+				id = strings.ToLower(id)
 				if slices.ContainsFunc(e.Points, func(p journey.ErrandPoint) bool { return p.ID == id }) && !slices.Contains(done, id) {
 					done = append(done, id)
 				}
 			}
-		case line != "":
+		} else if line != "" {
 			said = append(said, line)
 		}
 	}
@@ -118,9 +118,14 @@ func (e *Errand) Unsay() {
 }
 
 // Hear takes the person's reply and checks off the points done; when all
-// are, it pays the reward once and lifts the party's spirits.
+// are, it pays the reward once and lifts the party's spirits. A reply with
+// no Chinese in it takes back what was said (claude.ErrNoReply).
 func (e *Errand) Hear(s *wiki.Store, reply string, now time.Time) error {
 	zh, en, done := ParseErrand(reply, e.Errand)
+	if zh == "" {
+		e.Unsay()
+		return claude.ErrNoReply
+	}
 	e.Lines = append(e.Lines, Line{true, zh, en})
 	e.History = append(e.History, claude.ChatMessage{Role: "assistant", Content: zh})
 	for _, id := range done {
@@ -138,8 +143,8 @@ func (e *Errand) Hear(s *wiki.Store, reply string, now time.Time) error {
 	})
 }
 
-// Talk says something and hears the reply through talk; a failed call is
-// taken back.
+// Talk says something and hears the reply through talk; a failed call or
+// a blank reply is taken back.
 func (e *Errand) Talk(ctx context.Context, s *wiki.Store, talk Talker, said string, now time.Time) error {
 	if e.Finished || e.OutOfTurns() {
 		return fmt.Errorf("the errand is over")
@@ -154,11 +159,4 @@ func (e *Errand) Talk(ctx context.Context, s *wiki.Store, talk Talker, said stri
 }
 
 // LastWords is the person's last words, to read aloud.
-func (e *Errand) LastWords() string {
-	for i := len(e.Lines) - 1; i >= 0; i-- {
-		if l := e.Lines[i]; l.Them {
-			return l.Zh
-		}
-	}
-	return ""
-}
+func (e *Errand) LastWords() string { return lastWords(e.Lines) }

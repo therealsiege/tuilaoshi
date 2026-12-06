@@ -66,7 +66,12 @@ func (c *Core) DownloadContent(server, token string, progress ContentProgress) (
 			return "", err
 		}
 	}
-	defer c.forgetRoad()
+	// New courses may change the regions, so the road is read afresh; a
+	// download that changed nothing keeps what's open on it (a crossing
+	// already paid for, a gate pass).
+	if root != final || r.Downloaded+r.Removed > 0 {
+		c.forgetRoad()
+	}
 	data, err := json.Marshal(r)
 	return string(data), err
 }

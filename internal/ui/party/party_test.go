@@ -2,11 +2,14 @@ package party
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/therealsiege/tuilaoshi/internal/bonds"
 	"github.com/therealsiege/tuilaoshi/internal/claude"
@@ -78,7 +81,7 @@ func TestTalkingRaisesTheBond(t *testing.T) {
 		t.Fatal("sent an empty message")
 	}
 	m.talk.History = append(m.talk.History, claude.ChatMessage{Role: "user", Content: "我们走了很远"})
-	m = m.onReply(talkReplyMsg{text: "不错！\nBOND: 2"})
+	m = m.onReply(talkReplyMsg{of: m.talk, text: "不错！\nBOND: 2"})
 	if points, err := m.store.BondPoints(); err != nil || points["孙悟空"] != 2 || !strings.Contains(m.note, "Bond +2") {
 		t.Errorf("bond after a good reply: %v %v, note %q", points, err, m.note)
 	}
@@ -180,5 +183,107 @@ func TestIdiomDuel(t *testing.T) {
 	}
 	if idioms != 2 {
 		t.Errorf("%d of the idioms met joined the reviews, want 2", idioms)
+	}
+}
+
+func TestALateReplyIsNotTakenByTheNextTalk(t *testing.T) {
+	m := partyWith(t, "cleared: {8: \"2026-11-01\"}\n")
+	m.talker = func(context.Context, string, []claude.ChatMessage, string) (string, error) {
+		return "你好！\nBOND: 2", nil
+	}
+	m, old := m.Update(press("t"))
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m, _ = m.Update(press("t"))
+	if m = runTalk(t, m, old); !m.talk.waiting {
+		t.Error("the new talk took the old one's reply")
+	}
+}
+
+// Down on a list that failed to load keeps the cursor on the list, so the
+// party loaded later draws.
+func TestDownOnAnEmptyListKeepsTheCursor(t *testing.T) {
+	m := partyWith(t, "cleared: {8: \"2026-11-01\"}\n")
+	m.members = nil // as a load that failed leaves it
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	m = m.Refresh()
+	if m.cursor != 0 || !strings.Contains(m.View(), "孙悟空") {
+		t.Errorf("cursor %d\n%s", m.cursor, m.View())
+	}
+}
+
+// An opener Claude couldn't answer ends the talk with the reason, as on the
+// iPhone: left open, the learner's first line would be taken for the opener,
+// hidden and never credited. Opening it again talks as usual.
+func TestAFailedOpenerEndsTheTalk(t *testing.T) {
+	m := partyWith(t, "cleared: {8: \"2026-11-01\"}\n")
+	offline := true
+	m.talker = func(_ context.Context, _ string, _ []claude.ChatMessage, msg string) (string, error) {
+		if offline {
+			return "", errors.New("no network")
+		}
+		if msg == journey.TalkOpener {
+			return "小兄弟，今天走了多少路？\nBOND: 0", nil
+		}
+		return "不错！\nBOND: 2", nil
+	}
+	m, cmd := m.Update(press("t"))
+	m = runTalk(t, m, cmd)
+	if m.talk != nil || !strings.Contains(m.note, "no network") || !strings.Contains(m.View(), "no network") {
+		t.Fatalf("after a failed opener: talk %v, note %q", m.talk != nil, m.note)
+	}
+	offline = false
+	m, cmd = m.Update(press("t"))
+	m = runTalk(t, m, cmd)
+	for _, r := range "你好" {
+		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+	}
+	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = runTalk(t, m, cmd)
+	if !strings.Contains(m.View(), "你：") || !strings.Contains(m.View(), "你好") {
+		t.Errorf("the learner's line isn't shown:\n%s", m.View())
+	}
+	if points, err := m.store.BondPoints(); err != nil || points["孙悟空"] != 2 {
+		t.Errorf("bond after the reopened talk: %v %v, note %q", points, err, m.note)
+	}
+}
+
+// A companion's long Chinese reply wraps to the window, as Chinese has no
+// spaces to break at.
+func TestALongChineseReplyKeepsToTheWindow(t *testing.T) {
+	m := partyWith(t, "cleared: {8: \"2026-11-01\"}\n").SetSize(60, 30)
+	reply := "小兄弟，今天我们走了很远的路，翻过了两座大山，又渡过了一条大河，师父说明天还要早起赶路，你累不累？"
+	m.talker = func(_ context.Context, _ string, _ []claude.ChatMessage, msg string) (string, error) {
+		return reply + "\nBOND: 0", nil
+	}
+	m, cmd := m.Update(press("t"))
+	m = runTalk(t, m, cmd)
+	view := m.View()
+	for _, line := range strings.Split(view, "\n") {
+		if w := lipgloss.Width(line); w > 60 {
+			t.Errorf("a line %d wide in a 60-column window: %q", w, line)
+		}
+	}
+	if shown := strings.Join(strings.Fields(ansi.Strip(view)), ""); !strings.Contains(shown, reply) {
+		t.Errorf("the reply isn't all shown:\n%s", view)
+	}
+}
+
+// A long line typed in a talk scrolls inside the window instead of
+// running past it, in a window resized after the talk opened too.
+func TestALongTypedLineKeepsToTheWindow(t *testing.T) {
+	m := partyWith(t, "cleared: {8: \"2026-11-01\"}\n").SetSize(100, 30)
+	m.talker = func(_ context.Context, _ string, _ []claude.ChatMessage, _ string) (string, error) {
+		return "你好！\nBOND: 0", nil
+	}
+	m, cmd := m.Update(press("t"))
+	m = runTalk(t, m, cmd)
+	m = m.SetSize(60, 30)
+	for range 120 {
+		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
+	}
+	for _, line := range strings.Split(m.View(), "\n") {
+		if w := lipgloss.Width(line); w > 60 {
+			t.Errorf("a line %d wide in a 60-column window: %q", w, line)
+		}
 	}
 }

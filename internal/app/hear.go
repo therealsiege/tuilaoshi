@@ -43,7 +43,7 @@ func (m Model) ownsEsc() bool {
 	case ui.ViewReading:
 		return m.reader.Open()
 	case ui.ViewBrowser:
-		return m.browser.Searching()
+		return m.browser.OwnsEsc()
 	case ui.ViewParty:
 		return m.party.Busy()
 	case ui.ViewTheatre:
@@ -89,6 +89,12 @@ func (m Model) typing() bool {
 	switch m.currentView {
 	case ui.ViewChat:
 		return true
+	case ui.ViewDrill:
+		return m.drill.Typing()
+	case ui.ViewReview:
+		return m.review.Typing()
+	case ui.ViewBrowser:
+		return m.browser.Searching()
 	case ui.ViewParty:
 		return m.party.Busy()
 	case ui.ViewWorld:

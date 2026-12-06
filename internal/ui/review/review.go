@@ -1,6 +1,7 @@
 package review
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -45,6 +46,8 @@ type Model struct {
 	input    input.Model
 	feedback string
 	result   model.DrillResult
+	asked    int   // answers sent to be checked; a grade for an earlier one is late
+	gradeErr error // why the last grading call failed, while its card waits
 	correct  int
 	total    int
 
@@ -54,6 +57,7 @@ type Model struct {
 	// Session tracking
 	session model.Session
 	saveErr error // first failed save this visit, shown until the queue reloads
+	unsaved error // the card's rating couldn't be saved; it waits to be rated again
 	loadErr error // why the review queue could not be read
 	ttsErr  error // why the last speech failed
 
@@ -83,6 +87,7 @@ func (m Model) Init() tea.Cmd {
 type loadDueMsg struct{}
 
 type reviewEvalMsg struct {
+	asked  int // the answer it grades (Model.asked)
 	result model.DrillResult
 	err    error
 }
@@ -94,7 +99,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		m.items = m.episodeWordsFirst(m.items)
 		m.cursor = 0
 		m.state = stateList
-		m.saveErr = nil
+		m.saveErr, m.unsaved = nil, nil
 		m.session = model.Session{
 			StartedAt: time.Now(),
 			Type:      "review",
@@ -102,15 +107,21 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		return m, nil
 
 	case reviewEvalMsg:
+		if msg.asked != m.asked || m.state != stateEval {
+			return m, nil // its card was left before the grade came
+		}
 		if msg.err != nil {
-			m.feedback = fmt.Sprintf("Error: %v", msg.err)
-			m.result = model.DrillResult{Feedback: m.feedback}
-		} else {
-			m.result = msg.result
-			m.feedback = msg.result.Feedback
-			if msg.result.Correct {
-				m.correct++
-			}
+			// Not graded, so not wrong: the answer waits in the box.
+			m.gradeErr = msg.err
+			m.state = stateDrill
+			m.input.Focus()
+			return m, textinput.Blink
+		}
+		m.gradeErr = nil
+		m.result = msg.result
+		m.feedback = msg.result.Feedback
+		if msg.result.Correct {
+			m.correct++
 		}
 		m.total++
 		m.dialogueCount++
@@ -156,16 +167,24 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 				return m, ui.SpeakCmd(m.tts, m.items[m.cursor].Chinese, "zh")
 			}
 
-			if key.Matches(msg, m.gkeys.Enter) {
+			if msg.Type == tea.KeyTab && m.gradeErr != nil && m.input.Value() != "" {
+				result := claude.LocalGrade(m.items[m.cursor], m.input.Value(), model.ModeRecognition)
+				m.state = stateEval
+				return m.Update(reviewEvalMsg{asked: m.asked, result: result})
+			}
+
+			if key.Matches(msg, m.gkeys.Enter) && !m.input.Composing() { // composing, enter picks the character
 				answer := m.input.Value()
 				if answer == "" {
 					return m, nil
 				}
 				m.state = stateEval
+				m.asked++
+				asked := m.asked
 				card := m.items[m.cursor]
 				return m, func() tea.Msg {
 					result, err := m.claude.EvaluateDrill(context.Background(), card, answer, model.ModeRecognition)
-					return reviewEvalMsg{result: result, err: err}
+					return reviewEvalMsg{asked: asked, result: result, err: err}
 				}
 			}
 			var cmd tea.Cmd
@@ -189,10 +208,15 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 				return m, nil
 			}
 
-			// Update SRS with difficulty
+			// Rate a copy: RecordReview reschedules it before saving, so a
+			// rating that fails to save leaves the card here to rate again.
 			if m.cursor < len(m.items) {
-				card := &m.items[m.cursor]
-				m.noteSaveErr(m.store.RecordReview(card, diff, time.Now()))
+				card := m.items[m.cursor]
+				if err := m.store.RecordReview(&card, diff, time.Now()); err != nil {
+					m.unsaved = err
+					return m, nil
+				}
+				m.items[m.cursor], m.unsaved = card, nil
 				m.session.Items = append(m.session.Items, model.SessionItem{
 					CardID:     card.ID,
 					UserAnswer: m.input.Value(),
@@ -207,10 +231,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			m.cursor++
 			if m.cursor >= len(m.items) {
 				// Save session and reload
-				m.session.EndedAt = time.Now()
-				m.session.CardsTotal = m.total
-				m.session.CardsCorrect = m.correct
-				m.noteSaveErr(m.store.WriteSession(m.session))
+				m = m.Leave()
 
 				m.items, m.loadErr = wiki.DueItems(m.store, time.Now())
 				m.items = m.episodeWordsFirst(m.items)
@@ -229,6 +250,10 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 
 	return m, nil
 }
+
+// SaveErr is the first save that failed since the queue loaded, or else a
+// rating not saved yet; nil when all were kept.
+func (m Model) SaveErr() error { return cmp.Or(m.saveErr, m.unsaved) }
 
 // noteSaveErr keeps the first failed save so the player sees it.
 func (m *Model) noteSaveErr(err error) {
@@ -249,6 +274,10 @@ func (m Model) View() string {
 		b.WriteString(ui.ErrorStyle.Render(fmt.Sprintf("  Could not save progress: %v", m.saveErr)))
 		b.WriteString("\n\n")
 	}
+	if m.unsaved != nil {
+		b.WriteString(ui.ErrorStyle.Render(fmt.Sprintf("  Not saved: %v. Rate it again.", m.unsaved)))
+		b.WriteString("\n\n")
+	}
 
 	switch m.state {
 	case stateList:
@@ -264,7 +293,7 @@ func (m Model) View() string {
 
 		first, last := 0, len(m.items)
 		if room := m.height - 10; m.height > 0 && room < len(m.items) {
-			room = max(room, 3)
+			room = min(max(room, 3), len(m.items))
 			first = min(max(m.cursor-room/2, 0), len(m.items)-room)
 			last = first + room
 		}
@@ -315,6 +344,7 @@ func (m Model) View() string {
 			b.WriteString("\n\n")
 			b.WriteString("  " + m.input.View())
 			b.WriteString("\n\n")
+			b.WriteString(ui.GradeError(m.gradeErr, m.width))
 			b.WriteString(ui.HelpStyle.Render("  enter submit · ctrl+space toggle input · ctrl+r replay · esc back"))
 		}
 
@@ -392,6 +422,9 @@ func formatDecomposition(char string) string {
 	return fmt.Sprintf("  部 %s → %s", strings.Join(parts, " + "), d.Story)
 }
 
+// Typing reports whether the answer box has the keyboard.
+func (m Model) Typing() bool { return m.state == stateDrill }
+
 // InputComposing reports whether the input is in Chinese composition mode.
 func (m Model) InputComposing() bool {
 	return m.state == stateDrill && m.input.Composing()
@@ -411,6 +444,7 @@ func (m Model) Refresh() Model {
 	m.cursor = 0
 	m.correct = 0
 	m.total = 0
+	m.gradeErr = nil
 	m.state = stateList
 	return m
 }

@@ -1,8 +1,12 @@
 package fight
 
 import (
+	"database/sql"
+	"path/filepath"
 	"testing"
 	"time"
+
+	_ "modernc.org/sqlite"
 
 	"github.com/therealsiege/tuilaoshi/internal/journey"
 	"github.com/therealsiege/tuilaoshi/internal/model"
@@ -199,5 +203,74 @@ func TestANightmareBringsBackABeatenBoss(t *testing.T) {
 	}
 	if fightOut(t, r, true); !r.Result.Won || r.Result.Paid.Earned.Yuanbao != 1 {
 		t.Errorf("the first nightmare win: %+v, want an ingot", r.Result)
+	}
+}
+
+// A nightmare asks the words being studied, as on the Mac, not words the
+// learner hasn't met yet (#438).
+func TestANightmareAsksOnlyWordsBeingStudied(t *testing.T) {
+	store := testWiki(t, 20, 8) // 20 studied words, the last four new
+	set := wiki.DefaultSettings()
+	set.NewWords = 0 // so none of the four joins today
+	if err := store.SaveSettings(set); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Nightmare(store, "", seeded())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.cards) == 0 {
+		t.Fatal("a nightmare with no words")
+	}
+	for _, c := range r.cards {
+		if i := int([]rune(c.Chinese)[0] - 0x4E00); i >= 20 {
+			t.Errorf("the nightmare asks %s, a word not yet studied", c.Chinese)
+		}
+	}
+}
+
+// A win over the White Bone Demon that can't be saved pays nothing, so
+// winning again (her stage is still open) pays her once, not twice.
+func TestAWinOverTheWhiteBoneDemonThatCantBeSavedPaysOnce(t *testing.T) {
+	store := baiguWiki(t)
+	r, err := Stage(store, "", seeded())
+	if err != nil {
+		t.Fatal(err)
+	}
+	stage := *r.For.Stage
+	before, err := store.Wallet()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := store.Progress
+	if dir == "" {
+		dir = store.Dir
+	}
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "progress.db")+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() }) //nolint:errcheck // test
+	if _, err := db.Exec(`CREATE TRIGGER full BEFORE INSERT ON docs WHEN NEW.body LIKE '%` + journey.BaiguDemon + `%' BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := WinBaigu(store, stage); err == nil {
+		t.Fatal("a win that couldn't be saved said it was")
+	}
+	if w, err := store.Wallet(); err != nil || w != before {
+		t.Errorf("a win that couldn't be saved paid: %+v, was %+v (%v)", w, before, err)
+	}
+	if _, err := db.Exec(`DROP TRIGGER full`); err != nil {
+		t.Fatal(err)
+	}
+	paid, err := WinBaigu(store, stage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if paid.Earned.Yuanbao != 1 || paid.Earned.Tongqian < BaiguPay || paid.Wallet.Yuanbao != before.Yuanbao+1 {
+		t.Errorf("won again: %+v, want her pay once (from %+v)", paid, before)
+	}
+	if again, err := WinBaigu(store, stage); err != nil || again.Earned != (wiki.Wallet{}) {
+		t.Errorf("a stage already cleared paid again: %+v %v", again, err)
 	}
 }

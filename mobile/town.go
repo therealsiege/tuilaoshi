@@ -303,8 +303,9 @@ func (c *Core) OpenPurchase(id string, sandals bool) (string, error) {
 }
 
 // Purchase says the request with a measure word and buys, as JSON: right
-// (the measure word), correct, what was said, the shopkeeper's laugh at a
-// wrong one (zh, en), and the note on what was bought.
+// (the measure word), correct, sold (false when the purse was short), what
+// was said, the shopkeeper's laugh at a wrong one (zh, en), and the note on
+// what was bought.
 func (c *Core) Purchase(id, measure string) (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -316,12 +317,12 @@ func (c *Core) Purchase(id, measure string) (string, error) {
 		return "", fmt.Errorf("nothing is being bought in %s", t.Name)
 	}
 	p := *v.purchase
-	v.purchase = nil
-	note, err := p.Buy(c.store, t, measure)
+	note, sold, err := p.Buy(c.store, t, measure)
 	if err != nil {
 		return "", err
 	}
-	out := map[string]any{"right": p.Right, "correct": measure == p.Right, "said": p.Asked(measure), "note": note}
+	v.purchase = nil
+	out := map[string]any{"right": p.Right, "correct": measure == p.Right, "sold": sold, "said": p.Asked(measure), "note": note}
 	if measure != p.Right {
 		out["laugh"], out["laughEnglish"] = p.Laugh()
 	}

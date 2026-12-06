@@ -182,6 +182,7 @@ func AchievementCelebration(title, chinese, desc string) Celebration {
 // Render formats a celebration for terminal display with lipgloss colors.
 func (c Celebration) Render() string {
 	var b strings.Builder
+	width := c.innerWidth()
 
 	// Select styles based on event type.
 	titleStyle := ui.SubtitleStyle
@@ -222,18 +223,18 @@ func (c Celebration) Render() string {
 	}
 
 	// Top border.
-	top := borderStyle.Render("    " + "\u2554" + strings.Repeat("\u2550", boxWidth) + "\u2557")
+	top := borderStyle.Render("    " + "\u2554" + strings.Repeat("\u2550", width) + "\u2557")
 	b.WriteString(top)
 	b.WriteString("\n")
 
 	// Title line.
 	titleText := fmt.Sprintf(" %s %s %s ", headerDecor, c.Title, headerDecor)
 	titleRendered := titleStyle.Render(titleText)
-	b.WriteString(boxLine(borderStyle, titleRendered, boxWidth))
+	b.WriteString(boxLine(borderStyle, titleRendered, width))
 	b.WriteString("\n")
 
 	// Empty line.
-	b.WriteString(boxLine(borderStyle, "", boxWidth))
+	b.WriteString(boxLine(borderStyle, "", width))
 	b.WriteString("\n")
 
 	// Art lines — use terminal image if available, fall back to ASCII art.
@@ -243,34 +244,44 @@ func (c Celebration) Render() string {
 			continue
 		}
 		artRendered := accentStyle.Render(line)
-		b.WriteString(boxLine(borderStyle, artRendered, boxWidth))
+		b.WriteString(boxLine(borderStyle, artRendered, width))
 		b.WriteString("\n")
 	}
 
 	// Empty line after art.
-	b.WriteString(boxLine(borderStyle, "", boxWidth))
+	b.WriteString(boxLine(borderStyle, "", width))
 	b.WriteString("\n")
 
 	// Chinese text line.
 	chineseRendered := ui.ChineseStyle.Render("    " + c.Chinese)
-	b.WriteString(boxLine(borderStyle, chineseRendered, boxWidth))
+	b.WriteString(boxLine(borderStyle, chineseRendered, width))
 	b.WriteString("\n")
 
 	// Description line.
 	descRendered := accentStyle.Render("    " + c.Desc)
-	b.WriteString(boxLine(borderStyle, descRendered, boxWidth))
+	b.WriteString(boxLine(borderStyle, descRendered, width))
 	b.WriteString("\n")
 	for _, line := range c.Lines {
-		b.WriteString(boxLine(borderStyle, ui.MutedStyle.Render("    "+line), boxWidth))
+		b.WriteString(boxLine(borderStyle, ui.MutedStyle.Render("    "+line), width))
 		b.WriteString("\n")
 	}
 
 	// Bottom border.
-	bot := borderStyle.Render("    " + "\u255A" + strings.Repeat("\u2550", boxWidth) + "\u255D")
+	bot := borderStyle.Render("    " + "\u255A" + strings.Repeat("\u2550", width) + "\u255D")
 	b.WriteString(bot)
 	b.WriteString("\n")
 
 	return b.String()
+}
+
+// innerWidth is the box's inner width: boxWidth, or wider when a line of
+// text needs it, keeping a column of space before the right border.
+func (c Celebration) innerWidth() int {
+	w := boxWidth
+	for _, line := range append([]string{c.Chinese, c.Desc}, c.Lines...) {
+		w = max(w, lipgloss.Width("    "+line)+1)
+	}
+	return w
 }
 
 // boxLine renders a single line inside the celebration box.
@@ -283,33 +294,8 @@ func boxLine(borderStyle lipgloss.Style, content string, rawWidth int) string {
 		return left + strings.Repeat(" ", rawWidth) + right
 	}
 
-	// Pad to rawWidth using the visible (unstyled) length of content.
-	vis := visibleLen(content)
-	pad := rawWidth - vis
-	if pad < 0 {
-		pad = 0
-	}
+	// Pad to rawWidth by the columns content takes: no escapes, and two
+	// for a Chinese character.
+	pad := max(rawWidth-lipgloss.Width(content), 0)
 	return left + content + strings.Repeat(" ", pad) + right
-}
-
-// visibleLen estimates the visible character count of a styled string by
-// stripping ANSI escape sequences. Counts each rune as 1 for simplicity;
-// good enough for box alignment with ASCII art.
-func visibleLen(s string) int {
-	inEsc := false
-	n := 0
-	for _, r := range s {
-		if r == '\033' {
-			inEsc = true
-			continue
-		}
-		if inEsc {
-			if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') {
-				inEsc = false
-			}
-			continue
-		}
-		n++
-	}
-	return n
 }

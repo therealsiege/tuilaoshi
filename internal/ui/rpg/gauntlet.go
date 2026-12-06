@@ -49,7 +49,12 @@ func (m Model) nextFoe() Model {
 	m.battle.Radicals = m.radicals
 	m.state = stateIntro
 	m.log = nil
-	return m.startSession()
+	reviewed := m.reviewed
+	m = m.startSession()
+	// The foes share the stage's cards, copied when it began: a word one foe
+	// rescheduled is built on, or after a miss left, as within a battle (#601).
+	m.reviewed = reviewed
+	return m
 }
 
 // onVictoryKey continues the gauntlet, or leaves once the stage is done.

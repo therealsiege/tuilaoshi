@@ -22,6 +22,23 @@ var day = time.Date(2026, 11, 22, 9, 0, 0, 0, time.Local)
 func theatreWith(t *testing.T, cleared int) Model {
 	t.Helper()
 	store := uitest.Wiki(t, nil)
+	addEpisodes(t, store)
+	if _, err := store.NewSave("test", day); err != nil {
+		t.Fatal(err)
+	}
+	for n := 1; n <= cleared; n++ {
+		if err := store.RecordStageCleared(n, day); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := New(store, nil)
+	m.now = func() time.Time { return day }
+	return m.SetSize(100, 40).Refresh()
+}
+
+// addEpisodes writes two made-up episodes, each with an audio file.
+func addEpisodes(t *testing.T, store *wiki.Store) {
+	t.Helper()
 	for n := 1; n <= 2; n++ {
 		dir := filepath.Join(store.Dir, wiki.PrivateEpisodesDir, fmt.Sprintf("Show %02d Title%d", n, n))
 		if err := os.MkdirAll(dir, 0755); err != nil {
@@ -38,17 +55,6 @@ func theatreWith(t *testing.T, cleared int) Model {
 			}
 		}
 	}
-	if _, err := store.NewSave("test", day); err != nil {
-		t.Fatal(err)
-	}
-	for n := 1; n <= cleared; n++ {
-		if err := store.RecordStageCleared(n, day); err != nil {
-			t.Fatal(err)
-		}
-	}
-	m := New(store, nil)
-	m.now = func() time.Time { return day }
-	return m.SetSize(100, 40).Refresh()
 }
 
 var enter = tea.KeyMsg{Type: tea.KeyEnter}
@@ -62,6 +68,28 @@ func TestEpisodesOpenAlongTheRoad(t *testing.T) {
 	m, _ = m.Update(enter)
 	if m.screen != screenList || !strings.Contains(m.note, "opens at tribulation") {
 		t.Fatalf("episode 2 opened early: screen %d, note %q", m.screen, m.note)
+	}
+}
+
+// Down on an empty list leaves the cursor on the first row, so once
+// episodes are added enter opens one instead of crashing (#539).
+func TestDownOnAnEmptyListThenEpisodesAdded(t *testing.T) {
+	store := uitest.Wiki(t, nil)
+	if _, err := store.NewSave("test", day); err != nil {
+		t.Fatal(err)
+	}
+	m := New(store, nil)
+	m.now = func() time.Time { return day }
+	m = m.SetSize(100, 40).Refresh()
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	addEpisodes(t, store)
+	m = m.Refresh()
+	if m.cursor != 0 {
+		t.Fatalf("cursor %d after episodes were added", m.cursor)
+	}
+	m, _ = m.Update(enter)
+	if m.screen != screenEpisode {
+		t.Errorf("enter on episode 1: screen %d, note %q", m.screen, m.note)
 	}
 }
 

@@ -148,14 +148,25 @@ struct WritingView: View {
 struct DiaryView: View {
     @Environment(Engine.self) private var engine
     @Environment(Account.self) private var account
-    @State private var entries: [DiaryEntry] = []
+    @State private var entries: [DiaryEntry]? // nil until the diary has loaded
+    @State private var failed: String?
     @State private var text = ""
     @State private var sending = false
     @State private var grade: DiaryGrade?
     @State private var note: String?
 
-    /// Today's entry is in the diary.
-    private var written: Bool { entries.first?.date == DiaryView.today() }
+    /// Today's entry is in the diary, or was just kept (the list can fail to
+    /// load after).
+    private var written: Bool {
+        DiaryView.written(last: entries?.first?.date) || grade.map { $0.kept && DiaryView.written(last: $0.date) } == true
+    }
+
+    /// Whether an entry dated last is now's, by the engine's rule
+    /// (wiki.DiaryWritten): a date up to two days ahead counts too.
+    nonisolated static func written(last: String?, now: Date = .now) -> Bool {
+        guard let last, let ahead = Calendar.current.date(byAdding: .day, value: 2, to: now) else { return false }
+        return last >= today(now) && last <= today(ahead)
+    }
 
     nonisolated static func today(_ now: Date = .now) -> String {
         let f = DateFormatter()
@@ -168,7 +179,13 @@ struct DiaryView: View {
     var body: some View {
         List {
             Section {
-                if let claude = account.claude, !written {
+                if let failed {
+                    LoadNote(what: "The diary", message: failed) { await load() }
+                }
+                if entries == nil {
+                    // Until it loads, there's no telling whether today's is written.
+                    if failed == nil { ProgressView() }
+                } else if let claude = account.claude, !written {
                     TextField("今天走到了哪里？遇到了什么？心情怎么样？", text: $text, axis: .vertical)
                         .lineLimit(3...8)
                         .font(.title3)
@@ -181,7 +198,12 @@ struct DiaryView: View {
                     }
                     .disabled(sending || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     if let grade, !grade.kept {
-                        Text("Not quite yet: \(grade.feedback) Revise it and send it again.").font(.footnote)
+                        if let unsaved = grade.unsaved {
+                            Text("Claude passed it: \(grade.feedback)").font(.footnote)
+                            Text(unsaved).font(.footnote).foregroundStyle(Theme.cinnabar)
+                        } else {
+                            Text("Not quite yet: \(grade.feedback) Revise it and send it again.").font(.footnote)
+                        }
                     }
                 } else if written {
                     if let grade, grade.kept {
@@ -197,7 +219,7 @@ struct DiaryView: View {
                 }
                 if let note { Text(note).font(.footnote).foregroundStyle(Theme.cinnabar) }
             }
-            ForEach(entries) { e in
+            ForEach(entries ?? []) { e in
                 VStack(alignment: .leading, spacing: 4) {
                     Text("第\(e.day)天 · \(e.date)").font(.caption).foregroundStyle(.secondary)
                     Text(e.text)
@@ -206,10 +228,20 @@ struct DiaryView: View {
             }
         }
         .navigationTitle("日记 Travel diary")
-        .task { entries = (try? await engine.diary()) ?? [] }
+        .task { await load() }
+    }
+
+    private func load() async {
+        do {
+            entries = try await engine.diary()
+            failed = nil
+        } catch {
+            failed = error.localizedDescription
+        }
     }
 
     private func send(via claude: ClaudeSession) async {
+        guard !sending else { return }
         sending = true
         note = nil
         defer { sending = false }
@@ -218,7 +250,7 @@ struct DiaryView: View {
             grade = g
             if g.kept {
                 text = ""
-                entries = (try? await engine.diary()) ?? entries
+                await load()
             }
         } catch {
             note = ClaudeTrouble.explain(error)
@@ -229,6 +261,7 @@ struct DiaryView: View {
 struct ProgressScreen: View {
     @Environment(Engine.self) private var engine
     @State private var report: ProgressReport?
+    @State private var failed: String?
 
     var body: some View {
         List {
@@ -268,12 +301,23 @@ struct ProgressScreen: View {
                     LabeledContent("Grammar pages", value: "\(r.grammar)")
                     LabeledContent("Readings", value: "\(r.readings)")
                 }
+            } else if let failed {
+                LoadFailed(what: "My progress", message: failed) { await load() }
             } else {
                 ProgressView()
             }
         }
         .navigationTitle("进度 My progress")
-        .task { report = try? await engine.progress() }
+        .task { await load() }
+    }
+
+    private func load() async {
+        do {
+            report = try await engine.progress()
+            failed = nil
+        } catch {
+            failed = error.localizedDescription
+        }
     }
 }
 
@@ -303,6 +347,8 @@ struct WebScreen: View {
     @State private var web: SpiderWeb?
     @State private var trail: [String] = []
     @State private var walking: [Card]?
+    @State private var opening = false
+    @State private var failed: String?
 
     var body: some View {
         List {
@@ -315,8 +361,11 @@ struct WebScreen: View {
                     }
                     if web.walk > 0 {
                         Button("Walk the web: review \(web.walk) slipping word\(web.walk == 1 ? "" : "s") here") {
-                            Task { walking = try? await engine.walkWeb(c.word) }
+                            Task {
+                                do { walking = try await engine.walkWeb(c.word) } catch { failed = error.localizedDescription }
+                            }
                         }
+                        if let failed { Text(failed).font(.footnote).foregroundStyle(Theme.cinnabar) }
                     }
                 } footer: {
                     Text("\(web.words) words, \(web.strands) strands, \(web.weakStrands) with a slipping word")
@@ -324,7 +373,7 @@ struct WebScreen: View {
                 Section("Tied by a shared character") {
                     if web.links.isEmpty { Text("No other studied word shares a character with this one yet.").foregroundStyle(.secondary) }
                     ForEach(web.links, id: \.word) { n in
-                        Button { trail.append(c.word); Task { await open(n.word) } } label: {
+                        Button { Task { if await open(n.word) { trail.append(c.word) } } } label: {
                             HStack {
                                 Text(n.word).font(.title3).foregroundStyle(n.weak ? Theme.cinnabar : .primary)
                                 Text(n.english).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
@@ -337,6 +386,8 @@ struct WebScreen: View {
             } else if web != nil {
                 ContentUnavailableView("No web yet", systemImage: "circle.hexagongrid",
                                        description: Text("Words join the web once they've been reviewed."))
+            } else if let failed {
+                LoadFailed(what: "The web", message: failed) { await open("") }
             } else {
                 ProgressView()
             }
@@ -345,7 +396,11 @@ struct WebScreen: View {
         .toolbar {
             if !trail.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Back to \(trail.last ?? "")") { Task { await open(trail.removeLast()) } }
+                    Button("Back to \(trail.last ?? "")") {
+                        Task {
+                            if let last = trail.last, await open(last) { trail.removeLast() }
+                        }
+                    }
                 }
             }
         }
@@ -355,7 +410,19 @@ struct WebScreen: View {
         .task { await open("") }
     }
 
-    private func open(_ word: String) async {
-        web = try? await engine.spiderWeb(word)
+    /// Centres the web on a word; false, with the web (and the way back)
+    /// left as they were, when it couldn't.
+    @discardableResult private func open(_ word: String) async -> Bool {
+        guard !opening else { return false } // one at a time, so the way back keeps its order
+        opening = true
+        defer { opening = false }
+        do {
+            web = try await engine.spiderWeb(word)
+            failed = nil
+            return true
+        } catch {
+            failed = error.localizedDescription
+            return false
+        }
     }
 }

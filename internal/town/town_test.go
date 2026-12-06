@@ -84,11 +84,11 @@ func TestAMeasureWordBuysAtTheTownsPrice(t *testing.T) {
 		t.Fatalf("purchase %+v %q", p, p.Asked("___"))
 	}
 	s := store(t, 500)
-	if _, err := p.Buy(s, tw, "包"); err != nil || purse(t, s) != 500-tw.Price(journey.FoodPrice) {
+	if _, _, err := p.Buy(s, tw, "包"); err != nil || purse(t, s) != 500-tw.Price(journey.FoodPrice) {
 		t.Errorf("right word: purse %d %v", purse(t, s), err)
 	}
 	s = store(t, 500)
-	if _, err := p.Buy(s, tw, "条"); err != nil || purse(t, s) != 500-tw.Price(journey.FoodPrice)*(100+WrongMeasureMarkup)/100 {
+	if _, _, err := p.Buy(s, tw, "条"); err != nil || purse(t, s) != 500-tw.Price(journey.FoodPrice)*(100+WrongMeasureMarkup)/100 {
 		t.Errorf("wrong word: purse %d %v", purse(t, s), err)
 	}
 	if zh, _ := p.Laugh(); !strings.Contains(zh, "斋饭论包") {
@@ -206,5 +206,88 @@ func TestAHuntIsAcceptedThenCollected(t *testing.T) {
 	hunts, _ := s.Hunts() //nolint:errcheck // test
 	if taken, beaten := HuntState(hunts, q); !taken || beaten != 0 {
 		t.Errorf("state %v %d", taken, beaten)
+	}
+}
+
+// spoilTrail leaves the trail unreadable, so what is bought can't be kept.
+func spoilTrail(t *testing.T, s *wiki.Store) {
+	t.Helper()
+	if err := s.SaveTrail("spoilt"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCoinsComeBackWhenWhatTheyBoughtIsntKept(t *testing.T) {
+	tw := changan(t)
+	h := NewHaggle(tw)
+	for name, buy := range map[string]func(*wiki.Store) (string, error){
+		"food": func(s *wiki.Store) (string, error) {
+			note, _, err := Buy(s, tw, 0)
+			return note, err
+		},
+		"inn":      func(s *wiki.Store) (string, error) { return Rest(s, tw) },
+		"offering": func(s *wiki.Store) (string, error) { return Offer(s, tw, day) },
+		"haggle":   func(s *wiki.Store) (string, error) { return h.Buy(s, day) },
+	} {
+		s := store(t, 500)
+		spoilTrail(t, s)
+		if note, err := buy(s); err == nil || note != "" || purse(t, s) != 500 {
+			t.Errorf("%s: %q %v, purse %d, want an error and 500", name, note, err, purse(t, s))
+		}
+	}
+	if h.Bought {
+		t.Error("a sack that wasn't kept counts as bought")
+	}
+}
+
+func TestAMaterialComesBackWhenItsFoodIsntKept(t *testing.T) {
+	s := store(t, 0)
+	if err := s.AddMaterials([]string{"jade"}); err != nil {
+		t.Fatal(err)
+	}
+	spoilTrail(t, s)
+	note, err := Trade(s)
+	held, herr := s.Materials()
+	if err == nil || note != "" || herr != nil || held["jade"] != 1 {
+		t.Errorf("trade %q %v, held %v %v", note, err, held, herr)
+	}
+}
+
+func TestAStoreErrorIsNotAnEmptyPurse(t *testing.T) {
+	tw := changan(t)
+	h := NewHaggle(tw)
+	for name, buy := range map[string]func(*wiki.Store) (string, error){
+		"food": func(s *wiki.Store) (string, error) {
+			note, _, err := Buy(s, tw, 0)
+			return note, err
+		},
+		"haggle": func(s *wiki.Store) (string, error) { return h.Buy(s, day) },
+	} {
+		s := store(t, 500)
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if note, err := buy(s); err == nil || note != "" {
+			t.Errorf("%s with the progress closed: %q %v", name, note, err)
+		}
+	}
+}
+
+// A night at the inn whose party can't be restored changes nothing: the
+// coins stay in the purse and the wounds stay too, not a free heal (#586).
+func TestARestThatCantBeSavedKeepsTheWounds(t *testing.T) {
+	s, tw := store(t, 500), changan(t)
+	if err := s.SetWounds(40); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveTrail(map[string]string{"food": "lots"}); err != nil { // a trail that can't be read
+		t.Fatal(err)
+	}
+	if _, err := Rest(s, tw); err == nil {
+		t.Fatal("a rest whose trail can't be read reports nothing")
+	}
+	p, err := s.Place()
+	if err != nil || p.Wounds != 40 || purse(t, s) != 500 {
+		t.Errorf("after the failed rest: wounds %d (%v), purse %d; want 40 and 500", p.Wounds, err, purse(t, s))
 	}
 }

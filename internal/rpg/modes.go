@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/therealsiege/tuilaoshi/internal/model"
+	"github.com/therealsiege/tuilaoshi/internal/pinyin"
 )
 
 // Answer modes, as the phone asks: by how well the word is known. A word
@@ -75,10 +76,36 @@ func (b *Battle) Ask(cards []model.Card, boss bool) *CombatQuestion {
 			break
 		}
 	}
+	if best == nil {
+		best = b.anyAsk(d, boss)
+	}
 	if best != nil {
 		best.Hints = b.meaningHints(best.Card.Chinese)
 	}
 	return best
+}
+
+// anyAsk tries every card in its mode, and a card to choose in every
+// category, so a question that can be formed isn't missed by Ask's random
+// tries (#597).
+func (b *Battle) anyAsk(d deck, boss bool) *CombatQuestion {
+	for _, i := range rand.Perm(len(d.cards)) {
+		card := d.cards[i]
+		mode := ModeFor(card, boss)
+		if mode != ModeChoose {
+			if q := b.askAs(card, d, mode); q != nil {
+				return q
+			}
+			continue
+		}
+		cats := b.chooseCategories(card)
+		for _, j := range rand.Perm(len(cats)) {
+			if q := b.questionAs(card, d, cats[j]); q != nil {
+				return q
+			}
+		}
+	}
+	return nil
 }
 
 // askAs builds a question about card answered in mode.
@@ -89,27 +116,33 @@ func (b *Battle) askAs(card model.Card, d deck, mode string) *CombatQuestion {
 	case ModePinyin:
 		return b.pinyinQuestion(card, d)
 	}
-	categories := availableCategories(card)
-	if b.Effects.HidePinyin {
-		categories = slices.DeleteFunc(categories, func(c string) bool { return c == "pinyin" || c == "character" })
-	}
+	categories := b.chooseCategories(card)
 	if len(categories) == 0 {
 		return nil
 	}
 	return b.questionAs(card, d, categories[rand.Intn(len(categories))])
 }
 
+// chooseCategories lists the kinds of question card can be picked from
+// four as.
+func (b *Battle) chooseCategories(card model.Card) []string {
+	categories := availableCategories(card)
+	if b.Effects.HidePinyin {
+		categories = slices.DeleteFunc(categories, func(c string) bool { return c == "pinyin" || c == "character" })
+	}
+	return categories
+}
+
 // pinyinQuestion asks for card's pinyin, typed with tone numbers or marks;
 // any reading a card gives the word is right.
 func (b *Battle) pinyinQuestion(card model.Card, d deck) *CombatQuestion {
 	var accepted []string
-	for _, c := range d.byChinese[card.Chinese] {
-		if c.Pinyin != "" && !slices.Contains(accepted, c.Pinyin) {
-			accepted = append(accepted, c.Pinyin)
+	for _, c := range append(d.byChinese[card.Chinese], card) {
+		for _, r := range pinyin.Readings(c.Pinyin) {
+			if !slices.Contains(accepted, r) {
+				accepted = append(accepted, r)
+			}
 		}
-	}
-	if len(accepted) == 0 {
-		accepted = []string{card.Pinyin}
 	}
 	return &CombatQuestion{
 		Prompt:   fmt.Sprintf("Type the pinyin for %s, with tone numbers (ni3 hao3)", card.Chinese),

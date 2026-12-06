@@ -119,3 +119,18 @@ func TestAStepMeetsWhatBarsTheRoad(t *testing.T) {
 		t.Errorf("the river: %+v", o)
 	}
 }
+
+// A step that can't be saved leaves the pilgrim where the road last saved
+// them, so the next step walks one cell from there, not two.
+func TestAStepThatCouldntBeSavedDoesntMoveThePilgrim(t *testing.T) {
+	fixRolls(t, never, never)
+	c, rm := openRoad(t)
+	restore := failSaves(t, c)
+	if _, err := c.Step(-1, 0); err == nil {
+		t.Fatal("a step that couldn't be saved said it was")
+	}
+	restore()
+	if o := step(t, c, -1, 0); o.Kind != "moved" || o.Pos.X != rm.Pos.X-1 {
+		t.Errorf("the next step went to %+v, want one cell west of %+v", o.Pos, rm.Pos)
+	}
+}

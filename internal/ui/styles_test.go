@@ -23,6 +23,17 @@ func TestHeaderIsAClosedBox(t *testing.T) {
 	}
 }
 
+// WrapText keeps to the width in columns, Chinese counting two, and
+// breaks Chinese between characters.
+func TestWrapTextCountsColumns(t *testing.T) {
+	if got := WrapText("师父别客气，出家人不容易。", 10); got != "师父别客气，\n出家人不容\n易。" {
+		t.Errorf("Chinese wraps between characters by width: %q", got)
+	}
+	if got := WrapText("nǐ hǎo lǎo shī", 7); got != "nǐ hǎo\nlǎo shī" {
+		t.Errorf("tone marks are one column each: %q", got)
+	}
+}
+
 func TestWrapDisplay(t *testing.T) {
 	got := WrapDisplay("师父别客气，出家人不容易。", 10)
 	if len(got) != 3 || got[0] != "师父别客气，" {

@@ -32,6 +32,7 @@ const (
 )
 
 type decomposedMsg struct {
+	of    int // the lookup it answers
 	parts map[string][]string
 	err   error
 }
@@ -44,8 +45,9 @@ type Model struct {
 	now       func() time.Time
 	rng       *rand.Rand
 
-	round forge.Round
-	state state
+	round  forge.Round
+	state  state
+	lookup int // the lookup under way; a reply to an earlier one is dropped
 
 	note          string
 	width, height int
@@ -76,12 +78,13 @@ func (m Model) Refresh() (Model, tea.Cmd) {
 	m.note = ""
 	if missing := m.round.Missing; len(missing) > 0 && m.decompose != nil {
 		m.state = stateLoading
-		decompose := m.decompose
+		m.lookup++
+		decompose, of := m.decompose, m.lookup
 		return m, func() tea.Msg {
 			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 			defer cancel()
 			parts, err := decompose(ctx, missing)
-			return decomposedMsg{parts, err}
+			return decomposedMsg{of, parts, err}
 		}
 	}
 	return m.start(), nil
@@ -98,6 +101,9 @@ func (m Model) start() Model {
 
 func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	if d, ok := msg.(decomposedMsg); ok {
+		if d.of != m.lookup || m.state != stateLoading {
+			return m, nil // the forge was left, or opened again, since
+		}
 		if d.err != nil {
 			m.note = "Couldn't reach Claude for new characters; forging the ones already known."
 		} else if err := m.round.AddParts(m.store, d.parts); err != nil {

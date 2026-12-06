@@ -1,7 +1,10 @@
 package mobile
 
 import (
+	"database/sql"
 	"net/http"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -65,7 +68,7 @@ func TestTheInnAndTheStoreOnThePhone(t *testing.T) {
 		}
 	}
 	got := decode[map[string]any](t)(c.Purchase("changan", wrong))
-	if got["correct"] != false || got["right"] != "包" || !strings.Contains(got["laugh"].(string), "斋饭论包") {
+	if got["correct"] != false || got["sold"] != true || got["right"] != "包" || !strings.Contains(got["laugh"].(string), "斋饭论包") {
 		t.Errorf("a wrong measure word %+v", got)
 	}
 	if _, err := c.Purchase("changan", "包"); err == nil {
@@ -74,6 +77,19 @@ func TestTheInnAndTheStoreOnThePhone(t *testing.T) {
 	tv := decode[townView](t)(c.Town("changan"))
 	if tv.Food != journey.StartFood+journey.FoodBundle || tv.Tongqian != 500-tv.Prices.Food*120/100 {
 		t.Errorf("after buying: food %d, purse %d", tv.Food, tv.Tongqian)
+	}
+}
+
+func TestAShortPurseBuysNothingOnThePhone(t *testing.T) {
+	c := townCore(t, 0)
+	p := decode[purchaseView](t)(c.OpenPurchase("changan", false))
+	right := "包"
+	if !slices.Contains(p.Choices, right) {
+		t.Fatalf("no 包 among %v", p.Choices)
+	}
+	got := decode[map[string]any](t)(c.Purchase("changan", right))
+	if got["correct"] != true || got["sold"] != false || !strings.Contains(got["note"].(string), "not enough") {
+		t.Errorf("a right measure word with an empty purse %+v", got)
 	}
 }
 
@@ -263,4 +279,207 @@ func TestGlossGivesPinyinForKnownWords(t *testing.T) {
 		}
 	}
 	t.Errorf("书 not glossed: %+v", toks)
+}
+
+func TestTheUnmaskedDemonIsFoughtOnce(t *testing.T) {
+	c := townCore(t, 0)
+	srv := claudetest.New(t)
+	decode[rumourView](t)(c.OpenRumour(srv.URL, "tok", "changan"))
+	if _, err := c.FightUnmasked("changan"); err == nil {
+		t.Error("a fight before anyone is unmasked")
+	}
+	r := decode[rumourView](t)(c.Accuse("changan", c.visit.rumour.Demon))
+	if r.Verdict == nil || !r.Verdict.Right || r.Verdict.Foe == "" {
+		t.Fatalf("verdict %+v", r.Verdict)
+	}
+	restore := spoilSettings(t, c)
+	if _, err := c.FightUnmasked("changan"); err == nil {
+		t.Fatal("a battle started without settings to read")
+	}
+	restore()
+	if again := c.visit.rumour.Foe; again == nil || again.Name != r.Verdict.Foe {
+		t.Fatalf("after a battle that didn't start, the demon is %+v", again)
+	}
+	b := must[battleState](t)(c.FightUnmasked("changan"))
+	if b.Foe.Name != r.Verdict.Foe {
+		t.Errorf("fought %q, unmasked %q", b.Foe.Name, r.Verdict.Foe)
+	}
+	if _, err := c.FightUnmasked("changan"); err == nil {
+		t.Error("the demon fought twice")
+	}
+}
+
+// spoilSettings makes the settings unreadable, so no battle can start,
+// until the returned function removes them.
+func spoilSettings(t *testing.T, c *Core) (restore func()) {
+	t.Helper()
+	run := onProgress(t, c)
+	run(`INSERT OR REPLACE INTO docs (name, body, updated) VALUES ('settings.yaml', '[', '2026-12-03T00:00:00Z')`)
+	return func() { run(`DELETE FROM docs WHERE name = 'settings.yaml'`) }
+}
+
+// failSaves makes every save of the progress fail until the returned
+// function lets them through again.
+func failSaves(t *testing.T, c *Core) (restore func()) {
+	t.Helper()
+	run := onProgress(t, c)
+	run(`CREATE TRIGGER full BEFORE INSERT ON docs BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+	return func() { run(`DROP TRIGGER full`) }
+}
+
+// onProgress runs SQL on the progress behind the engine's back.
+func onProgress(t *testing.T, c *Core) (run func(sql string)) {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(c.store.Progress, "progress.db")+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() }) //nolint:errcheck // test
+	return func(q string) {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestWhatATownCouldntSaveCanBeTriedAgain(t *testing.T) {
+	c := townCore(t, 500)
+	if err := c.ReachStage(26); err != nil {
+		t.Fatal(err)
+	}
+	g := decode[gateView](t)(c.OpenGate("baoxiang"))
+	gate := c.visit.gate
+	for _, q := range gate.Questions[:g.Of-1] {
+		decode[gateView](t)(c.AnswerGate("baoxiang", q.Sample()))
+	}
+	last := gate.Questions[g.Of-1].Sample()
+	restore := failSaves(t, c)
+	if _, err := c.AnswerGate("baoxiang", last); err == nil {
+		t.Fatal("a seal that couldn't be saved")
+	}
+	restore()
+	if got := decode[gateView](t)(c.AnswerGate("baoxiang", last)); !got.Stamped || got.Pay != journey.StampPay {
+		t.Errorf("the last answer given again: %+v", got)
+	}
+
+	p := decode[purchaseView](t)(c.OpenPurchase("changan", false))
+	restore = failSaves(t, c)
+	if _, err := c.Purchase("changan", p.Choices[0]); err == nil {
+		t.Fatal("a purchase that couldn't be saved")
+	}
+	restore()
+	if _, err := c.Purchase("changan", p.Choices[0]); err != nil {
+		t.Errorf("buying again: %v", err)
+	}
+
+	decode[map[string]any](t)(c.OpenAlms("changan"))
+	restore = failSaves(t, c)
+	if _, err := c.AskAlms("changan", 0); err == nil {
+		t.Fatal("alms that couldn't be saved")
+	}
+	restore()
+	if _, err := c.AskAlms("changan", 0); err != nil {
+		t.Errorf("asking again: %v", err)
+	}
+}
+
+// Opening the riddle again keeps the wrong guesses already made (#481).
+func TestAReopenedRiddleOnThePhoneKeepsItsMisses(t *testing.T) {
+	c := townCore(t, 0)
+	decode[riddleView](t)(c.OpenRiddle("changan"))
+	for range journey.RiddleTries - 1 {
+		decode[riddleView](t)(c.GuessRiddle("changan", "?"))
+	}
+	r := decode[riddleView](t)(c.OpenRiddle("changan"))
+	if r.TriesLeft != 1 {
+		t.Fatalf("reopened with %d tries left", r.TriesLeft)
+	}
+	if r = decode[riddleView](t)(c.GuessRiddle("changan", "?")); !r.Over || r.Solved {
+		t.Errorf("the last miss didn't end it: %+v", r)
+	}
+}
+
+// A sack paid for whose gazette entry can't be saved is still shown bought,
+// with the deed's error in its note, not as a purchase that failed (#595).
+func TestASackBoughtWhoseDeedFailsIsShownBought(t *testing.T) {
+	c := townCore(t, 100)
+	srv := claudetest.New(t, "那就二十个吧。\nEN: Then twenty.\nPRICE: 20")
+	decode[haggleView](t)(c.StartHaggle(srv.URL, "tok", "changan"))
+	run := onProgress(t, c)
+	run(`CREATE TRIGGER deeds BEFORE UPDATE ON docs WHEN NEW.name = 'journey.yaml' AND NEW.body LIKE '%deeds%' BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+	h := decode[haggleView](t)(c.HaggleBuy("changan"))
+	run(`DROP TRIGGER deeds`)
+	if !h.Bought || !strings.Contains(h.Note, "Bought") || !strings.Contains(h.Note, "disk full") {
+		t.Errorf("a sack bought whose deed failed: %+v", h)
+	}
+	if w, err := c.store.Wallet(); err != nil || w.Tongqian >= 100 {
+		t.Errorf("the sack wasn't paid for: %+v %v", w, err)
+	}
+}
+
+// An accusation settled whose gazette entry can't be saved still shows its
+// verdict, and the unmasked demon to fight, with the error beside it (#615).
+func TestAnAccusationWhoseDeedFailsShowsItsVerdict(t *testing.T) {
+	c := townCore(t, 0)
+	srv := claudetest.New(t)
+	decode[rumourView](t)(c.OpenRumour(srv.URL, "tok", "changan"))
+	run := onProgress(t, c)
+	run(`CREATE TRIGGER deeds BEFORE UPDATE ON docs WHEN NEW.name = 'journey.yaml' AND NEW.body LIKE '%deeds%' BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+	r := decode[rumourView](t)(c.Accuse("changan", c.visit.rumour.Demon))
+	run(`DROP TRIGGER deeds`)
+	if r.Verdict == nil || !r.Verdict.Right || r.Verdict.Foe == "" || !strings.Contains(r.Verdict.Unsaved, "disk full") {
+		t.Fatalf("a right accusation whose deed failed: %+v", r.Verdict)
+	}
+	if w, err := c.store.Wallet(); err != nil || w.Tongqian != journey.MysteryBounty {
+		t.Errorf("purse %+v (%v), want the bounty paid", w, err)
+	}
+	must[battleState](t)(c.FightUnmasked("changan"))
+}
+
+// A request that isn't answered with a choice, and a negative number of
+// due cards, are refused, not a panic that closes the app (#623).
+func TestBadCallsIntoTheCoreAreRefused(t *testing.T) {
+	c := townCore(t, 0)
+	asked := 0
+	for _, q := range journey.Towns()[0].Quests {
+		if !q.Hunting() && !q.Writing() {
+			continue
+		}
+		asked++
+		if _, err := c.AnswerQuest("changan", q.ID, "包"); err == nil || !strings.Contains(err.Error(), "choice") {
+			t.Errorf("%s answered with a choice: %v", q.ID, err)
+		}
+	}
+	if asked == 0 {
+		t.Fatal("no hunt or writing request in Chang'an to ask")
+	}
+	if got := decode[[]card](t)(c.DueCards(-1)); len(got) != 0 {
+		t.Errorf("DueCards(-1) = %v, want none", got)
+	}
+}
+
+// An errand finished whose spirits can't be saved still shows the last
+// reply and the reward, with the error beside it (#621).
+func TestAFinishedErrandWhoseSpiritsFailShowsItsEnd(t *testing.T) {
+	c := townCore(t, 0)
+	srv := claudetest.New(t)
+	e := decode[errandView](t)(c.StartErrand(srv.URL, "tok", "changan"))
+	var ids []string
+	for _, p := range e.Points {
+		ids = append(ids, p.ID)
+	}
+	run := onProgress(t, c)
+	run(`CREATE TABLE writes (n)`) // the reward's write goes through; the spirits' write after it fails
+	run(`CREATE TRIGGER spirits BEFORE UPDATE ON docs WHEN NEW.name LIKE '%journey%' BEGIN
+		SELECT RAISE(ABORT, 'disk full') WHERE (SELECT count(*) FROM writes) > 0;
+		INSERT INTO writes VALUES (1); END`)
+	srv = claudetest.New(t, "好的！\nEN: Fine!\nDONE: "+strings.Join(ids, ", "))
+	e = decode[errandView](t)(c.ErrandSay(srv.URL, "tok", "changan", "我们要……"))
+	run(`DROP TRIGGER spirits`)
+	if !e.Finished || len(e.Lines) != 3 || !strings.Contains(e.Unsaved, "disk full") {
+		t.Fatalf("a finished errand whose spirits failed: %+v", e)
+	}
+	if w, err := c.store.Wallet(); err != nil || w.Tongqian != e.Reward {
+		t.Errorf("purse %+v (%v), want the reward %d paid", w, err, e.Reward)
+	}
 }

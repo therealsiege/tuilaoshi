@@ -41,14 +41,18 @@ func (s *Store) SetWounds(wounds int) error {
 }
 
 // RestAtInn spends a night at an inn for price copper, healing every
-// wound. It reports false when the purse is short.
-func (s *Store) RestAtInn(price int) (bool, error) {
+// wound and storing trail, the party restored, in the same write: all of
+// it, or none. It reports false when the purse is short.
+func (s *Store) RestAtInn(price int, trail any) (bool, error) {
 	rec, err := s.readJourney()
 	if err != nil || rec.Coins.Tongqian < price {
 		return false, err
 	}
 	rec.Coins.Tongqian -= price
 	rec.Wounds = 0
+	if err := rec.Trail.Encode(trail); err != nil {
+		return false, fmt.Errorf("encode trail: %w", err)
+	}
 	return true, s.writeJourney(rec)
 }
 
@@ -70,6 +74,34 @@ func (s *Store) SaveTrail(v any) error {
 	}
 	if err := rec.Trail.Encode(v); err != nil {
 		return fmt.Errorf("encode trail: %w", err)
+	}
+	return s.writeJourney(rec)
+}
+
+// SaveTrailPaying stores the journey's trail state and puts coins 铜钱 in
+// the purse (takes them, when negative) in one write, so neither is saved
+// without the other; or returns ErrCantAfford.
+func (s *Store) SaveTrailPaying(v any, coins int) error { return s.saveTrailPaying(v, coins, nil) }
+
+// SaveCrossing is SaveTrailPaying that also puts the pilgrim at p, on the
+// far side of an obstacle, in the same write: a crossing paid for is
+// crossed.
+func (s *Store) SaveCrossing(v any, coins int, p Place) error { return s.saveTrailPaying(v, coins, &p) }
+
+func (s *Store) saveTrailPaying(v any, coins int, at *Place) error {
+	rec, err := s.readJourney()
+	if err != nil {
+		return err
+	}
+	if coins < 0 && rec.Coins.Tongqian < -coins {
+		return ErrCantAfford
+	}
+	rec.Coins.Tongqian += coins
+	if err := rec.Trail.Encode(v); err != nil {
+		return fmt.Errorf("encode trail: %w", err)
+	}
+	if at != nil {
+		rec.Region, rec.X, rec.Y = at.Region, at.X, at.Y
 	}
 	return s.writeJourney(rec)
 }

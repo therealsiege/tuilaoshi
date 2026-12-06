@@ -19,7 +19,8 @@ import (
 // purchase is a purchase being asked for, and the choice made.
 type purchase struct {
 	town.Purchase
-	picked int // -1 until chosen
+	picked int  // -1 until chosen
+	short  bool // the purse was short: nothing was sold
 }
 
 // openBuy asks for 斋饭 (or the party's sandals), measure word to choose.
@@ -29,7 +30,7 @@ func (m Model) openBuy(sandals bool) Model {
 		m.withTrail(func(_ *journey.Trail, ms []string) { members = len(ms) })
 	}
 	rng := rand.New(rand.NewSource(m.now().UnixNano()))
-	m.buying, m.screen, m.note = purchase{town.NewPurchase(sandals, members, rng), -1}, screenBuy, ""
+	m.buying, m.screen, m.note = purchase{Purchase: town.NewPurchase(sandals, members, rng), picked: -1}, screenBuy, ""
 	return m
 }
 
@@ -47,7 +48,13 @@ func (m Model) updateBuy(k tea.KeyMsg) Model {
 		return m
 	}
 	p.picked = int(s[0] - '1')
-	return m.noted(p.Buy(m.store, m.towns[m.town], p.Choices[p.picked]))
+	note, sold, err := p.Buy(m.store, m.towns[m.town], p.Choices[p.picked])
+	m = m.noted(note, err)
+	if m.loadErr != nil {
+		m.buying.picked = -1 // nothing was bought: ask again
+	}
+	m.buying.short = err == nil && !sold
+	return m
 }
 
 func (m Model) buyView() string {
@@ -71,12 +78,17 @@ func (m Model) buyView() string {
 		return b.String()
 	}
 	b.WriteString("\n")
-	if p.Choices[p.picked] == p.Right {
-		b.WriteString("  " + ui.ChineseStyle.Render("老板：好嘞！") + "\n")
-	} else {
+	switch {
+	case p.Choices[p.picked] != p.Right:
 		zh, en := p.Laugh()
 		b.WriteString("  " + ui.ChineseStyle.Render(zh) + "\n")
 		b.WriteString(m.lines(ui.MutedStyle, en, "  ", 76))
+	case !p.short:
+		b.WriteString("  " + ui.ChineseStyle.Render("老板：好嘞！") + "\n")
+	}
+	if p.short {
+		b.WriteString("  " + ui.ChineseStyle.Render("老板摇摇头：“钱不够啊。”") + "\n")
+		b.WriteString(m.lines(ui.MutedStyle, "The shopkeeper shakes his head: that isn't enough money.", "  ", 76))
 	}
 	b.WriteString("\n" + ui.HelpStyle.Render("  enter back to town"))
 	return b.String()

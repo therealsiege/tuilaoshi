@@ -53,3 +53,29 @@ func TestShadowingALine(t *testing.T) {
 		t.Errorf("esc back: screen %d note %q", m.screen, m.note)
 	}
 }
+
+// A recording still running when shadowing is left is dropped when it
+// ends: it isn't scored against another episode's line.
+func TestARecordingLeftBehindIsDropped(t *testing.T) {
+	m := theatreWith(t, 1) // both episodes open
+	defer func(r func() string) { shadowReady = r }(shadowReady)
+	defer func(l func(time.Duration) (string, error)) { shadowListen = l }(shadowListen)
+	playClip = func(string, time.Duration, time.Duration) error { return nil }
+	shadowReady = func() string { return "" }
+	shadowListen = func(time.Duration) (string, error) { return "第一集第二十九句台词很长", nil }
+
+	m, _ = m.Update(enter)
+	m, _ = m.Update(press("s"))
+	m.shadow.line = 29
+	m, late := m.Update(tea.KeyMsg{Type: tea.KeySpace})
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc}) // leave shadowing mid-recording
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc}) // and the episode
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	m, _ = m.Update(enter) // open the other episode
+	m.eps[1].Lines = m.eps[1].Lines[:5]
+	m, _ = m.Update(press("s"))
+	m, _ = m.Update(late()) // the first recording ends
+	if m.shadow.phase != shadowReadyToSay || m.shadow.tries != 0 {
+		t.Errorf("a recording from another line was scored: phase %d, tries %d", m.shadow.phase, m.shadow.tries)
+	}
+}

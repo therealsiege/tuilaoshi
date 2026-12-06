@@ -7,16 +7,58 @@ import XCTest
 final class AccountTests: XCTestCase {
     private var saved: String?
     private var savedInvited: Any?
+    private var savedAgreed: Any?
 
     override func setUp() async throws {
         saved = Keychain.read()
         savedInvited = UserDefaults.standard.object(forKey: Account.invitedKey)
+        savedAgreed = UserDefaults.standard.object(forKey: ClaudeConsent.key)
+        UserDefaults.standard.removeObject(forKey: ClaudeConsent.key)
         Keychain.save("token-before")
     }
 
     override func tearDown() async throws {
         if let saved { Keychain.save(saved) } else { Keychain.delete() }
         UserDefaults.standard.set(savedInvited, forKey: Account.invitedKey)
+        UserDefaults.standard.set(savedAgreed, forKey: ClaudeConsent.key)
+    }
+
+    /// Signed in, nothing reaches Claude by any path until the learner
+    /// agrees, and signing out or deleting the account takes that back.
+    func testClaudeWaitsForTheLearnersLeave() async throws {
+        let account = Account { _, _ in }
+        XCTAssertTrue(account.signedIn)
+        XCTAssertNil(account.claude)
+        XCTAssertEqual(Engine.session.token, "", "the party and the mock test too")
+        XCTAssertTrue(ClaudeTrouble.signedOut("Chat").contains("turn on Claude"))
+
+        account.claudeAgreed = true
+        XCTAssertEqual(Engine.session.token, "token-before")
+        XCTAssertEqual(account.claude?.token, Account.server.isEmpty ? nil : "token-before")
+        XCTAssertTrue(Account().claudeAgreed, "a relaunch should remember it")
+
+        account.claudeAgreed = false
+        XCTAssertNil(account.claude)
+        XCTAssertEqual(Engine.session.token, "")
+
+        account.claudeAgreed = true
+        account.signOut()
+        XCTAssertFalse(account.claudeAgreed)
+        XCTAssertFalse(ClaudeConsent.given)
+
+        Keychain.save("token-before")
+        let again = Account { _, _ in }
+        again.claudeAgreed = true
+        await again.deleteAccount()
+        XCTAssertFalse(ClaudeConsent.given)
+    }
+
+    /// -signed-out hides the stored token from the account and from the
+    /// session the engine is handed alike.
+    func testSignedOutHidesTheStoredToken() {
+        XCTAssertNil(Account.storedToken(arguments: ["-signed-out"], read: { "tok" }))
+        XCTAssertEqual(Account.storedToken(arguments: [], read: { "tok" }), "tok")
+        XCTAssertNil(Account.storedToken(arguments: [], read: { nil }))
     }
 
     func testDeletingForgetsTheTokenAndSaysSo() async throws {

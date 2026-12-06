@@ -203,27 +203,13 @@ func Divider(width int) string {
 	return MutedStyle.Render("  " + strings.Repeat("─", width))
 }
 
-// WrapText wraps text to fit within maxWidth characters.
+// WrapText wraps text to maxWidth display columns (Chinese counts two),
+// breaking Chinese between characters; see WrapDisplay.
 func WrapText(text string, maxWidth int) string {
 	if maxWidth <= 0 {
 		return text
 	}
-	words := strings.Fields(text)
-	if len(words) == 0 {
-		return ""
-	}
-	var lines []string
-	line := words[0]
-	for _, w := range words[1:] {
-		if len(line)+1+len(w) > maxWidth {
-			lines = append(lines, line)
-			line = w
-		} else {
-			line += " " + w
-		}
-	}
-	lines = append(lines, line)
-	return strings.Join(lines, "\n")
+	return strings.Join(WrapDisplay(text, maxWidth), "\n")
 }
 
 // LoadError renders why a screen could not read the wiki, or "" when it could.
@@ -234,9 +220,24 @@ func LoadError(err error) string {
 	return ErrorStyle.Render(fmt.Sprintf("  Could not read the wiki: %v", err)) + "\n\n"
 }
 
+// GradeError renders why an answer could not be graded and what to press, or
+// "" when it was.
+func GradeError(err error, width int) string {
+	if err == nil {
+		return ""
+	}
+	return WarningStyle.Render(WrapIndent(fmt.Sprintf("Claude couldn't check it: %v. Press enter to try again, or tab to check it without Claude.", err), width)) + "\n\n"
+}
+
 // closingPunct may run past the width rather than start a line, as in
 // Chinese typesetting.
 const closingPunct = "。，、！？；：”’）》」』…"
+
+// Hangs reports whether s is closing punctuation only, which may run past
+// the width rather than start a line.
+func Hangs(s string) bool {
+	return s != "" && strings.Trim(s, closingPunct) == ""
+}
 
 // WrapDisplay wraps text to width display columns (Chinese counts two):
 // at spaces where there are any, and between characters inside a run too

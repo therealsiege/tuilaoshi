@@ -44,3 +44,28 @@ func TestParseChapterQuestions(t *testing.T) {
 		t.Errorf("a question leaked into the English: %q", ch.English)
 	}
 }
+
+// Labels written bold, as headings or with a full-width colon read the
+// same as bare ones; a colon in the story itself is no label.
+func TestParseChapterReadsLabelsHoweverWritten(t *testing.T) {
+	for _, reply := range []string{
+		"**TITLE:** 第二回\n**TEXT:** 祖师说：你去吧。且听下回分解。\n**Q:** 谁说话？ | 祖师 | 猴子\n**ENGLISH:** The master speaks.",
+		"TITLE：第二回\nTEXT：祖师说：你去吧。且听下回分解。\nQ：谁说话？ | 祖师 | 猴子\nENGLISH：The master speaks.",
+		"## Title: 第二回\n## Text:\n祖师说：你去吧。且听下回分解。\nQ: 谁说话？ | 祖师 | 猴子\n## English:\nThe master speaks.",
+	} {
+		ch, err := ParseChapter(reply)
+		if err != nil || ch.Title != "第二回" || ch.Text != "祖师说：你去吧。且听下回分解。" ||
+			len(ch.Questions) != 1 || ch.Questions[0].Ask != "谁说话？" || strings.TrimSpace(ch.English) != "The master speaks." {
+			t.Errorf("%q: got %+v %v", reply, ch, err)
+		}
+	}
+}
+
+// A question whose choices are set apart with a full-width ｜ is kept.
+func TestParseChapterQuestionWithFullWidthBars(t *testing.T) {
+	ch, err := ParseChapter("TITLE: 题\nTEXT: 猴子出来了。且听下回分解。\nQ: 谁出来了？｜猴子｜老虎 | 和尚\n")
+	if err != nil || len(ch.Questions) != 1 || ch.Questions[0].Ask != "谁出来了？" ||
+		len(ch.Questions[0].Choices) != 3 || ch.Questions[0].Choices[1] != "老虎" {
+		t.Errorf("questions %+v %v", ch.Questions, err)
+	}
+}

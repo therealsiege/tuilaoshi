@@ -3,6 +3,7 @@ package mobile
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/therealsiege/tuilaoshi/internal/collection"
 	"github.com/therealsiege/tuilaoshi/internal/journey"
@@ -57,9 +58,12 @@ type collectionOut struct {
 // and claimed. Enemies not yet met stay hidden.
 func (c *Core) Collection() (string, error) { return c.collection(collectionOut{}) }
 
-// ClaimSet claims set i of tab (0 enemies, 1 characters) and returns the
-// collection with what happened in note; paid is true when the Earth God paid.
-func (c *Core) ClaimSet(tab, i int) (string, error) {
+// ClaimSet claims the set with setID in tab (0 enemies, 1 characters) and
+// returns the collection with what happened in note; paid is true when the
+// Earth God paid. By setID, not place: a sync can reorder the radical families
+// between the list shown and the tap. A claim paid whose collection can't
+// be read again still says it paid, with no sets and the error in note.
+func (c *Core) ClaimSet(tab int, setID string) (string, error) {
 	if tab != int(collection.Enemies) && tab != int(collection.Characters) {
 		return "", fmt.Errorf("no tab %d", tab)
 	}
@@ -67,8 +71,13 @@ func (c *Core) ClaimSet(tab, i int) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	i := slices.IndexFunc(b.Sets[tab], func(s journey.CardSet) bool { return s.ID == setID })
 	note, isErr, paid := collection.Claim(c.store, b, collection.Tab(tab), i)
-	return c.collection(collectionOut{Note: note, NoteErr: isErr, Paid: paid})
+	out, err := c.collection(collectionOut{Note: note, NoteErr: isErr, Paid: paid})
+	if err != nil && paid { // paid and saved: say so, though the sets can't be shown again
+		return marshal(collectionOut{Tabs: []cardTab{}, Note: note + " The collection couldn't be shown again: " + err.Error(), NoteErr: true, Paid: true})
+	}
+	return out, err
 }
 
 func (c *Core) collection(out collectionOut) (string, error) {

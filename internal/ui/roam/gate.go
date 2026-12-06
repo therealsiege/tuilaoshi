@@ -33,6 +33,7 @@ var gateRand = func() *rand.Rand { return rand.New(rand.NewSource(rand.Int63()))
 
 // gateGradeMsg carries Claude's judgement of a typed sentence.
 type gateGradeMsg struct {
+	of       *gateRun // the gate it was written at
 	score    int
 	feedback string
 	err      error
@@ -51,6 +52,7 @@ type gateRun struct {
 	note     string // what came of the last try
 	feedback string // Claude's word on the typed sentence
 	grading  bool   // the typed sentence is with Claude
+	stuck    bool   // Claude couldn't be reached: ctrl+t lays tiles instead
 }
 
 // rules is the gate as the road's rules see it.
@@ -121,6 +123,15 @@ func (m Model) openGate() Model {
 func (m Model) updateGate(k tea.KeyMsg) (Model, tea.Cmd) {
 	g := m.gate
 	switch {
+	case g.passed() && !m.gatePassed():
+		// Through, but the pass isn't saved: enter tries again.
+		switch {
+		case key.Matches(k, m.gkeys.Enter) || k.Type == tea.KeySpace:
+			m.passGate()
+		case key.Matches(k, m.gkeys.Back):
+			m.gate, m.note = nil, "The pass wasn't saved: the grammar gate still waits before the lair."
+		}
+		return m, nil
 	case g.passed():
 		if key.Matches(k, m.gkeys.Enter) || k.Type == tea.KeySpace || key.Matches(k, m.gkeys.Back) {
 			m.gate, m.note = nil, "The gate stands open: walk into the & to face the demon."
@@ -157,16 +168,20 @@ func (m Model) updateGate(k tea.KeyMsg) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// passGate records the gate passed for this journey.
+// passGate records the gate passed for this journey; when that can't be
+// saved, the gate says so and enter tries again.
 func (m *Model) passGate() {
 	w := m.walk()
 	r := m.gate.rules()
-	if err := w.PassGate(r); err != nil {
-		m.loadErr = err
-	}
+	err := w.PassGate(r)
 	m.gates = w.Gates
 	m.gate.keep(r)
 	m.gateIn.Blur()
+	if err != nil {
+		m.gate.note = "Couldn't save the pass: " + err.Error() + ". enter tries again."
+	} else if strings.HasPrefix(m.gate.note, "Couldn't save") {
+		m.gate.note = ""
+	}
 }
 
 // updateGateTyping types the sentence; enter sends it, esc steps back.
@@ -179,6 +194,14 @@ func (m Model) updateGateTyping(k tea.KeyMsg) (Model, tea.Cmd) {
 		return m, nil
 	case k.Type == tea.KeyEnter && !m.gateIn.Composing():
 		return m.submitGate()
+	case k.String() == "ctrl+t" && g.stuck && !g.grading:
+		// Claude can't grade it: the round becomes one more of tiles.
+		r := g.rules()
+		r.TilesInstead()
+		g.keep(r)
+		g.stuck, g.note, g.feedback = false, "", ""
+		m.gateIn.Blur()
+		return m, nil
 	case g.grading:
 		return m, nil
 	}
@@ -205,7 +228,7 @@ func (m Model) submitGate() (Model, tea.Cmd) {
 	task, criteria := r.Task(), r.Criteria()
 	return m, func() tea.Msg {
 		score, fb, err := grader(context.Background(), task, criteria, text)
-		return gateGradeMsg{score, fb, err}
+		return gateGradeMsg{g, score, fb, err}
 	}
 }
 
@@ -213,13 +236,14 @@ func (m Model) submitGate() (Model, tea.Cmd) {
 // miss can be mended and sent again.
 func (m Model) onGateGrade(msg gateGradeMsg) Model {
 	g := m.gate
-	if g == nil || !g.typed() {
+	if g == nil || msg.of != g || !g.typed() {
 		return m // the gate was left while Claude read
 	}
 	g.grading = false
 	switch {
 	case msg.err != nil:
-		g.note = "Couldn't reach Claude: " + msg.err.Error()
+		g.note = "Couldn't reach Claude: " + msg.err.Error() + " Try again, or ctrl+t lays tiles instead."
+		g.stuck = true
 	case msg.score == 0:
 		g.note, g.feedback = "Not yet: mend it and send it again.", msg.feedback
 	default:

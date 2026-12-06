@@ -44,12 +44,11 @@ func (s *Store) addWords(rel, title, tags string, words []Word, now time.Time) (
 	}
 	added := 0
 	for _, w := range words {
-		w.Chinese = strings.TrimSpace(w.Chinese)
+		w.Chinese = cell(w.Chinese)
 		if w.Chinese == "" || strings.Contains(page, "| "+w.Chinese+" |") {
 			continue
 		}
-		clean := func(s string) string { return strings.ReplaceAll(strings.TrimSpace(s), "|", "/") }
-		page = strings.TrimRight(page, "\n") + fmt.Sprintf("\n| %s | %s | %s |\n", w.Chinese, clean(w.Pinyin), clean(w.Meaning))
+		page = strings.TrimRight(page, "\n") + fmt.Sprintf("\n| %s | %s | %s |\n", w.Chinese, cell(w.Pinyin), cell(w.Meaning))
 		added++
 	}
 	if added == 0 {
@@ -60,4 +59,10 @@ func (s *Store) addWords(rel, title, tags string, words []Word, now time.Time) (
 		return 0, err
 	}
 	return added, os.WriteFile(path, []byte(page), 0644)
+}
+
+// cell makes text fit one cell of a table: a line break would end its row,
+// and a bar the cell.
+func cell(s string) string {
+	return strings.Join(strings.Fields(strings.ReplaceAll(s, "|", "/")), " ")
 }

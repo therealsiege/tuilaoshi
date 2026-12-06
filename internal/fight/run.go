@@ -43,9 +43,11 @@ type Run struct {
 	pct        int
 	rng        *rand.Rand
 	session    model.Session
-	reviewed   map[string]bool
+	reviewed   Reviewed
 	saved      bool
 	err        error // the last error saving an answer
+
+	Asked int // questions asked so far: one word may be asked twice running
 }
 
 // Turn is what came of an answer.
@@ -147,7 +149,7 @@ func (r *Run) begin() error {
 		err = last(err, ApplyWounds(r.Store, b))
 	}
 	r.session = model.Session{StartedAt: time.Now(), Type: "battle"}
-	r.reviewed, r.saved, r.Last, r.Result, r.Gate = map[string]bool{}, false, nil, nil, nil
+	r.reviewed, r.saved, r.Last, r.Result, r.Gate = Reviewed{}, false, nil, nil, nil
 	r.Phase = ""
 	if r.phased() {
 		r.Phase = PhaseVocabulary
@@ -169,6 +171,7 @@ func (r *Run) Boss() bool {
 // ask readies the next question.
 func (r *Run) ask() {
 	b := r.Battle
+	r.Asked++
 	b.Selected = 0
 	if r.Phase == PhaseGrammar {
 		b.Question = r.grammarQuestion()
@@ -219,6 +222,35 @@ func (r *Run) Answer(text string) error {
 	correct, dmg := r.Battle.AnswerText(text)
 	r.answered(q, text, correct, dmg)
 	return nil
+}
+
+// AnswerWritten answers a written question with what a handwriting
+// recogniser read, likeliest first: the first reading the question
+// accepts, else the likeliest, so a fair hand isn't marked wrong for one
+// misreading.
+func (r *Run) AnswerWritten(readings []string) error {
+	q, err := r.question(rpg.ModeWrite)
+	if err != nil {
+		return err
+	}
+	var pick string
+	for _, s := range readings {
+		s = strings.TrimSpace(s)
+		if s == "" {
+			continue
+		}
+		if pick == "" {
+			pick = s
+		}
+		if q.Accepts(s) {
+			pick = s
+			break
+		}
+	}
+	if pick == "" {
+		return errors.New("nothing was read: write the character again, or type it")
+	}
+	return r.Answer(pick)
 }
 
 // TimeOut answers the question wrong: a burning enemy's time ran out.
@@ -337,7 +369,11 @@ func (r *Run) NextFoe() error {
 	r.Foe++
 	r.For.LastFoe = r.Foe >= len(r.Gauntlet)
 	r.Battle = StageBattle(r.cards, *r.For.Stage, r.Gauntlet, r.Foe, r.mastered)
+	reviewed := r.reviewed
 	err := r.begin()
+	// The foes share the stage's cards, copied when it began: a word one foe
+	// rescheduled is built on, or after a miss left, as within a battle (#601).
+	r.reviewed = reviewed
 	r.Battle.Player.HP = Rested(hp, r.Battle.Player.MaxHP)
 	return err
 }

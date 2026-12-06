@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GET } from "@/app/api/sync/route";
-import { PUT } from "@/app/api/sync/[device]/route";
+import { GET as GET_OWN, PUT } from "@/app/api/sync/[device]/route";
 import { isExportPath } from "@/lib/sync";
 import { jsonRequest, tokenFor, setupTestEnv } from "./helpers";
 
@@ -36,6 +36,21 @@ describe("sync", () => {
     const phone = await (await get("iphone")).json();
     expect(phone.devices.map((d: { device: string }) => d.device)).toEqual(["mac"]);
     expect((await (await get("iphone", "user-2")).json()).devices).toEqual([]);
+  });
+
+  it("gives a device its own export back, and says when it was written", async () => {
+    expect((await (await get("iphone")).json()).mine).toBeNull();
+    const put1 = await (await put("iphone", { files: phoneExport })).json();
+    expect((await (await get("iphone")).json()).mine).toBe(put1.updated);
+    const own = async (device: string, as = device, user = "user-1") =>
+      GET_OWN(jsonRequest(`/api/sync/${device}`, "GET", undefined, await tokenFor(user, as)), {
+        params: Promise.resolve({ device }),
+      });
+    expect(await (await own("iphone")).json()).toEqual({ device: "iphone", updated: put1.updated, files: phoneExport });
+    expect((await own("iphone", "mac")).status).toBe(403);
+    expect((await own("iphone", "iphone", "user-2")).status).toBe(404);
+    const anon = await GET_OWN(jsonRequest("/api/sync/iphone", "GET"), { params: Promise.resolve({ device: "iphone" }) });
+    expect(anon.status).toBe(401);
   });
 
   it("replaces a device's earlier upload", async () => {

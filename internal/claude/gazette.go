@@ -29,7 +29,11 @@ func (c *Client) WriteGazette(ctx context.Context, facts string) (string, string
 	if err != nil {
 		return "", "", fmt.Errorf("claude gazette: %w", err)
 	}
-	return ParseGazette(extractText(msg))
+	text, err := wholeText(msg)
+	if err != nil {
+		return "", "", fmt.Errorf("claude gazette: %w", err)
+	}
+	return ParseGazette(text)
 }
 
 // ParseGazette reads the TEXT and ENGLISH of an issue, each of which may
@@ -39,11 +43,8 @@ func ParseGazette(reply string) (zh, en string, err error) {
 	field := ""
 	for _, line := range strings.Split(reply, "\n") {
 		line = strings.TrimSpace(line)
-		switch {
-		case strings.HasPrefix(line, "TEXT:"):
-			field, line = "text", strings.TrimSpace(strings.TrimPrefix(line, "TEXT:"))
-		case strings.HasPrefix(line, "ENGLISH:"):
-			field, line = "english", strings.TrimSpace(strings.TrimPrefix(line, "ENGLISH:"))
+		if label, value := replyField(line, "TEXT", "ENGLISH"); label != "" {
+			field, line = strings.ToLower(label), value
 		}
 		switch {
 		case line == "":

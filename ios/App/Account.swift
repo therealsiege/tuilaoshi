@@ -34,10 +34,25 @@ final class Account {
     /// What the app says when Claude is refused to an account not invited.
     nonisolated static let notInvited = "Claude features are for invited accounts."
 
+    /// Whether the learner lets Claude read what they write (ClaudeConsent);
+    /// signing out or deleting the account takes it back.
+    var claudeAgreed: Bool {
+        didSet { UserDefaults.standard.set(claudeAgreed, forKey: ClaudeConsent.key) }
+    }
+
+    /// This device's session token, or nil when signed out. Under -signed-out
+    /// (UI tests) it is nil whatever the Keychain holds, here and everywhere a
+    /// session is used: Engine.session, sync, the course and the mock test.
+    nonisolated static func storedToken(
+        arguments: [String] = ProcessInfo.processInfo.arguments, read: () -> String? = Keychain.read
+    ) -> String? {
+        arguments.contains("-signed-out") ? nil : read()
+    }
+
     /// Tests pass a remover that doesn't call the server.
     init(remove: @escaping Remover = Account.removeOnServer) {
-        // -signed-out (UI tests) starts signed out, whatever the Keychain holds.
-        token = ProcessInfo.processInfo.arguments.contains("-signed-out") ? nil : Keychain.read()
+        token = Self.storedToken()
+        claudeAgreed = ClaudeConsent.given
         claudeInvited = UserDefaults.standard.object(forKey: Self.invitedKey) as? Bool
         self.remove = remove
     }
@@ -96,6 +111,7 @@ final class Account {
         Keychain.delete()
         token = nil
         claudeInvited = nil
+        claudeAgreed = false
     }
 
     /// Deletes the account and the progress synced to the server, for every
@@ -110,6 +126,7 @@ final class Account {
             Keychain.delete()
             self.token = nil
             claudeInvited = nil
+            claudeAgreed = false
             deleted = true
         } catch {
             self.error = "Couldn't delete the account: \(error.localizedDescription)"
@@ -173,6 +190,10 @@ struct AccountSection: View {
                 if account.claudeInvited == false {
                     Text("\(Account.notInvited) Sync and pairing a Mac work for every account.")
                         .font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    Toggle("Let Claude read what you write", isOn: Binding(get: { account.claudeAgreed }, set: { account.claudeAgreed = $0 }))
+                        .accessibilityIdentifier("claude.agree")
+                    Text(ClaudeConsent.ask).font(.footnote).foregroundStyle(.secondary)
                 }
                 Button("Sync now") { Task { await engine.syncNow() } }
                 Button("Pair a Mac") { Task { code = try? await account.pairingCode() } }
@@ -216,6 +237,9 @@ struct AccountSection: View {
                 }
                 .frame(height: 44)
                 ContentStatus()
+            }
+            if let policy = URL(string: "https://tuilaoshi.vercel.app/privacy") {
+                Link("Privacy policy", destination: policy).accessibilityIdentifier("settings.privacy")
             }
             if let e = account.error { Text(e).font(.footnote).foregroundStyle(Theme.cinnabar) }
         }

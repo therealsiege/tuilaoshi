@@ -3,6 +3,7 @@ package reader
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/key"
@@ -71,7 +72,7 @@ func (m Model) updateShelf(k tea.KeyMsg) (Model, tea.Cmd) {
 func (m Model) tell() (Model, tea.Cmd) {
 	n, ok := m.nextChapter()
 	switch {
-	case m.telling:
+	case m.telling.Load():
 		return m, nil
 	case n > wiki.StoryChapters:
 		m.status = "The tale is told: all 100 chapters. Read them again any time."
@@ -83,27 +84,34 @@ func (m Model) tell() (Model, tea.Cmd) {
 		m.status = "The storyteller " + claude.NeedsKey
 		return m, nil
 	}
-	m.telling, m.status = true, ""
-	teller, store, known, now := m.teller, m.store, m.known, m.now()
+	m.telling.Store(true)
+	m.status = ""
+	teller, store, known, now, telling := m.teller, m.store, m.known, m.now(), m.telling
 	return m, func() tea.Msg {
 		told, err := camp.TellStory(context.Background(), store, teller, n, known, now)
+		telling.Store(false) // even if this reply goes to another screen
 		return toldMsg{chapter: told, err: err}
 	}
 }
 
-// onTold opens a freshly told chapter.
+// onTold opens a freshly told chapter, if the learner is still at the
+// shelf; one who has gone on finds it there, as it was saved when told.
 func (m Model) onTold(msg toldMsg) Model {
-	m.telling = false
 	if msg.err != nil {
 		m.status = "The storyteller lost his voice: " + msg.err.Error()
 		return m
 	}
 	told, err := m.store.StoryChaptersTold()
-	if err != nil {
+	if err != nil { // keep the shelf as it was, with the chapter just told
 		m.loadErr = err
+		told = append(slices.Clone(m.chapters), msg.chapter)
 	}
 	m.chapters = told
-	m.story = true
+	m.shelfCursor = min(m.shelfCursor, len(m.chapters))
+	if !m.story || m.open || m.listening != nil {
+		m.status = fmt.Sprintf("第%d回 is told: s for the storyteller's chapters.", msg.chapter.Number)
+		return m
+	}
 	return m.openChapter(msg.chapter)
 }
 
@@ -180,11 +188,11 @@ func (m Model) viewShelf() string {
 		b.WriteString("\n")
 	}
 	b.WriteString("\n")
-	if m.telling {
+	if m.telling.Load() {
 		b.WriteString(ui.MutedStyle.Render("  The storyteller clears his throat… 说书人清了清嗓子"))
 		b.WriteString("\n\n")
 	} else if m.status != "" {
-		b.WriteString(ui.MutedStyle.Render("  " + m.status))
+		b.WriteString(ui.MutedStyle.Render(ui.WrapIndent(m.status, m.width)))
 		b.WriteString("\n\n")
 	}
 	b.WriteString(ui.HelpStyle.Render("  ↑↓ choose · enter tell / read · l hear it first · esc readings"))

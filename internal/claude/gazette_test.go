@@ -11,3 +11,18 @@ func TestParseGazette(t *testing.T) {
 		t.Error("an issue without TEXT should fail")
 	}
 }
+
+// Labels written bold, as headings or with a full-width colon read the
+// same as bare ones; a colon in the report itself is no label.
+func TestParseGazetteReadsLabelsHoweverWritten(t *testing.T) {
+	for _, reply := range []string{
+		"**TEXT:** 本报讯：圣僧一行抵达宝象国。\n**ENGLISH:** Our report: the monk arrived.",
+		"TEXT：本报讯：圣僧一行抵达宝象国。\nENGLISH：Our report: the monk arrived.",
+		"## TEXT:\n本报讯：圣僧一行抵达宝象国。\n## English:\nOur report: the monk arrived.",
+	} {
+		zh, en, err := ParseGazette(reply)
+		if err != nil || zh != "本报讯：圣僧一行抵达宝象国。" || en != "Our report: the monk arrived." {
+			t.Errorf("%q: got %q %q %v", reply, zh, en, err)
+		}
+	}
+}

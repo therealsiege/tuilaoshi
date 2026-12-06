@@ -153,7 +153,7 @@ type stepOutcome struct {
 // A soldier met (encounter) or the open tribulation (fight) is fought
 // with StartEncounter or StartStage (battle.go); a town is opened with
 // Town (see town.go).
-func (c *Core) Step(dx, dy int) (string, error) {
+func (c *Core) Step(dx, dy int) (_ string, err error) {
 	if dx*dx+dy*dy != 1 {
 		return "", fmt.Errorf("step (%d, %d) is not one cell", dx, dy)
 	}
@@ -170,6 +170,11 @@ func (c *Core) Step(dx, dy int) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	defer func() {
+		if err != nil {
+			c.walk = nil // a step not saved is forgotten: the next reads the road as saved
+		}
+	}()
 	o, err := w.Move(dx, dy)
 	if err != nil {
 		return "", err
@@ -211,6 +216,8 @@ func (c *Core) walked(w *road.Walk, rate int) (stepOutcome, error) {
 	case d.Plot != nil:
 		c.plot = &openPlot{Plot: *d.Plot, order: d.Order, chose: -1}
 		out = stepOutcome{Kind: "plot", Plot: c.toPlot(), Chinese: road.PlotText(*d.Plot)}
+	case d.Collapsed: // carried back: the step ends where the party woke
+		out = toStep(*w, road.Outcome{Kind: road.Moved})
 	default:
 		out = toStep(*w, w.Arrive(to, rate, encounterRoll))
 	}
@@ -223,6 +230,39 @@ func (c *Core) forgetRoad() {
 	c.mu.Lock()
 	c.walk, c.event, c.plot, c.gate = nil, nil, nil, nil
 	c.mu.Unlock()
+}
+
+// reloadRoad reads the road afresh after a sync merged in another device's,
+// keeping an open event, plot or gate to answer: the app syncs on going to
+// the background, sheet open or not. It forgets them only when the road
+// can't be read again. A crossing or gate belongs to its region, so it is
+// forgotten when the merge put the pilgrim in another: walking on would
+// cross or pass the new region's instead.
+func (c *Core) reloadRoad() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var region string
+	if c.walk != nil {
+		region = c.walk.Region.Region.ID
+	}
+	c.walk = nil
+	if c.event == nil && c.plot == nil && c.gate == nil {
+		return
+	}
+	w, err := road.Load(c.store)
+	if err != nil {
+		c.event, c.plot, c.gate = nil, nil, nil
+		return
+	}
+	if w.Region.Region.ID != region {
+		if c.event != nil && c.event.cross {
+			c.event = nil
+		}
+		c.gate = nil
+	}
+	if c.event != nil || c.plot != nil || c.gate != nil {
+		c.walk = &w
+	}
 }
 
 // toStep says an outcome in the phone's words: the Mac's where it has

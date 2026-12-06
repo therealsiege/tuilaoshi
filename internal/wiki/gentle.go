@@ -133,7 +133,10 @@ func (s *Store) splitDeck(now time.Time) (studied, waiting []model.Card, today N
 	return studied, waiting, today, nil
 }
 
-// firstReviewedToday counts the cards whose first review was today.
+// firstReviewedToday counts the new words learned today: cards whose first
+// review was today and had no interval before it. A card marked known or
+// kept from its page has a schedule but no review yet, and its first review
+// is no new word.
 func (s *Store) firstReviewedToday(now time.Time) (int, error) {
 	db, err := s.progress()
 	if err != nil {
@@ -141,7 +144,12 @@ func (s *Store) firstReviewedToday(now time.Time) (int, error) {
 	}
 	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	var n int
-	err = db.QueryRow(`SELECT count(*) FROM (SELECT min(at) AS first FROM reviews GROUP BY card_id) WHERE first >= ?`,
+	// A card's first review is the one with no answer before it by the
+	// clock: stamps carry different offsets, so they don't compare as text.
+	err = db.QueryRow(`SELECT count(*) FROM reviews r
+		WHERE r.interval_was = 0 AND julianday(r.at) >= julianday(?)
+		AND NOT EXISTS (SELECT 1 FROM reviews p WHERE p.card_id = r.card_id
+			AND (julianday(p.at) < julianday(r.at) OR (julianday(p.at) = julianday(r.at) AND p.id < r.id)))`,
 		start.Format(time.RFC3339)).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("new words today: %w", err)
@@ -236,11 +244,11 @@ func (s *Store) KeepPageReviews(now time.Time) (int, error) {
 		if introduced.IsZero() {
 			introduced = c.LastReviewed
 		}
-		next := c.NextReview
-		if next.IsZero() {
-			next = c.LastReviewed.AddDate(0, 0, max(c.ReviewInterval, 1))
+		if c.NextReview.IsZero() {
+			c.NextReview = c.LastReviewed.AddDate(0, 0, max(c.ReviewInterval, 1))
 		}
-		if !next.After(now) {
+		next := c.NextReview
+		if c.IsDue(now) { // by calendar day, as DueItems reads it
 			next = now.AddDate(0, 0, overdue/keptPerDay)
 			overdue++
 		}

@@ -6,6 +6,7 @@ package settings
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/key"
@@ -21,6 +22,25 @@ type option struct {
 	choices     []string
 	get         func(wiki.Settings) string
 	set         func(*wiki.Settings, string)
+}
+
+// shown is the choices offered for the setting's value in s. A number the
+// list lacks (the iPhone steps new words one at a time) takes its place
+// among them in order, so it shows as chosen and ←/→ go to its neighbours.
+func (o option) shown(s wiki.Settings) []string {
+	cur := o.get(s)
+	n, err := strconv.Atoi(cur)
+	if err != nil || slices.Contains(o.choices, cur) {
+		return o.choices
+	}
+	at := len(o.choices)
+	for j, c := range o.choices {
+		if v, err := strconv.Atoi(c); err == nil && v > n {
+			at = j
+			break
+		}
+	}
+	return slices.Insert(slices.Clone(o.choices), at, cur)
 }
 
 var options = []option{
@@ -83,6 +103,7 @@ type Model struct {
 	cursor  int
 	saved   bool
 	loadErr error
+	saveErr error // the last change couldn't be saved, so it wasn't made
 	width   int
 }
 
@@ -100,7 +121,7 @@ func (m Model) SetSize(w, _ int) Model {
 // Refresh reads the settings.
 func (m Model) Refresh() Model {
 	m.set, m.loadErr = m.store.Settings()
-	m.saved = false
+	m.saved, m.saveErr = false, nil
 	return m
 }
 
@@ -125,15 +146,28 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 }
 
 // step moves the selected setting to its next or previous choice, saves it
-// and puts it into effect.
+// and puts it into effect. A change that can't be saved isn't made, and
+// while the settings can't be read none is saved: it would write the
+// defaults over every other setting.
 func (m Model) step(by int) Model {
+	if m.loadErr != nil {
+		set, err := m.store.Settings()
+		if err != nil {
+			m.saved, m.saveErr = false, fmt.Errorf("the settings couldn't be read, so a change would save over them: %w", err)
+			return m
+		}
+		m.set, m.loadErr = set, nil
+	}
 	o := options[m.cursor]
-	i := slices.Index(o.choices, o.get(m.set))
-	o.set(&m.set, o.choices[(i+by+len(o.choices))%len(o.choices)])
-	if err := m.store.SaveSettings(m.set); err != nil {
-		m.loadErr = err
+	choices := o.shown(m.set)
+	i := slices.Index(choices, o.get(m.set))
+	next := m.set
+	o.set(&next, choices[(i+by+len(choices))%len(choices)])
+	if err := m.store.SaveSettings(next); err != nil {
+		m.saved, m.saveErr = false, err
 		return m
 	}
+	m.set, m.saveErr = next, nil
 	ui.Prefs, m.saved = m.set, true
 	m.store.Scheduler = m.set.Scheduler
 	return m
@@ -146,7 +180,7 @@ func (m Model) View() string {
 	b.WriteString(ui.LoadError(m.loadErr))
 	for i, o := range options {
 		var choices []string
-		for _, c := range o.choices {
+		for _, c := range o.shown(m.set) {
 			if c == o.get(m.set) {
 				choices = append(choices, ui.SelectedStyle.UnsetPadding().UnsetMargins().Render(" "+c+" "))
 			} else {
@@ -159,7 +193,10 @@ func (m Model) View() string {
 		}
 		fmt.Fprintf(&b, "  %s%-16s %s\n", marker, o.label, strings.Join(choices, ""))
 	}
-	b.WriteString("\n  " + ui.MutedStyle.Render(ui.WrapText(options[m.cursor].help, 72)) + "\n")
+	b.WriteString("\n" + ui.MutedStyle.Render(ui.WrapIndent(options[m.cursor].help, m.width)) + "\n")
+	if m.saveErr != nil {
+		b.WriteString(ui.ErrorStyle.Render(ui.WrapIndent("Could not save the change: "+m.saveErr.Error(), m.width)) + "\n")
+	}
 	if m.saved {
 		b.WriteString(ui.SuccessStyle.Render("  Saved.") + "\n")
 	}

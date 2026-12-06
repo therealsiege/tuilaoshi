@@ -1,6 +1,8 @@
 package journey
 
 import (
+	"time"
+
 	"fmt"
 
 	"github.com/therealsiege/tuilaoshi/internal/model"
@@ -13,7 +15,7 @@ type Rank struct {
 	English     string // English translation
 	Level       int    // 0-7
 	Current     int    // characters mastered at current rank
-	Required    int    // total needed for next rank
+	Required    int    // characters this rank spans, so the bar is Current/Required (at max rank, its threshold)
 	NextName    string // Chinese name of the next rank (empty at max rank)
 	NextEnglish string // English name of the next rank (empty at max rank)
 }
@@ -147,16 +149,30 @@ func Calculate(store *wiki.Store) (State, error) {
 	nextBoss := NextBoss(bosses)
 	stages := Stages(counts, cleared)
 
-	// totalReviewed and daysStudied are not yet tracked — pass 0 for now.
-	// Achievements depending on those metrics will simply show as unearned.
-	totalReviewed := 0
-	daysStudied := 0
+	totalReviewed, err := store.ReviewCount()
+	if err != nil {
+		return State{}, err
+	}
+	lapsed, err := store.LapsedCards()
+	if err != nil {
+		return State{}, err
+	}
+	noLeech := 0
+	for _, p := range pages {
+		if IsMastered(p) && !lapsed[p.Path] {
+			noLeech++
+		}
+	}
+	habits, err := store.ReviewHabits(PerfectDayReviews, time.Local)
+	if err != nil {
+		return State{}, err
+	}
 
 	progress := Pilgrimage(pages, cleared)
 
 	var stageWords WordProgress
 	if s := CurrentStage(stages); s != nil {
-		cards, err := store.DrillableCards()
+		cards, err := store.DrillableCardsOf(pages)
 		if err != nil {
 			return State{}, err
 		}
@@ -174,8 +190,8 @@ func Calculate(store *wiki.Store) (State, error) {
 		Bosses:       bosses,
 		NextBoss:     nextBoss,
 		Artifacts:    buildArtifacts(mastered, streak),
-		Quests:       buildQuests(mastered, streak, nextBoss),
-		Achievements: buildAchievements(mastered, totalReviewed, streak, daysStudied),
+		Quests:       buildQuests(counts, streak, store.TodayStats().CardsReviewed, nextBoss),
+		Achievements: buildAchievements(studyStats{mastered, totalReviewed, streak, noLeech, habits, readCharSets(pages), cleared}),
 		Lore:         buildLore(progress.Tribulation),
 	}, nil
 }
@@ -201,8 +217,8 @@ func calculateRank(mastered int) Rank {
 	for i := len(ranks) - 1; i >= 0; i-- {
 		if mastered >= ranks[i].threshold {
 			current := mastered - ranks[i].threshold
-			required := ranks[i].next
-			if required == 0 {
+			required := ranks[i].next - ranks[i].threshold
+			if ranks[i].next == 0 {
 				required = ranks[i].threshold
 				current = mastered
 			}
@@ -323,15 +339,16 @@ func buildArtifacts(mastered, streak int) []Artifact {
 	return artifacts
 }
 
-func buildQuests(mastered, streak int, nextBoss *Boss) []Quest {
+// buildQuests lists the day's quests; reviewedToday is today's answers.
+func buildQuests(counts Counts, streak, reviewedToday int, nextBoss *Boss) []Quest {
 	quests := []Quest{
 		{
 			Name:    "Diligent Scholar",
 			Chinese: "勤学者",
 			Desc:    "Complete 10 reviews today",
 			Target:  10,
-			Current: 0,
-			Done:    false,
+			Current: min(reviewedToday, 10),
+			Done:    reviewedToday >= 10,
 		},
 		{
 			Name:    "Steady Pilgrim",
@@ -344,13 +361,18 @@ func buildQuests(mastered, streak int, nextBoss *Boss) []Quest {
 	}
 
 	if nextBoss != nil {
+		// The boss's stage counts characters learned or mastered, as it opens.
+		verb, have := "master", counts.Have(nextBoss.Stage)
+		if CountsLearning(nextBoss.Stage) {
+			verb = "learn"
+		}
 		quests = append(quests, Quest{
 			Name:    "Demon Slayer",
 			Chinese: "击败妖怪",
-			Desc:    fmt.Sprintf("Unlock %s %s: master %d characters, then win the fight", nextBoss.Name, nextBoss.English, nextBoss.Required),
+			Desc:    fmt.Sprintf("Unlock %s %s: %s %d characters, then win the fight", nextBoss.Name, nextBoss.English, verb, nextBoss.Required),
 			Target:  nextBoss.Required,
-			Current: mastered,
-			Done:    mastered >= nextBoss.Required,
+			Current: have,
+			Done:    nextBoss.Unlocked,
 		})
 	}
 

@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/therealsiege/tuilaoshi/internal/model"
+	"github.com/therealsiege/tuilaoshi/internal/pinyin"
 )
 
 // CombatQuestion is a multiple-choice question generated from wiki cards.
@@ -42,9 +43,9 @@ func (q *CombatQuestion) CorrectAnswer() string {
 
 // Accepts reports whether a typed answer is right.
 func (q *CombatQuestion) Accepts(text string) bool {
-	text = strings.TrimSpace(text)
+	text = model.TrimAnswer(text)
 	for _, a := range q.Accepted {
-		if text == a || q.Category == typedPinyin && text != "" && PinyinKey(text) == PinyinKey(a) {
+		if text != "" && text == model.TrimAnswer(a) || q.Category == typedPinyin && text != "" && PinyinKey(text) == PinyinKey(a) {
 			return true
 		}
 	}
@@ -86,10 +87,27 @@ func (b *Battle) GenerateQuestion(cards []model.Card) *CombatQuestion {
 			break
 		}
 	}
+	if best == nil {
+		best = b.anyQuestion(d)
+	}
 	if best != nil {
 		best.Hints = b.meaningHints(best.Card.Chinese)
 	}
 	return best
+}
+
+// anyQuestion tries every card in every category it can be asked in, so a
+// question that can be formed isn't missed by the random tries (#597).
+func (b *Battle) anyQuestion(d deck) *CombatQuestion {
+	for _, i := range rand.Perm(len(d.cards)) {
+		cats := b.categories(d.cards[i])
+		for _, j := range rand.Perm(len(cats)) {
+			if q := b.questionAs(d.cards[i], d, cats[j]); q != nil {
+				return q
+			}
+		}
+	}
+	return nil
 }
 
 // completeness ranks questions: a typed question needs no choices, so it is
@@ -104,6 +122,16 @@ func completeness(q *CombatQuestion) int {
 // buildQuestion creates a question testing card, or nil if no valid wrong
 // answers exist for the category chosen.
 func (b *Battle) buildQuestion(card model.Card, d deck) *CombatQuestion {
+	categories := b.categories(card)
+	if len(categories) == 0 {
+		return nil
+	}
+	return b.questionAs(card, d, categories[rand.Intn(len(categories))])
+}
+
+// categories lists the kinds of question card can be asked as in this
+// battle.
+func (b *Battle) categories(card model.Card) []string {
 	categories := availableCategories(card)
 	if b.Listening && card.Chinese != "" && card.Pinyin != "" {
 		categories = append(categories, "listening")
@@ -117,11 +145,7 @@ func (b *Battle) buildQuestion(card model.Card, d deck) *CombatQuestion {
 	if b.Effects.HidePinyin {
 		categories = slices.DeleteFunc(categories, func(c string) bool { return c == "pinyin" || c == "character" })
 	}
-	categories = b.Difficulty.tune(categories)
-	if len(categories) == 0 {
-		return nil
-	}
-	return b.questionAs(card, d, categories[rand.Intn(len(categories))])
+	return b.Difficulty.tune(categories)
 }
 
 // MeaningQuestion asks what card means, with wrong answers drawn from pool,
@@ -336,7 +360,7 @@ func couldBeRight(card model.Card, val, category string, d deck) bool {
 		}
 	case "pinyin":
 		for _, s := range d.byChinese[card.Chinese] {
-			if normalizePinyin(s.Pinyin) == normalizePinyin(val) {
+			if sameSound(s.Pinyin, val) {
 				return true
 			}
 		}
@@ -348,7 +372,7 @@ func couldBeRight(card model.Card, val, category string, d deck) bool {
 		}
 	case "character", "listening": // homophones sound alike, so they can't be told apart
 		for _, k := range d.byChinese[val] {
-			if k.Pinyin == "" || normalizePinyin(k.Pinyin) == normalizePinyin(card.Pinyin) {
+			if k.Pinyin == "" || sameSound(k.Pinyin, card.Pinyin) {
 				return true
 			}
 		}
@@ -371,9 +395,20 @@ func sharesGloss(a, b string) bool {
 }
 
 // splitGlosses breaks a definition like "(to) look; a view" into comparable
-// meanings: "look" and "view".
+// meanings: "look" and "view". A definition that is all parentheses, like
+// 位's "(a polite measure word for people) (m)", is compared by the text
+// inside them, or it would share a meaning with nothing, itself included.
 func splitGlosses(english string) []string {
-	cleaned := parenthetical.ReplaceAllString(strings.ToLower(english), "")
+	lower := strings.ToLower(english)
+	if glosses := glossesOf(parenthetical.ReplaceAllString(lower, "")); len(glosses) > 0 {
+		return glosses
+	}
+	return glossesOf(strings.NewReplacer("(", ";", ")", ";").Replace(lower))
+}
+
+// glossesOf splits a definition at ; , and / into meanings without a leading
+// "to" or article.
+func glossesOf(cleaned string) []string {
 	parts := strings.FieldsFunc(cleaned, func(r rune) bool {
 		return r == ';' || r == ',' || r == '/'
 	})
@@ -396,6 +431,19 @@ func normalizePinyin(pinyin string) string {
 	return strings.ToLower(strings.Join(strings.Fields(pinyin), ""))
 }
 
+// sameSound reports whether two pinyin fields share a reading: 弹 (tán/dàn)
+// sounds as 但 (dàn) does. A field may give several (pinyin.Readings).
+func sameSound(a, b string) bool {
+	for _, x := range pinyin.Readings(a) {
+		for _, y := range pinyin.Readings(b) {
+			if normalizePinyin(x) == normalizePinyin(y) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // writeBonus rewards producing a word over recognizing it.
 const writeBonus = 5
 
@@ -410,7 +458,7 @@ func acceptedWritings(card model.Card, d deck) []string {
 	accepted := []string{card.Chinese}
 	seen := map[string]bool{card.Chinese: true}
 	for _, c := range d.cards {
-		if seen[c.Chinese] || normalizePinyin(c.Pinyin) != normalizePinyin(card.Pinyin) || !sharesGloss(c.English, card.English) {
+		if seen[c.Chinese] || !sameSound(c.Pinyin, card.Pinyin) || !sharesGloss(c.English, card.English) {
 			continue
 		}
 		seen[c.Chinese] = true

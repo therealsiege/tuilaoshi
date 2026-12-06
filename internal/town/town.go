@@ -6,7 +6,7 @@
 //
 // A rule that changes progress returns the note to show the learner and
 // any error reading or writing the progress; a note can come back with an
-// error, as when the purse paid but the trail couldn't be saved.
+// error, as when a sack was bought but the gazette couldn't record it.
 package town
 
 import (
@@ -47,6 +47,28 @@ func WithTrail(s *wiki.Store, change func(*journey.Trail, []string)) error {
 	return s.SaveTrail(t)
 }
 
+// buy changes the party's trail for what the price pays for, and saves
+// the trail and takes the price from the purse in one write, so neither is
+// saved without the other. ok is false when the purse is short.
+func buy(s *wiki.Store, price int, change func(*journey.Trail, []string)) (ok bool, err error) {
+	cleared, err := s.ClearedStages()
+	if err != nil {
+		return false, err
+	}
+	t, members, err := journey.LoadTrail(s, cleared)
+	if err != nil {
+		return false, err
+	}
+	change(&t, members)
+	switch err := s.SaveTrailPaying(t, -price); {
+	case errors.Is(err, wiki.ErrCantAfford):
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	return true, nil
+}
+
 // Members is how many walk in the party.
 func Members(s *wiki.Store) (int, error) {
 	n := 0
@@ -58,45 +80,63 @@ func Members(s *wiki.Store) (int, error) {
 // the party's health, spirits and water are restored.
 func Rest(s *wiki.Store, t journey.Town) (string, error) {
 	price := t.Price(journey.InnPrice)
-	ok, err := s.RestAtInn(price)
+	cleared, err := s.ClearedStages()
+	if err != nil {
+		return "", err
+	}
+	tr, members, err := journey.LoadTrail(s, cleared)
+	if err != nil {
+		return "", err
+	}
+	tr.Restore(members)
+	// The coins, the wounds and the party are saved together, so a failed
+	// save changes nothing.
+	ok, err := s.RestAtInn(price, tr)
 	switch {
 	case err != nil:
 		return "", err
 	case !ok:
 		return fmt.Sprintf("A room here is %d 铜钱; it heals you and the whole party.", price), nil
 	}
-	note := fmt.Sprintf("The party sleeps at the inn and wakes restored. (-%d 铜钱)", price)
-	return note, WithTrail(s, func(tr *journey.Trail, members []string) { tr.Restore(members) })
+	return fmt.Sprintf("The party sleeps at the inn and wakes restored. (-%d 铜钱)", price), nil
 }
 
 // Buy buys a bundle of 斋饭 for the road. The price rises by markup
-// percent (a wrong measure word, see Purchase).
-func Buy(s *wiki.Store, t journey.Town, markup int) (string, error) {
+// percent (a wrong measure word, see Purchase). sold is false, with a note
+// saying why, when the purse is short.
+func Buy(s *wiki.Store, t journey.Town, markup int) (note string, sold bool, err error) {
 	price := t.Price(journey.FoodPrice) * (100 + markup) / 100
-	if err := s.Spend(wiki.Wallet{Tongqian: price}); err != nil {
-		return fmt.Sprintf("%d 斋饭 cost %d 铜钱 here: not enough in the purse.", journey.FoodBundle, price), nil
-	}
 	food := 0
-	err := WithTrail(s, func(tr *journey.Trail, _ []string) {
+	ok, err := buy(s, price, func(tr *journey.Trail, _ []string) {
 		tr.Food += journey.FoodBundle
 		food = tr.Food
 	})
-	return fmt.Sprintf("Bought %d 斋饭 (-%d 铜钱): %d now.", journey.FoodBundle, price, food), err
+	switch {
+	case err != nil:
+		return "", false, err
+	case !ok:
+		return fmt.Sprintf("%d 斋饭 cost %d 铜钱 here: not enough in the purse.", journey.FoodBundle, price), false, nil
+	}
+	return fmt.Sprintf("Bought %d 斋饭 (-%d 铜钱): %d now.", journey.FoodBundle, price, food), true, nil
 }
 
 // BuySandals puts new straw sandals on the whole party. The price rises
-// by markup percent (a wrong measure word, see Purchase).
-func BuySandals(s *wiki.Store, t journey.Town, markup int) (string, error) {
+// by markup percent (a wrong measure word, see Purchase). sold is false,
+// with a note saying why, when the purse is short.
+func BuySandals(s *wiki.Store, t journey.Town, markup int) (note string, sold bool, err error) {
 	members, err := Members(s)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	price := t.Price(journey.SandalPrice) * members * (100 + markup) / 100
-	if err := s.Spend(wiki.Wallet{Tongqian: price}); err != nil {
-		return fmt.Sprintf("草鞋 for the party cost %d 铜钱 here: not enough in the purse.", price), nil
+	ok, err := buy(s, price, func(tr *journey.Trail, _ []string) { tr.NewSandals() })
+	switch {
+	case err != nil:
+		return "", false, err
+	case !ok:
+		return fmt.Sprintf("草鞋 for the party cost %d 铜钱 here: not enough in the purse.", price), false, nil
 	}
-	note := fmt.Sprintf("New straw sandals for everyone (-%d 铜钱): good for %d days of walking.", price, journey.SandalLife)
-	return note, WithTrail(s, func(tr *journey.Trail, _ []string) { tr.NewSandals() })
+	return fmt.Sprintf("New straw sandals for everyone (-%d 铜钱): good for %d days of walking.", price, journey.SandalLife), true, nil
 }
 
 // Offer makes a temple offering, once a day in each town: the party's
@@ -110,13 +150,22 @@ func Offer(s *wiki.Store, t journey.Town, now time.Time) (string, error) {
 	case done:
 		return "The incense you lit today still burns. Come back tomorrow.", nil
 	}
-	if err := s.Spend(wiki.Wallet{Tongqian: price}); err != nil {
-		return fmt.Sprintf("An offering here is %d 铜钱: not enough in the purse.", price), nil
+	cleared, err := s.ClearedStages()
+	if err != nil {
+		return "", err
 	}
-	err = errors.Join(s.MarkOffered(t.ID, now), WithTrail(s, func(tr *journey.Trail, members []string) {
-		tr.Apply(journey.Outcome{Morale: journey.OfferingMorale}, members)
-	}))
-	return fmt.Sprintf("You light incense at the temple (-%d 铜钱). The party's spirits lift.", price), err
+	tr, members, err := journey.LoadTrail(s, cleared)
+	if err != nil {
+		return "", err
+	}
+	tr.Apply(journey.Outcome{Morale: journey.OfferingMorale}, members)
+	switch err := s.SaveOffering(tr, t.ID, now, price); {
+	case errors.Is(err, wiki.ErrCantAfford):
+		return fmt.Sprintf("An offering here is %d 铜钱: not enough in the purse.", price), nil
+	case err != nil:
+		return "", err
+	}
+	return fmt.Sprintf("You light incense at the temple (-%d 铜钱). The party's spirits lift.", price), nil
 }
 
 // Trade swaps one of the material held most for 斋饭 at the store.
@@ -149,9 +198,12 @@ func Trade(s *wiki.Store) (string, error) {
 		tr.Food += journey.Barter
 		food = tr.Food
 	})
+	if err != nil {
+		return "", errors.Join(err, s.AddMaterials([]string{id}))
+	}
 	name := id
 	if mat := journey.MaterialByID(id); mat != nil {
 		name = mat.Name + " " + mat.English
 	}
-	return fmt.Sprintf("Traded a %s for %d 斋饭: %d now.", name, journey.Barter, food), err
+	return fmt.Sprintf("Traded a %s for %d 斋饭: %d now.", name, journey.Barter, food), nil
 }

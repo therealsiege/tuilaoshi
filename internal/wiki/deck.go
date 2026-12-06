@@ -37,6 +37,10 @@ func (s *Store) WriteDeck(w io.Writer) (int, error) {
 	for _, h := range hard {
 		isHard[h.CardID] = true
 	}
+	seen, err := s.reviewed() // answered in the game; a page's last_reviewed isn't
+	if err != nil {
+		return 0, err
+	}
 
 	out := csv.NewWriter(w)
 	if err := out.Write(deckHeader); err != nil {
@@ -44,7 +48,7 @@ func (s *Store) WriteDeck(w io.Writer) (int, error) {
 	}
 	n := 0
 	for _, c := range cards {
-		if c.Type == model.CardGrammar || (c.LastReviewed.IsZero() && !isHard[c.ID]) {
+		if c.Type == model.CardGrammar || (!seen[c.ID] && !isHard[c.ID]) {
 			continue
 		}
 		var tags []string

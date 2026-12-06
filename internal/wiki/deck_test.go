@@ -14,9 +14,12 @@ import (
 	"github.com/therealsiege/tuilaoshi/internal/model"
 )
 
+// leveledPage carries last_reviewed in its frontmatter, which schedules
+// nothing: 再见 was never answered in the game, so it stays out (#574).
 const leveledPage = `---
 type: vocabulary
 level: HSK2
+last_reviewed: 2025-06-01
 ---
 
 # Greetings

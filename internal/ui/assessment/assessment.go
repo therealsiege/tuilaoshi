@@ -3,7 +3,6 @@
 package assessment
 
 import (
-	"errors"
 	"fmt"
 	"math/rand"
 	"strings"
@@ -43,6 +42,7 @@ type Model struct {
 	known            []model.Card // characters and words at or below the levels found, to mark known
 	marked           int          // how many were marked known, once done (-1 before)
 	loadErr, saveErr error
+	markErr          error // marking the words known failed
 	width, height    int
 
 	tts    speaker
@@ -69,12 +69,52 @@ func (m Model) SetSize(w, h int) Model {
 // Refresh loads the skills to assess and returns to the intro.
 func (m Model) Refresh() Model {
 	m.skills, m.loadErr = assess.LoadSkills(m.store)
-	m.phase, m.results, m.saveErr, m.check = phaseIntro, nil, nil, nil
+	m.phase, m.results, m.saveErr, m.markErr, m.check = phaseIntro, nil, nil, nil, nil
 	return m
 }
 
-// start begins a fresh diagnostic.
+// Leave saves again, as the screen is left, the results it shows that
+// couldn't be saved: a finished mock sitting, or the level check's.
+func (m Model) Leave() Model {
+	switch {
+	case m.phase == phaseMockDone:
+		m = m.saveSitting()
+	case m.phase == phaseResults && m.saveErr != nil:
+		m.saveErr = m.check.Save(m.store, time.Now())
+	}
+	return m
+}
+
+// SaveErr is why the results on screen still aren't saved, or nil.
+func (m Model) SaveErr() error {
+	switch {
+	case m.phase == phaseMockDone && m.mock.unsaved != nil:
+		return m.mock.saveErr
+	case m.phase == phaseResults:
+		return m.saveErr
+	}
+	return nil
+}
+
+// canStart reports whether a check has anything to ask: the skills loaded
+// and at least one has the cards for a level.
+func (m Model) canStart() bool {
+	if m.loadErr != nil {
+		return false
+	}
+	for _, s := range m.skills {
+		if len(s.Levels()) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// start begins a fresh diagnostic, when there is anything to ask.
 func (m Model) start() Model {
+	if !m.canStart() {
+		return m
+	}
 	m.check, m.phase, m.selected = assess.NewCheck(m.skills, nil), phaseAsking, 0
 	return m.after()
 }
@@ -93,7 +133,7 @@ func (m Model) after() Model {
 	}
 	m.phase, m.results = phaseResults, m.check.Results
 	m.saveErr = m.check.Save(m.store, time.Now())
-	m.known, m.marked = m.check.Known(), -1
+	m.known, m.marked, m.markErr = m.check.Known(), -1, nil
 	return m
 }
 
@@ -135,9 +175,13 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			return m, ui.SwitchTo(ui.ViewDashboard)
 		case k.String() == "m":
 			return m.openMock(), nil
+		case k.String() == "s" && m.saveErr != nil:
+			m.saveErr = m.check.Save(m.store, time.Now())
 		case k.String() == "k" && m.marked < 0 && len(m.known) > 0:
-			n, err := m.store.MarkKnown(m.known, time.Now())
-			m.marked, m.saveErr = n, errors.Join(m.saveErr, err)
+			var n int
+			if n, m.markErr = m.store.MarkKnown(m.known, time.Now()); m.markErr == nil {
+				m.marked = n
+			}
 		}
 	}
 	return m, nil
@@ -163,6 +207,11 @@ func (m Model) View() string {
 			fmt.Fprintf(&b, "  %-24s %s\n", s.Name, ui.MutedStyle.Render(fmt.Sprintf("HSK%d–%d", levels[0], levels[len(levels)-1])))
 		}
 		fmt.Fprintf(&b, "\n  %s  Mock test 模拟考: a timed HSK4 or HSK5 paper, about 15 minutes.\n\n", ui.ChineseStyle.Render("m"))
+		if !m.canStart() {
+			b.WriteString(ui.MutedStyle.Render("  Nothing to assess yet: no skill has enough cards to ask about.") + "\n")
+			b.WriteString(ui.HelpStyle.Render("  m mock test · esc back"))
+			break
+		}
 		b.WriteString(ui.HelpStyle.Render("  enter start · m mock test · esc back"))
 	case phaseAsking:
 		b.WriteString(m.viewQuestion())
@@ -209,13 +258,14 @@ func (m Model) viewResults() string {
 		fmt.Fprintf(&b, "  %-24s %s%s\n", r.Skill, ui.ChineseStyle.Render(r.Label()), conf)
 	}
 	b.WriteString("\n")
+	help := "  m mock test · enter dashboard"
 	if m.saveErr != nil {
-		b.WriteString(ui.ErrorStyle.Render(fmt.Sprintf("  Could not update overview.md: %v", m.saveErr)))
+		b.WriteString(ui.ErrorStyle.Render(ui.WrapIndent(fmt.Sprintf("Could not update overview.md: %v", m.saveErr), m.width)))
+		help = "  s save again · m mock test · enter dashboard"
 	} else {
 		b.WriteString(ui.SuccessStyle.Render("  Saved to wiki/overview.md (Current Level Assessment)."))
 	}
 	b.WriteString("\n\n")
-	help := "  m mock test · enter dashboard"
 	switch {
 	case m.marked >= 0:
 		b.WriteString(ui.SuccessStyle.Render(ui.WrapIndent(fmt.Sprintf("%d words marked known: they leave today's reviews and come back over the next two months.", m.marked), m.width)) + "\n\n")
@@ -223,7 +273,10 @@ func (m Model) viewResults() string {
 		fmt.Fprintf(&b, "  %s  Mark the %d characters and words at or below your level as known.\n", ui.ChineseStyle.Render("k"), len(m.known))
 		b.WriteString(ui.MutedStyle.Render(ui.WrapIndent("They leave today's reviews and come back spread over the next two months, "+
 			"so they stay fresh while you work on the rest. Words you've reviewed keep their schedule.", m.width)) + "\n\n")
-		help = "  k mark them known · m mock test · enter dashboard"
+		if m.markErr != nil {
+			b.WriteString(ui.ErrorStyle.Render(ui.WrapIndent(fmt.Sprintf("Could not mark them known: %v", m.markErr), m.width)) + "\n\n")
+		}
+		help = "  k mark them known ·" + help[1:]
 	}
 	b.WriteString(ui.HelpStyle.Render(help))
 	return b.String()

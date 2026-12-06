@@ -106,14 +106,14 @@ func (m Model) sceneView() string {
 		if l.Speaker != "" {
 			speaker = l.Speaker + "："
 		}
-		b.WriteString("  " + style.Render(speaker+l.Chinese) + "\n")
+		b.WriteString(style.Render(ui.WrapIndent(speaker+l.Chinese, m.width)) + "\n")
 		if m.answered >= 0 && strings.TrimSpace(l.English) != "" {
-			b.WriteString(ui.MutedStyle.Render("    "+l.English) + "\n")
+			b.WriteString(ui.MutedStyle.Render(pad(ui.WrapIndent(l.English, m.width-2), 2)) + "\n")
 		}
 	}
 	b.WriteString("\n  " + ui.SubtitleStyle.Render("What does the last line mean?") + "\n")
 	for i, c := range s.Choices {
-		line := fmt.Sprintf("  %d  %s", i+1, c)
+		line := choiceRow(i, c, m.width)
 		switch {
 		case m.answered >= 0 && i == s.Right:
 			line = ui.SuccessStyle.Render(line + "  ✓")
@@ -128,7 +128,7 @@ func (m Model) sceneView() string {
 	case m.answered == s.Right:
 		b.WriteString("\n" + ui.SuccessStyle.Render(fmt.Sprintf("  Right! +%d 铜钱", episode.ScenePay)) + "\n" + ui.HelpStyle.Render("  enter back to the scenes"))
 	default:
-		b.WriteString("\n" + ui.WarningStyle.Render("  Not quite. Read or hear the scene again, and try it tomorrow.") + "\n" + ui.HelpStyle.Render("  enter back to the scenes"))
+		b.WriteString("\n" + ui.WarningStyle.Render(ui.WrapIndent("Not quite. Read or hear the scene again, and try it tomorrow.", m.width)) + "\n" + ui.HelpStyle.Render("  enter back to the scenes"))
 	}
 	return b.String()
 }
@@ -144,7 +144,7 @@ func (m Model) listenView() string {
 	} else {
 		b.WriteString("  " + ui.SubtitleStyle.Render("What does the line you hear mean?") + "\n")
 		for i, c := range l.drill.Choices {
-			row := fmt.Sprintf("  %d  %s", i+1, c)
+			row := choiceRow(i, c, m.width)
 			switch {
 			case l.answered && i == l.drill.Right:
 				row = ui.SuccessStyle.Render(row + "  ✓")
@@ -159,7 +159,7 @@ func (m Model) listenView() string {
 		if !l.right {
 			verdict = ui.WarningStyle.Render("  Not quite. Here it is:")
 		}
-		b.WriteString("\n" + verdict + "\n  " + ui.ChineseStyle.Render(line.Chinese) + "\n" + ui.MutedStyle.Render("  "+line.English) + "\n")
+		b.WriteString("\n" + verdict + "\n" + ui.ChineseStyle.Render(ui.WrapIndent(line.Chinese, m.width)) + "\n" + ui.MutedStyle.Render(ui.WrapIndent(line.English, m.width)) + "\n")
 		b.WriteString("\n" + ui.HelpStyle.Render("  enter next line · tab hear it again · esc finish"))
 		return b.String()
 	}
@@ -169,6 +169,19 @@ func (m Model) listenView() string {
 	}
 	b.WriteString("\n" + ui.HelpStyle.Render(help))
 	return b.String()
+}
+
+// choiceRow numbers a choice two spaces in, wrapped to the window with its
+// later lines under the text rather than the number, and room left for the
+// ✓ or ✗ an answer adds.
+func choiceRow(i int, c string, width int) string {
+	return fmt.Sprintf("  %d  ", i+1) + strings.TrimPrefix(pad(ui.WrapIndent(c, width-6), 3), "     ")
+}
+
+// pad moves every line of s n more spaces in.
+func pad(s string, n int) string {
+	sp := strings.Repeat(" ", n)
+	return sp + strings.ReplaceAll(s, "\n", "\n"+sp)
 }
 
 func truncate(s string, n int) string {

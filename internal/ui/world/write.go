@@ -7,11 +7,15 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/therealsiege/tuilaoshi/internal/journey"
 	"github.com/therealsiege/tuilaoshi/internal/town"
 	"github.com/therealsiege/tuilaoshi/internal/ui"
+	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
 
 type gradeMsg struct {
+	call     int               // the visit it was sent from
+	quest    journey.SideQuest // the request it answers
 	score    int
 	feedback string
 	err      error
@@ -29,16 +33,23 @@ func (m Model) submitWriting() (Model, tea.Cmd) {
 	}
 	q := m.towns[m.town].Quests[m.quest]
 	m.grading, m.feedback, m.note = true, "", ""
-	grader := m.grader
+	grader, call := m.grader, m.calls
 	return m, func() tea.Msg {
 		score, fb, err := town.Grade(context.Background(), grader, q, text)
-		return gradeMsg{score, fb, err}
+		return gradeMsg{call, q, score, fb, err}
 	}
 }
 
-// onGrade pays a passing answer once; a failing one can be improved and
-// sent again.
+// onGrade pays a passing answer once; a failing one, or one whose pay
+// couldn't be saved, can be sent again. An answer whose request was left
+// while it was read is still paid if it passes.
 func (m Model) onGrade(msg gradeMsg) Model {
+	if m.screen != screenQuest || msg.call != m.calls {
+		return m.paidLate(msg)
+	}
+	if m.answered > 0 { // a late grade from an earlier visit already paid it
+		return m
+	}
 	m.grading = false
 	if msg.err != nil {
 		m.note = "Couldn't reach Claude: " + msg.err.Error()
@@ -48,12 +59,44 @@ func (m Model) onGrade(msg gradeMsg) Model {
 	if msg.score == 0 {
 		return m
 	}
-	if err := town.PayWriting(m.store, m.towns[m.town].Quests[m.quest], msg.score); err != nil {
-		m.loadErr = err
+	if err := town.PayWriting(m.store, msg.quest, msg.score); err != nil {
+		m.loadErr = err // not paid: the answer stays to send again
+		return m
 	}
+	m.loadErr = nil
 	m.answered = msg.score
 	m.input.Blur()
 	return m
+}
+
+// paidLate pays for an answer whose request was left, if it passes; if
+// that request is open again, it shows as paid. One already paid by an
+// earlier send says nothing: it pays nothing.
+func (m Model) paidLate(msg gradeMsg) Model {
+	if msg.err != nil || msg.score == 0 || msg.call < m.since {
+		return m
+	}
+	states, err := m.store.Quests(m.now())
+	if err != nil {
+		m.loadErr = err
+		return m
+	}
+	if states[msg.quest.ID] == wiki.QuestDone {
+		return m
+	}
+	if err := town.PayWriting(m.store, msg.quest, msg.score); err != nil {
+		m.loadErr = err
+		return m
+	}
+	if m.screen == screenTown {
+		m.note = fmt.Sprintf("%s is pleased with what you wrote and pays you %d 铜钱.", msg.quest.Giver, msg.quest.Pay(msg.score))
+	}
+	if m.screen == screenQuest && m.towns[m.town].Quests[m.quest].ID == msg.quest.ID && m.answered <= 0 {
+		// the request is open again: show it paid, with what it paid
+		m.answered, m.feedback, m.grading, m.loadErr = msg.score, msg.feedback, false, nil
+		m.input.Blur()
+	}
+	return m.Refresh()
 }
 
 // updateWriting types the answer; enter sends it, or returns once passed.

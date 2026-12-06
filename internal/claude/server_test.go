@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/therealsiege/tuilaoshi/internal/claude/claudetest"
 	"github.com/therealsiege/tuilaoshi/internal/model"
@@ -147,5 +148,61 @@ func TestAnUnreachableServerIsOffline(t *testing.T) {
 	_, err := NewServer(url, "tok", nil).Explain(t.Context(), "了")
 	if !errors.Is(err, ErrOffline) {
 		t.Errorf("got %v", err)
+	}
+}
+
+// A stream that ends before Claude's message_stop, as when the server's
+// time runs out, is no whole reply, wherever it ends.
+func TestAReplyCutOffIsAnError(t *testing.T) {
+	events := claudetest.Events("你好，我们今天学")
+	for n := range len(events) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/event-stream")
+			for _, ev := range events[:n] {
+				fmt.Fprintf(w, "event: %s\ndata: %s\n\n", ev[0], ev[1]) //nolint:errcheck // a test server's reply
+			}
+		}))
+		c := NewServer(srv.URL, "tok", nil)
+		meter := &countingMeter{}
+		c.Meter = meter
+		if got, err := c.Chat(t.Context(), nil, "你好"); err == nil || got != "" || meter.calls != 0 {
+			t.Errorf("cut off after %d events: %q, %v, %d calls", n, got, err, meter.calls)
+		}
+		srv.Close()
+	}
+}
+
+// A call that gets no answer, as on a connection that stalls after sleep
+// or a dropped Wi-Fi, gives up with an error instead of waiting for good,
+// through the game's server and with a key alike.
+func TestACallWithNoAnswerTimesOut(t *testing.T) {
+	was := callTimeout
+	callTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { callTimeout = was })
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-release:
+		}
+	}))
+	defer srv.Close()
+	defer close(release)
+	t.Setenv("ANTHROPIC_API_KEY", "sk-test")
+	t.Setenv("ANTHROPIC_BASE_URL", srv.URL)
+	for name, c := range map[string]*Client{"server": NewServer(srv.URL, "tok", nil), "key": New()} {
+		done := make(chan error, 1)
+		go func() {
+			_, err := c.Explain(t.Context(), "了")
+			done <- err
+		}()
+		select {
+		case err := <-done:
+			if !errors.Is(err, ErrTimedOut) {
+				t.Errorf("%s: got %v, want ErrTimedOut", name, err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s: the call is still waiting", name)
+		}
 	}
 }

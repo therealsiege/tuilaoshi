@@ -65,3 +65,25 @@ func TestACompleteSetIsClaimedOnce(t *testing.T) {
 		t.Errorf("done %d", b.Done(Characters))
 	}
 }
+
+// A Book loaded before the set was claimed elsewhere (another window, a
+// second tap) doesn't report a payment that didn't happen.
+func TestAStaleBookDoesntPayTwice(t *testing.T) {
+	store := testWiki(t, map[string]string{
+		"characters/huo3.md": charPage("火", "火 fire", "7"),
+		"journey.yaml":       "cleared: {}\n",
+	})
+	b, err := Load(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, paid := Claim(store, b, Characters, 0); !paid {
+		t.Fatal("the first claim didn't pay")
+	}
+	if note, isErr, paid := Claim(store, b, Characters, 0); paid || isErr || note != "Already claimed." {
+		t.Errorf("a stale book claimed again: %q, error %v, paid %v", note, isErr, paid)
+	}
+	if w, err := store.Wallet(); err != nil || w.Yuanbao != 1 || w.Tongqian != 10 {
+		t.Errorf("purse %+v %v", w, err)
+	}
+}

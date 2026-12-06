@@ -22,6 +22,8 @@ enum Speaker {
     static func chinese(_ text: String) { say(text, "zh-CN") }
     static func english(_ text: String) { say(text, "en-US") }
 
+    static func stop() { synth.stopSpeaking(at: .immediate) }
+
     private static func say(_ text: String, _ language: String) {
         guard SoundSettings.voices, !text.isEmpty else { return }
         let u = AVSpeechUtterance(string: text)
@@ -55,83 +57,156 @@ struct ShadowResult: Decodable, Equatable {
     let percent: Int
 }
 
-/// Shadowing: the learner says a line back, Apple's speech recognition
-/// hears it in Mandarin (on the device where it can), and the engine scores
-/// it by character, as the Mac does with whisper.cpp.
-@MainActor @Observable
-final class Shadower {
-    enum State: Equatable {
-        case idle
-        case listening
-        case scored(heard: String, ShadowResult)
-        case failed(String)
-    }
+/// What hears a shadowed line: the phone's microphone and Apple's speech
+/// recognition, or a stand-in in tests.
+@MainActor
+protocol ShadowEar: AnyObject {
+    /// Asks for what listening needs; says what is missing, or nil.
+    func permission() async -> String?
+    /// Starts listening, reporting the words heard so far.
+    func listen(_ heard: @escaping @MainActor (String) -> Void) throws
+    /// Stops recording; the last words may still be reported.
+    func stop()
+    /// Lets the recogniser go, with the audio session as it was.
+    func close()
+}
 
-    private(set) var state = State.idle
-    private var heard = ""
+/// Hears Mandarin with Apple's speech recognition, on the device where it can.
+@MainActor
+final class Microphone: ShadowEar {
+    private struct Unavailable: LocalizedError { let errorDescription: String? }
+
     private let audio = AVAudioEngine()
+    private var tapped = false
     private var task: SFSpeechRecognitionTask?
     private var request: SFSpeechAudioBufferRecognitionRequest?
+    private var before: (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)?
     private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN"))
 
-    /// Asks for the microphone and speech recognition, then listens.
-    func start() async {
+    func permission() async -> String? {
         let speech = await withCheckedContinuation { c in
             SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0) }
         }
         guard speech == .authorized else {
-            state = .failed("Shadowing needs speech recognition: allow it in Settings › 推老师.")
-            return
+            return "Shadowing needs speech recognition: allow it in Settings › 推老师."
         }
         guard await AVAudioApplication.requestRecordPermission() else {
-            state = .failed("Shadowing needs the microphone: allow it in Settings › 推老师.")
-            return
+            return "Shadowing needs the microphone: allow it in Settings › 推老师."
         }
         guard let recognizer, recognizer.isAvailable else {
-            state = .failed("Mandarin speech recognition isn't available on this iPhone right now.")
-            return
+            return "Mandarin speech recognition isn't available on this iPhone right now."
         }
-        do {
-            try listen(with: recognizer)
-            state = .listening
-        } catch {
-            state = .failed("Couldn't start listening: \(error.localizedDescription)")
-        }
+        return nil
     }
 
-    private func listen(with recognizer: SFSpeechRecognizer) throws {
-        heard = ""
+    func listen(_ heard: @escaping @MainActor (String) -> Void) throws {
         let session = AVAudioSession.sharedInstance()
+        before = (session.category, session.mode, session.categoryOptions)
         try session.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .defaultToSpeaker])
         try session.setActive(true, options: .notifyOthersOnDeactivation)
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
-        request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
+        request.requiresOnDeviceRecognition = recognizer?.supportsOnDeviceRecognition ?? false
         self.request = request
         let input = audio.inputNode
-        input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) { buffer, _ in
+        let format = input.outputFormat(forBus: 0)
+        guard format.sampleRate > 0 else { throw Unavailable(errorDescription: "no microphone was found") }
+        // A bus takes one tap: a second is an exception.
+        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
             request.append(buffer)
         }
+        tapped = true
         audio.prepare()
         try audio.start()
-        task = recognizer.recognitionTask(with: request) { [weak self] result, _ in
+        task = recognizer?.recognitionTask(with: request) { result, _ in
             guard let text = result?.bestTranscription.formattedString else { return }
-            Task { @MainActor in self?.heard = text }
+            Task { @MainActor in heard(text) }
+        }
+    }
+
+    func stop() {
+        audio.stop()
+        if tapped { audio.inputNode.removeTap(onBus: 0) }
+        tapped = false
+        request?.endAudio()
+    }
+
+    func close() {
+        stop()
+        task?.cancel()
+        task = nil
+        request = nil
+        guard let before else { return }
+        self.before = nil
+        let session = AVAudioSession.sharedInstance()
+        try? session.setActive(false, options: .notifyOthersOnDeactivation)
+        try? session.setCategory(before.0, mode: before.1, options: before.2)
+    }
+}
+
+/// Shadowing: the learner says a line back, the ear hears it in Mandarin,
+/// and the engine scores it by character, as the Mac does with
+/// whisper.cpp. It listens only between start and stop, and never once
+/// closed.
+@MainActor @Observable
+final class Shadower {
+    enum State: Equatable {
+        case idle
+        case asking
+        case listening
+        case settling
+        case scored(heard: String, ShadowResult)
+        case failed(String)
+
+        /// Between the tap on Speak and the score.
+        var busy: Bool { self == .asking || self == .listening || self == .settling }
+    }
+
+    private(set) var state = State.idle
+    private var heard = ""
+    private var run = 0 // the attempt under way: what an earlier one reports late is dropped
+    private let ear: any ShadowEar
+    private let settle: Duration
+
+    init(ear: any ShadowEar = Microphone(), settle: Duration = .milliseconds(600)) {
+        self.ear = ear
+        self.settle = settle
+    }
+
+    /// Asks for the microphone and speech recognition, then listens.
+    func start() async {
+        guard !state.busy else { return }
+        run += 1
+        let mine = run
+        state = .asking
+        let missing = await ear.permission()
+        guard run == mine else { return }
+        if let missing {
+            state = .failed(missing)
+            return
+        }
+        heard = ""
+        do {
+            try ear.listen { [weak self] text in
+                if let self, self.run == mine { self.heard = text }
+            }
+            state = .listening
+        } catch {
+            ear.close()
+            state = .failed("Couldn't start listening: \(error.localizedDescription)")
         }
     }
 
     /// Stops listening and scores what was heard against line.
     func stop(scoring line: String) async {
         guard state == .listening else { return }
-        audio.stop()
-        audio.inputNode.removeTap(onBus: 0)
-        request?.endAudio()
+        let mine = run
+        state = .settling
+        ear.stop()
         // Give the recognizer a moment to settle its last words.
-        try? await Task.sleep(for: .milliseconds(600))
-        task?.cancel()
-        task = nil
-        request = nil
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        try? await Task.sleep(for: settle)
+        guard run == mine else { return }
+        ear.close()
         do {
             state = .scored(heard: heard, try Self.score(line: line, heard: heard))
         } catch {
@@ -139,7 +214,12 @@ final class Shadower {
         }
     }
 
-    func reset() { state = .idle }
+    /// Stops whatever is under way: the screen is closing.
+    func close() {
+        run += 1
+        ear.close()
+        state = .idle
+    }
 
     nonisolated static func score(line: String, heard: String) throws -> ShadowResult {
         var error: NSError?
@@ -162,6 +242,7 @@ struct ShadowView: View {
                 Text(line).font(.system(size: 34)).multilineTextAlignment(.center)
                 if !pinyin.isEmpty { Pinyin.coloured(pinyin).font(.title3.italic()) }
                 Button { Speaker.chinese(line) } label: { Label("Hear it first", systemImage: "speaker.wave.2") }
+                    .disabled(shadower.state.busy) // or the phone's own voice is heard and scored
                 Spacer(minLength: 0)
                 result
                 Spacer(minLength: 0)
@@ -172,6 +253,7 @@ struct ShadowView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
+        .onDisappear { shadower.close() }
     }
 
     @ViewBuilder
@@ -179,6 +261,8 @@ struct ShadowView: View {
         switch shadower.state {
         case .idle:
             Text("Tap Speak, say the line, then tap Stop.").foregroundStyle(.secondary)
+        case .asking, .settling:
+            ProgressView()
         case .listening:
             Label("Listening…", systemImage: "waveform").foregroundStyle(Theme.cinnabar)
         case .scored(let heard, let r):
@@ -200,12 +284,61 @@ struct ShadowView: View {
             Button("Stop") { Task { await shadower.stop(scoring: line) } }
                 .buttonStyle(.borderedProminent).tint(Theme.cinnabar).controlSize(.large)
         } else {
-            Button { Task { shadower.reset(); await shadower.start() } } label: {
+            Button {
+                Speaker.stop()
+                Task { await shadower.start() }
+            } label: {
                 Label("Speak", systemImage: "mic")
             }
             .buttonStyle(.borderedProminent).controlSize(.large)
+            .disabled(shadower.state.busy)
         }
     }
+}
+
+/// Keeps settings as they are changed, one save at a time and the newest
+/// last. One that can't be saved goes back to what is saved.
+@MainActor @Observable
+final class SettingsKeeper {
+    private(set) var shown: AppSettings?
+    private(set) var error: String?
+    private var saved: AppSettings?
+    private var next: AppSettings?
+    private var saving: Task<Void, Never>?
+
+    func load(_ read: () async throws -> AppSettings) async {
+        await saving?.value // what is read must not be older than what is shown
+        do {
+            let s = try await read()
+            guard saving == nil else { return } // changed meanwhile
+            (shown, saved, error) = (s, s, nil)
+        } catch { self.error = error.localizedDescription }
+    }
+
+    func change(_ s: AppSettings, save: @escaping @MainActor (AppSettings) async throws -> Void) {
+        shown = s
+        next = s
+        guard saving == nil else { return }
+        saving = Task {
+            while let s = next {
+                next = nil
+                do {
+                    try await save(s)
+                    (saved, error) = (s, nil)
+                } catch {
+                    // A newer change holds this one too, and is tried next.
+                    if next == nil {
+                        shown = saved
+                        self.error = error.localizedDescription
+                    }
+                }
+            }
+            saving = nil
+        }
+    }
+
+    /// Waits for the changes so far to be saved, or not.
+    func settle() async { await saving?.value }
 }
 
 /// The learner's settings, shared with the Mac: read aloud, sound cues,
@@ -213,13 +346,15 @@ struct ShadowView: View {
 /// difficulty and how reviews are spaced.
 struct SettingsView: View {
     @Environment(Engine.self) private var engine
-    @State private var s: AppSettings?
-    @State private var error: String?
+    @State private var keeper = SettingsKeeper()
     @AppStorage(PinyinSetting.key) private var showPinyin = true
 
     var body: some View {
         Form {
-            if let s {
+            if let s = keeper.shown {
+                if let error = keeper.error {
+                    Text("That wasn't saved: \(error)").foregroundStyle(Theme.cinnabar).accessibilityIdentifier("settings.unsaved")
+                }
                 let bind = { (kp: WritableKeyPath<AppSettings, Bool>) in
                     Binding(get: { s[keyPath: kp] }, set: { var n = s; n[keyPath: kp] = $0; save(n) })
                 }
@@ -246,22 +381,17 @@ struct SettingsView: View {
                 }
                 AccountSection()
                 Section { Text("Settings travel with your progress, so the Mac game uses them too.").font(.footnote).foregroundStyle(.secondary) }
-            } else if let error {
+            } else if let error = keeper.error {
                 Text(error).foregroundStyle(Theme.cinnabar)
             } else {
                 ProgressView()
             }
         }
         .navigationTitle("设置 Settings")
-        .task {
-            do { s = try await engine.settings() } catch { self.error = error.localizedDescription }
-        }
+        .task { await keeper.load { try await engine.settings() } }
     }
 
     private func save(_ n: AppSettings) {
-        s = n
-        Task {
-            do { try await engine.saveSettings(n) } catch { self.error = error.localizedDescription }
-        }
+        keeper.change(n) { try await engine.saveSettings($0) }
     }
 }

@@ -15,6 +15,7 @@ struct QuestScreen: View {
     @State private var grade: WriteGrade?
     @State private var sending = false
     @State private var note: String?
+    @State private var action = TownAction()
 
     var body: some View {
         List {
@@ -34,8 +35,9 @@ struct QuestScreen: View {
                     }
                 }
                 if let note { Text(note).foregroundStyle(Theme.ochre).accessibilityIdentifier("quest.note") }
+                TownTrouble(action: action)
             } else {
-                ProgressView()
+                TownLoading(action: action, load: load)
             }
         }
         .navigationTitle(notice?.title ?? "告示 A notice")
@@ -48,9 +50,11 @@ struct QuestScreen: View {
                 }
             }
         }
-        .task {
-            do { notice = try await engine.openQuest(town, quest) } catch { note = error.localizedDescription }
-        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        await action.run { notice = try await engine.openQuest(town, quest) }
     }
 
     @ViewBuilder private func reading(_ n: QuestNotice) -> some View {
@@ -65,7 +69,7 @@ struct QuestScreen: View {
                         else if answer != nil, c == picked { Image(systemName: "xmark").foregroundStyle(Theme.cinnabar) }
                     }
                 }
-                .disabled(answer != nil)
+                .disabled(answer != nil || action.busy)
                 .accessibilityIdentifier("quest.choice")
             }
         } footer: {
@@ -79,8 +83,10 @@ struct QuestScreen: View {
     }
 
     private func choose(_ c: String) async {
-        picked = c
-        do { answer = try await engine.answerQuest(town, quest, choice: c) } catch { note = error.localizedDescription }
+        await action.run {
+            answer = try await engine.answerQuest(town, quest, choice: c)
+            picked = c
+        }
     }
 
     @ViewBuilder private func writing(_ n: QuestNotice) -> some View {
@@ -128,10 +134,10 @@ struct QuestScreen: View {
     }
 
     private func hunt() async {
-        do {
+        await action.run {
             note = try await engine.huntQuest(town, quest)
             notice = try await engine.openQuest(town, quest)
-        } catch { note = error.localizedDescription }
+        }
     }
 }
 
@@ -143,7 +149,7 @@ struct BuyScreen: View {
     @State private var ask: PurchaseAsk?
     @State private var result: PurchaseResult?
     @State private var picked: String?
-    @State private var error: String?
+    @State private var action = TownAction()
 
     var body: some View {
         List {
@@ -162,34 +168,46 @@ struct BuyScreen: View {
                                 else if result != nil, m == picked { Image(systemName: "xmark").foregroundStyle(Theme.cinnabar) }
                             }
                         }
-                        .disabled(result != nil)
+                        .disabled(result != nil || action.busy)
                         .accessibilityIdentifier("measure.\(m)")
                     }
                 }
             }
             if let r = result {
                 Section {
-                    if r.correct {
-                        ChineseText(text: "老板：好嘞！")
-                    } else if let laugh = r.laugh {
+                    if !r.correct, let laugh = r.laugh {
                         ChineseText(text: laugh)
                         if let en = r.laughEnglish { Text(en).font(.callout).foregroundStyle(.secondary) }
+                    } else if r.correct && r.sold != false {
+                        ChineseText(text: "老板：好嘞！")
+                    }
+                    if r.sold == false {
+                        ChineseText(text: "老板摇摇头：“钱不够啊。”")
+                        Text("The shopkeeper shakes his head: that isn't enough money.").font(.callout).foregroundStyle(.secondary)
                     }
                     Text(r.note).foregroundStyle(Theme.ochre).accessibilityIdentifier("buy.note")
                 }
             }
-            if let error { Text(error).foregroundStyle(Theme.cinnabar) }
+            if ask == nil {
+                TownLoading(action: action, load: load)
+            } else {
+                TownTrouble(action: action)
+            }
         }
         .navigationTitle(sandals ? "草鞋 Straw sandals" : "杂货铺 The store")
         .navigationBarTitleDisplayMode(.inline)
-        .task {
-            do { ask = try await engine.openPurchase(town, sandals: sandals) } catch { self.error = error.localizedDescription }
-        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        await action.run { ask = try await engine.openPurchase(town, sandals: sandals) }
     }
 
     private func buy(_ m: String) async {
-        picked = m
-        do { result = try await engine.purchase(town, measure: m) } catch { self.error = error.localizedDescription }
+        await action.run {
+            result = try await engine.purchase(town, measure: m)
+            picked = m
+        }
     }
 }
 
@@ -201,7 +219,7 @@ struct AlmsScreen: View {
     @State private var scene: AlmsScene?
     @State private var result: AlmsResult?
     @State private var picked: Int?
-    @State private var error: String?
+    @State private var action = TownAction()
 
     var body: some View {
         List {
@@ -227,10 +245,11 @@ struct AlmsScreen: View {
                                 }
                             }
                         }
-                        .disabled(result != nil)
+                        .disabled(result != nil || action.busy)
                         .accessibilityIdentifier("alms.choice")
                     }
                 }
+                TownTrouble(action: action)
                 if let r = result {
                     Section {
                         if r.fitting, let thanks = r.thanks {
@@ -242,22 +261,24 @@ struct AlmsScreen: View {
                         }
                     }
                 }
-            } else if let error {
-                Text(error).foregroundStyle(Theme.cinnabar)
             } else {
-                ProgressView()
+                TownLoading(action: action, load: load)
             }
         }
         .navigationTitle("化缘 Asking for alms")
         .navigationBarTitleDisplayMode(.inline)
-        .task {
-            do { scene = try await engine.openAlms(town) } catch { self.error = error.localizedDescription }
-        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        await action.run { scene = try await engine.openAlms(town) }
     }
 
     private func ask(_ i: Int) async {
-        picked = i
-        do { result = try await engine.askAlms(town, i) } catch { self.error = error.localizedDescription }
+        await action.run {
+            result = try await engine.askAlms(town, i)
+            picked = i
+        }
     }
 }
 
@@ -269,7 +290,7 @@ struct RiddleScreen: View {
     @State private var riddle: RiddleState?
     @State private var guess = ""
     @State private var missed: String?
-    @State private var error: String?
+    @State private var action = TownAction()
 
     var body: some View {
         List {
@@ -297,33 +318,34 @@ struct RiddleScreen: View {
                         TextField("Type the character", text: $guess).font(.title2)
                             .onSubmit { Task { await guessIt() } }
                             .accessibilityIdentifier("riddle.guess")
-                        Button("Guess") { Task { await guessIt() } }.disabled(guess.trimmingCharacters(in: .whitespaces).isEmpty)
+                        Button("Guess") { Task { await guessIt() } }.disabled(guess.trimmingCharacters(in: .whitespaces).isEmpty || action.busy)
+                        TownTrouble(action: action)
                         if let missed { Text(missed).foregroundStyle(Theme.ochre) }
                     } footer: {
                         Text("\(r.triesLeft) \(r.triesLeft == 1 ? "try" : "tries") left · +\(r.pay) 铜钱 if guessed")
                     }
                 }
-            } else if let error {
-                Text(error).foregroundStyle(Theme.cinnabar)
             } else {
-                ProgressView()
+                TownLoading(action: action, load: load)
             }
         }
         .navigationTitle(riddle?.feast == true ? "元宵灯会 The Lantern Festival" : "灯谜 A lantern riddle")
         .navigationBarTitleDisplayMode(.inline)
-        .task {
-            do { riddle = try await engine.openRiddle(town) } catch { self.error = error.localizedDescription }
-        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        await action.run { riddle = try await engine.openRiddle(town) }
     }
 
     private func guessIt() async {
         let g = guess.trimmingCharacters(in: .whitespaces)
         guard !g.isEmpty else { return }
-        do {
+        await action.run {
             let r = try await engine.guessRiddle(town, g)
             missed = r.over || r.solved ? nil : "Not \(g)."
             riddle = r
             guess = ""
-        } catch { self.error = error.localizedDescription }
+        }
     }
 }

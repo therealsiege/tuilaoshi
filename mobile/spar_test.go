@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -90,5 +92,58 @@ func TestSparPartnersAreThePartysDuelists(t *testing.T) {
 	}
 	if _, err := c.StartDuel("https://example.invalid", "tok", "猪八戒"); err == nil || !strings.Contains(err.Error(), "hasn't joined") {
 		t.Errorf("八戒 dueled: %v", err)
+	}
+}
+
+// Sparring is the party's duel now (#101); what #384 guarded on the old
+// Spar calls holds there. A duel that was left takes no late move: the
+// move isn't asked of the referee, saved or paid.
+func TestAMoveAfterTheDuelWasLeftIsRefused(t *testing.T) {
+	c := openCore(t)
+	srv := claudetest.New(t,
+		"VALID: yes\nNOTE: Start with 意.\nPLAYED: none\nREPLY: 一心一意 | yī xīn yī yì | wholeheartedly",
+		"VALID: yes\nNOTE: Good.\nPLAYED: 意气风发 | yì qì fēng fā | high-spirited\nREPLY: none")
+	if _, err := c.StartDuel(srv.URL, "tok", "孙悟空"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.EndDuel(); err != nil {
+		t.Fatal(err)
+	}
+	before, err := c.store.Wallet()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d, err := c.DuelPlay(srv.URL, "tok", "意气风发"); err == nil {
+		t.Errorf("a move on a duel that was left: %s", d)
+	}
+	if w, err := c.store.Wallet(); err != nil || w != before {
+		t.Errorf("a duel that was left paid: %+v, was %+v (%v)", w, before, err)
+	}
+	if n := len(srv.Requests()); n != 1 {
+		t.Errorf("%d calls to the referee", n)
+	}
+}
+
+// A duel finished by a move and then left is saved once: one session.
+func TestADuelFinishedThenLeftIsSavedOnce(t *testing.T) {
+	c := openCore(t)
+	srv := claudetest.New(t,
+		"VALID: yes\nNOTE: Start with 意.\nPLAYED: none\nREPLY: 一心一意 | yī xīn yī yì | wholeheartedly",
+		"VALID: yes\nNOTE: Good.\nPLAYED: 意气风发 | yì qì fēng fā | high-spirited\nREPLY: none")
+	if _, err := c.StartDuel(srv.URL, "tok", "孙悟空"); err != nil {
+		t.Fatal(err)
+	}
+	if d := must[duelView](t)(c.DuelPlay(srv.URL, "tok", "意气风发")); !d.Over {
+		t.Fatalf("the duel should be won: %+v", d)
+	}
+	if err := c.EndDuel(); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.EndDuel(); err != nil {
+		t.Fatal(err)
+	}
+	files, err := os.ReadDir(filepath.Join(c.progress, "pages", "sessions"))
+	if err != nil || len(files) != 1 {
+		t.Errorf("%d sessions saved (%v)", len(files), err)
 	}
 }
