@@ -282,9 +282,11 @@ func (s *Store) importFolder(dir string, merge bool) error {
 		}
 		stamp := time.Now().Format(time.RFC3339)
 		if merge {
-			if stamp = updated[name]; stamp == "" || !newerDoc(tx, name, stamp) {
-				return nil
+			b, at, take, err := mergedDoc(tx, name, body, updated[name])
+			if err != nil || !take {
+				return err
 			}
+			body, stamp = b, at
 		}
 		_, err = tx.Exec(`INSERT INTO docs (name, body, updated) VALUES (?, ?, ?)
 			ON CONFLICT(name) DO UPDATE SET body = excluded.body, updated = excluded.updated`,
