@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/therealsiege/tuilaoshi/internal/ui"
 	"github.com/therealsiege/tuilaoshi/internal/wiki"
@@ -43,15 +44,21 @@ func (m Model) header() string {
 
 func (m Model) viewList() string {
 	var b strings.Builder
-	b.WriteString(ui.UnselectedStyle.Render("  " + m.storyRow()))
+	story := ui.UnselectedStyle.Render(m.fitLine(m.storyRow()))
+	b.WriteString(story)
 	b.WriteString("\n\n")
 	if len(m.items) == 0 {
 		b.WriteString(ui.MutedStyle.Render("  No readings or episodes yet."))
 		b.WriteString("\n")
 	}
+	foot := m.listFooter()
 	first, last := 0, len(m.items)
-	if room := m.height - 13; m.height > 0 && room < len(m.items) {
-		room = min(max(room, 3), len(m.items)) // never more rows than items
+	// The list gets the rows the header, the wrapped story row and the
+	// blank under it, the two "…" lines and the wrapped footer leave
+	// (#835, #855).
+	used := lipgloss.Height(m.header()) - 1 + lipgloss.Height(story) + 1 + 2 + lipgloss.Height(foot)
+	if room := m.height - used; m.height > 0 && room < len(m.items) {
+		room = min(max(room, 1), len(m.items)) // at least one row, never more than items
 		first = min(max(m.listCursor-room/2, 0), len(m.items)-room)
 		last = first + room
 	}
@@ -71,6 +78,14 @@ func (m Model) viewList() string {
 	if last < len(m.items) {
 		b.WriteString(ui.MutedStyle.Render(fmt.Sprintf("  … %d below", len(m.items)-last)) + "\n")
 	}
+	b.WriteString(foot)
+	return b.String()
+}
+
+// listFooter is the blank line, the note on adding episodes (wrapped to
+// the window) and the keys, under the reading list.
+func (m Model) listFooter() string {
+	var b strings.Builder
 	b.WriteString("\n")
 	add := "Add your own episodes: .srt or .txt subtitle files in wiki/" + wiki.PrivateEpisodesDir + " (kept private)."
 	width := 76
@@ -79,7 +94,7 @@ func (m Model) viewList() string {
 	}
 	b.WriteString(ui.MutedStyle.Render("  " + strings.Join(ui.WrapDisplay(add, width), "\n  ")))
 	b.WriteString("\n\n")
-	b.WriteString(ui.HelpStyle.Render("  ↑↓ choose · enter read · s storyteller · esc back"))
+	b.WriteString(ui.HelpStyle.Render(m.fitLine("↑↓ choose · enter read · s storyteller · esc back")))
 	return b.String()
 }
 
@@ -91,13 +106,16 @@ func (m Model) TextView(help string) string {
 	b.WriteString("\n\n")
 
 	gloss, keys := m.viewGloss(), ui.HelpStyle.Render(help)
+	if help != "" {
+		keys = ui.HelpStyle.Render(m.fitLine(strings.TrimSpace(help))) // #855
+	}
 	rows, sel := m.textRows()
 	first, last := m.window(len(rows), sel, strings.Count(gloss+keys, "\n"))
 	for _, r := range rows[first:last] {
 		b.WriteString(r + "\n")
 	}
 	b.WriteString("\n")
-	b.WriteString(ui.Divider(40))
+	b.WriteString(ui.Divider(m.dividerWidth()))
 	b.WriteString("\n")
 	b.WriteString(gloss)
 	b.WriteString("\n")
@@ -216,4 +234,22 @@ func (m Model) hasPinyin() bool {
 		}
 	}
 	return false
+}
+
+// dividerWidth is 40 columns, or less so the indented rule fits a narrow
+// window (#855).
+func (m Model) dividerWidth() int {
+	if m.width > 0 {
+		return max(1, min(40, m.width-4))
+	}
+	return 40
+}
+
+// fitLine indents a line by two columns, wrapping it only when it is wider
+// than the window: wrapping squeezes double spaces (#855).
+func (m Model) fitLine(text string) string {
+	if line := "  " + text; m.width <= 0 || ansi.StringWidth(line) <= m.width {
+		return line
+	}
+	return ui.WrapIndent(text, m.width)
 }
