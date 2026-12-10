@@ -157,9 +157,7 @@ func (m Model) Refresh() Model {
 		m.decks[c.Chinese] = append(m.decks[c.Chinese], c)
 	}
 	m.open, m.saveErr, m.status = false, nil, ""
-	if m.listCursor >= len(m.items) {
-		m.listCursor = 0
-	}
+	m.listCursor = max(0, min(m.listCursor, len(m.items)-1)) // a shorter list keeps the cursor near
 	return m
 }
 
