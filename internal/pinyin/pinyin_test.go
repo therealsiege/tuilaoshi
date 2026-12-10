@@ -81,3 +81,18 @@ func TestDict(t *testing.T) {
 		t.Errorf("an unknown character: %q", got)
 	}
 }
+
+// A 儿 seen mostly as erhua reads ér at the start of a word not learned
+// whole, not "r"; after another character it ends that syllable.
+func TestDictWordReadsALeadingErhuaErAsEr(t *testing.T) {
+	d := NewDict()
+	d.Add("哪儿", "nǎr")
+	d.AddText("一点儿", "yìdiǎnr")
+	d.Add("童", "tóng")
+	d.Add("这", "zhè")
+	for w, want := range map[string]string{"儿童": "értóng", "这儿": "zhèr", "哪儿": "nǎr"} {
+		if got := d.Word(w); got != want {
+			t.Errorf("Word(%s) = %q, want %q", w, got, want)
+		}
+	}
+}
