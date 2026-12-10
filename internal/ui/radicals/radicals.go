@@ -71,8 +71,10 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 
 // visibleRows returns how many list rows fit in the available height.
 func (m Model) visibleRows() int {
-	// Header (3) + spacing (2) + footer (3) = 8 lines of chrome
-	available := m.height - 8
+	// Header (3), the blank lines around the boxes (2), the list box's
+	// borders (2), the footer (divider, a blank line, help: 3), and room for
+	// both "more" markers (2).
+	available := m.height - 12
 	if available < 5 {
 		available = 5
 	}
@@ -117,36 +119,29 @@ func (m Model) View() string {
 
 // renderList renders the scrollable radical list on the left.
 func (m Model) renderList() string {
-	var b strings.Builder
-
 	visible := m.visibleRows()
-	end := m.scrollOff + visible
-	if end > len(m.groups) {
-		end = len(m.groups)
-	}
+	end := min(m.scrollOff+visible, len(m.groups))
 
+	rows := make([]string, 0, end-m.scrollOff+2)
 	for i := m.scrollOff; i < end; i++ {
 		g := m.groups[i]
 		label := fmt.Sprintf("%s %s", g.Radical, g.Name)
 		if i == m.cursor {
-			b.WriteString(ui.SelectedStyle.Render("▸ " + label))
+			rows = append(rows, ui.SelectedStyle.Render("▸ "+label))
 		} else {
-			b.WriteString(ui.UnselectedStyle.Render("  " + label))
+			rows = append(rows, ui.UnselectedStyle.Render("  "+label))
 		}
-		b.WriteString("\n")
 	}
 
 	// Scroll indicators
 	if m.scrollOff > 0 {
-		b.WriteString(ui.MutedStyle.Render("  ↑ more"))
-		b.WriteString("\n")
+		rows = append(rows, ui.MutedStyle.Render("  ↑ more"))
 	}
 	if end < len(m.groups) {
-		b.WriteString(ui.MutedStyle.Render("  ↓ more"))
-		b.WriteString("\n")
+		rows = append(rows, ui.MutedStyle.Render("  ↓ more"))
 	}
 
-	return b.String()
+	return strings.Join(rows, "\n")
 }
 
 // renderDetail renders the detail panel for the selected radical.
@@ -179,7 +174,6 @@ func (m Model) renderDetail() string {
 		b.WriteString("  ")
 		b.WriteString(ui.ChineseStyle.Render(ch))
 	}
-	b.WriteString("\n")
 
 	return b.String()
 }

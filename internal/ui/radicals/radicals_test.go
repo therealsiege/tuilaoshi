@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 )
 
 // A window that shrinks keeps the selected radical inside the list.
@@ -28,5 +29,19 @@ func TestGrowingShowsTheRadicalsAboveAgain(t *testing.T) {
 	m = m.SetSize(100, 45)
 	if want := max(0, len(m.groups)-m.visibleRows()); m.scrollOff != want {
 		t.Errorf("after growing the list starts at radical %d, want %d (%d fit)", m.scrollOff, want, m.visibleRows())
+	}
+}
+
+// The screen fits the window at every place in the list, so the app never
+// has to cut through its boxes (#831).
+func TestTheScreenFitsTheWindowHeight(t *testing.T) {
+	for _, h := range []int{20, 24, 30, 45} {
+		m := New().SetSize(100, h)
+		for i := range len(m.groups) {
+			if got := lipgloss.Height(m.View()); got > h {
+				t.Errorf("%d-row window, radical %d selected: %d rows drawn", h, i, got)
+			}
+			m, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
+		}
 	}
 }
