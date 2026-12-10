@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"github.com/therealsiege/tuilaoshi/internal/bonds"
 	"github.com/therealsiege/tuilaoshi/internal/claude"
@@ -125,36 +126,57 @@ func (m Model) updateDuel(k tea.KeyMsg) (Model, tea.Cmd) {
 
 func (m Model) duelView() string {
 	d := m.duel
+	wrap := func(s string) string { return ui.WrapIndent(s, m.width) }
 	var b strings.Builder
-	b.WriteString(ui.TitleStyle.MarginBottom(0).Render("成语接龙 Idiom chain with "+d.With.Name+" "+d.With.English) + "\n")
-	b.WriteString(ui.MutedStyle.Render(fmt.Sprintf("  lives %s · links %d/%d · answer with an idiom that starts where theirs ends",
-		strings.Repeat("♥", d.Lives)+strings.Repeat("·", bonds.DuelLives-d.Lives), d.Links, bonds.DuelLinks)) + "\n\n")
+	b.WriteString(m.title("成语接龙 Idiom chain with "+d.With.Name+" "+d.With.English) + "\n")
+	b.WriteString(ui.MutedStyle.Render(wrap(fmt.Sprintf("lives %s · links %d/%d · answer with an idiom that starts where theirs ends",
+		strings.Repeat("♥", d.Lives)+strings.Repeat("·", bonds.DuelLives-d.Lives), d.Links, bonds.DuelLinks))) + "\n\n")
 	if len(d.Chain) > 1 {
-		b.WriteString(ui.MutedStyle.Render("  "+strings.Join(d.Chain[:len(d.Chain)-1], " → ")+" →") + "\n")
+		b.WriteString(ui.MutedStyle.Render("  "+m.chainLine(d.Chain[:len(d.Chain)-1])) + "\n")
 	}
 	if d.Last.Text != "" {
-		fmt.Fprintf(&b, "  %s  %s\n  %s\n\n", ui.ChineseStyle.Bold(true).Render(d.Last.Text), ui.Pinyin(d.Last.Pinyin), ui.MutedStyle.Render(d.Last.Meaning))
+		fmt.Fprintf(&b, "  %s  %s\n%s\n\n", ui.ChineseStyle.Bold(true).Render(d.Last.Text), ui.Pinyin(d.Last.Pinyin), ui.MutedStyle.Render(wrap(d.Last.Meaning)))
 	}
 	if h := d.Hint; h != nil {
 		r := []rune(h.Text)
-		fmt.Fprintf(&b, "  %s %s  %s\n\n", ui.WarningStyle.Render("Hint:"), ui.ChineseStyle.Render(string(r[:1])+strings.Repeat("□", max(len(r)-1, 0))), ui.MutedStyle.Render(h.Pinyin+" · "+h.Meaning))
+		fmt.Fprintf(&b, "  %s %s  %s\n%s\n\n", ui.WarningStyle.Render("Hint:"), ui.ChineseStyle.Render(string(r[:1])+strings.Repeat("□", max(len(r)-1, 0))),
+			ui.MutedStyle.Render(h.Pinyin), ui.MutedStyle.Render(wrap(h.Meaning)))
 	}
 	switch {
 	case d.waiting:
-		b.WriteString(ui.MutedStyle.Render("  "+d.With.Name+" thinks…") + "\n")
+		b.WriteString(ui.MutedStyle.Render(wrap(d.With.Name+" thinks…")) + "\n")
 	case d.Over && d.Won:
-		b.WriteString(ui.SuccessStyle.Render(fmt.Sprintf("  You win the duel! +%d 铜钱. Every idiom met joins your reviews.", bonds.DuelWinPay)) + "\n")
+		b.WriteString(ui.SuccessStyle.Render(wrap(fmt.Sprintf("You win the duel! +%d 铜钱. Every idiom met joins your reviews.", bonds.DuelWinPay))) + "\n")
 	case d.Over:
-		b.WriteString(ui.WarningStyle.Render("  Out of lives. Every idiom met joins your reviews; try again tomorrow or now.") + "\n")
+		b.WriteString(ui.WarningStyle.Render(wrap("Out of lives. Every idiom met joins your reviews; try again tomorrow or now.")) + "\n")
 	default:
 		b.WriteString("  " + m.input.View() + "\n")
 	}
 	if d.Note != "" {
-		b.WriteString(ui.MutedStyle.Render("  "+ui.WrapText(d.Note, 72)) + "\n")
+		b.WriteString(ui.MutedStyle.Render(wrap(d.Note)) + "\n")
 	}
 	if d.saveErr != nil {
 		b.WriteString(ui.ErrorStyle.Render(ui.WrapIndent("Could not save the duel: "+d.saveErr.Error()+" (esc tries again)", m.width)) + "\n")
 	}
-	b.WriteString("\n" + ui.HelpStyle.Render("  enter play · ctrl+h hint (no bond for that idiom) · esc end"))
+	b.WriteString("\n" + ui.HelpStyle.Render(wrap("enter play · ctrl+h hint (no bond for that idiom) · esc end")))
 	return b.String()
+}
+
+// chainLine joins the idioms played so far; when they are wider than the
+// window, the earliest give way to "…", so the latest links stay in view.
+func (m Model) chainLine(chain []string) string {
+	line := strings.Join(chain, " → ") + " →"
+	for i := 1; m.width > 0 && lipgloss.Width(line) > m.width-4 && i < len(chain); i++ {
+		line = "… → " + strings.Join(chain[i:], " → ") + " →"
+	}
+	return line
+}
+
+// title renders a screen title, wrapped to the window.
+func (m Model) title(s string) string {
+	st := ui.TitleStyle.MarginBottom(0)
+	if m.width > 0 && lipgloss.Width(s) > m.width {
+		st = st.Width(m.width)
+	}
+	return st.Render(s)
 }
