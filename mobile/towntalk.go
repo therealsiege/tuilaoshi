@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/therealsiege/tuilaoshi/internal/claude"
 	"github.com/therealsiege/tuilaoshi/internal/fight"
 	"github.com/therealsiege/tuilaoshi/internal/journey"
 	"github.com/therealsiege/tuilaoshi/internal/town"
@@ -20,6 +21,30 @@ import (
 
 // talkTimeout bounds one reply from a townsperson.
 const talkTimeout = time.Minute
+
+var (
+	errMerchantAnswering = errors.New("the merchant is still answering")
+	errVillagerAnswering = errors.New("a villager is still answering")
+)
+
+// awaiting is talk with c.mu let go for the call, so the game goes on while
+// Claude thinks, and with talk marked as awaiting its answer meanwhile, so
+// a second line, a purchase or an accusation waits for it. The talk's own
+// before and after (the round spent, the answer heard, a reward paid) run
+// under c.mu, which the caller holds.
+func (c *Core) awaiting(v *visit, talk any, call town.Talker) town.Talker {
+	return func(ctx context.Context, system string, history []claude.ChatMessage, said string) (string, error) {
+		v.waits = talk
+		c.mu.Unlock()
+		defer func() {
+			c.mu.Lock()
+			if v.waits == talk {
+				v.waits = nil
+			}
+		}()
+		return call(ctx, system, history, said)
+	}
+}
 
 type lineView struct {
 	Them    bool   `json:"them"`
@@ -72,8 +97,8 @@ func (c *Core) HaggleSay(server, token, id, said string) (string, error) {
 		return "", err
 	}
 	c.mu.Lock()
+	defer c.mu.Unlock()
 	_, v, err := c.openTown(id)
-	c.mu.Unlock()
 	if err != nil {
 		return "", err
 	}
@@ -81,9 +106,12 @@ func (c *Core) HaggleSay(server, token, id, said string) (string, error) {
 	if h == nil || h.Bought {
 		return "", errors.New("no haggle is under way")
 	}
+	if v.waits == h {
+		return "", errMerchantAnswering
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), talkTimeout)
 	defer cancel()
-	if err := h.Talk(ctx, cl.ChatAs, strings.TrimSpace(said)); errors.Is(err, town.ErrLastPrice) {
+	if err := h.Talk(ctx, c.awaiting(v, h, cl.ChatAs), strings.TrimSpace(said)); errors.Is(err, town.ErrLastPrice) {
 		return marshal(toHaggle(h, "The merchant folds his arms: that is his last price."))
 	} else if err != nil {
 		return "", err
@@ -104,6 +132,9 @@ func (c *Core) HaggleBuy(id string) (string, error) {
 	h := v.haggle
 	if h == nil || h.Bought {
 		return "", errors.New("no haggle is under way")
+	}
+	if v.waits == h {
+		return "", errMerchantAnswering
 	}
 	note, err := h.Buy(c.store, time.Now())
 	switch {
@@ -186,21 +217,25 @@ func (c *Core) ErrandSay(server, token, id, said string) (string, error) {
 		return "", err
 	}
 	c.mu.Lock()
+	defer c.mu.Unlock()
 	_, v, err := c.openTown(id)
-	c.mu.Unlock()
 	if err != nil {
 		return "", err
 	}
-	if v.errand == nil {
+	e := v.errand
+	if e == nil {
 		return "", errors.New("no errand is under way")
+	}
+	if v.waits == e {
+		return "", errors.New(e.Errand.Name + " is still answering")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), talkTimeout)
 	defer cancel()
-	err = v.errand.Talk(ctx, c.store, cl.ChatAs, strings.TrimSpace(said), time.Now())
-	if err != nil && !v.errand.Finished { // nothing paid: say it again
+	err = e.Talk(ctx, c.store, c.awaiting(v, e, cl.ChatAs), strings.TrimSpace(said), time.Now())
+	if err != nil && !e.Finished { // nothing paid: say it again
 		return "", err
 	}
-	out := toErrand(v.errand)
+	out := toErrand(e)
 	if err != nil { // finished and the reward paid; the party's spirits weren't saved
 		out.Unsaved = "Part of this couldn't be saved: " + err.Error()
 	}
@@ -306,8 +341,8 @@ func (c *Core) AskVillager(server, token, id string, who int, question string) (
 		return "", err
 	}
 	c.mu.Lock()
+	defer c.mu.Unlock()
 	_, v, err := c.openTown(id)
-	c.mu.Unlock()
 	if err != nil {
 		return "", err
 	}
@@ -315,9 +350,12 @@ func (c *Core) AskVillager(server, token, id string, who int, question string) (
 	if r == nil || r.Accused >= 0 {
 		return "", errors.New("no rumour is being followed")
 	}
+	if v.waits == r {
+		return "", errVillagerAnswering
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), talkTimeout)
 	defer cancel()
-	if err := r.Talk(ctx, cl.ChatAs, who, strings.TrimSpace(question)); err != nil {
+	if err := r.Talk(ctx, c.awaiting(v, r, cl.ChatAs), who, strings.TrimSpace(question)); err != nil {
 		return "", err
 	}
 	return marshal(toRumour(r))
@@ -338,6 +376,9 @@ func (c *Core) Accuse(id string, who int) (string, error) {
 	r := v.rumour
 	if r == nil || r.Accused >= 0 {
 		return "", errors.New("no rumour is being followed")
+	}
+	if v.waits == r {
+		return "", errVillagerAnswering
 	}
 	err = r.Accuse(c.store, who, time.Now())
 	if err != nil && r.Accused < 0 { // nothing settled: accuse again
