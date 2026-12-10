@@ -13,39 +13,85 @@ import (
 )
 
 const (
-	listWidth  = 40
-	chromeRows = 9 // title, tabs, blank, note, help and spacing
-	maxShown   = 160
+	listWidth = 40
+	maxShown  = 160
+	cardWidth = 44
+	perLine   = (cardWidth + 1) / 3 // characters to a line of cards, two columns and a space each
 )
 
-// listRows is how many sets fit in the list.
+// stacked reports whether the window is too narrow for the list and the
+// set's cards side by side, so the cards go under the list.
+func (m Model) stacked() bool { return m.width > 0 && m.width < listWidth+48 }
+
+// listRows is how many sets fit in the list: the window's height less the
+// header, the footer (a row kept for the note even without one) and, when
+// stacked, the set's cards.
 func (m Model) listRows() int {
 	if m.height == 0 {
 		return 20
 	}
-	return max(m.height-chromeRows, 5)
+	rows := m.bodyRows()
+	if m.stacked() {
+		rows -= 1 + lipgloss.Height(m.detailView())
+	}
+	return max(rows, 1)
+}
+
+// bodyRows is the rows between the header and the footer, less the blank
+// row under them and a row kept for the note even without one.
+func (m Model) bodyRows() int {
+	used := lipgloss.Height(m.header()) - 1 + 1 + lipgloss.Height(m.footer())
+	if m.note == "" {
+		used++ // so a note doesn't push the cursor's row off
+	}
+	return m.height - used
+}
+
+// cardRows is how many rows the set's cards may take, or -1 for no limit:
+// the body, less a row of the list and a blank row when stacked.
+func (m Model) cardRows() int {
+	if m.height == 0 {
+		return -1
+	}
+	if m.stacked() {
+		return m.bodyRows() - 2
+	}
+	return m.bodyRows()
 }
 
 func (m Model) View() string {
+	var b strings.Builder
+	b.WriteString(m.header())
+	list, detail := m.listView(), m.detailView()
+	if m.stacked() {
+		b.WriteString(list + "\n\n" + detail)
+	} else {
+		b.WriteString(lipgloss.JoinHorizontal(lipgloss.Top, list, "    ", detail))
+	}
+	b.WriteString("\n\n" + m.footer())
+	return b.String()
+}
+
+// header is the title, the blurb, the tabs and any load error, each line
+// ending in a newline.
+func (m Model) header() string {
 	var b strings.Builder
 	b.WriteString(ui.TitleStyle.MarginBottom(0).Render("图鉴 Collection") + "\n")
 	b.WriteString(ui.MutedStyle.Render(ui.WrapIndent("Every enemy beaten and every character mastered is a card. Complete a set to claim its reward.", m.width)) + "\n")
 	b.WriteString(m.tabsLine() + "\n\n")
 	b.WriteString(ui.LoadError(m.loadErr))
+	return b.String()
+}
 
-	list, detail := m.listView(), m.detailView()
-	if m.width == 0 || m.width >= listWidth+48 {
-		b.WriteString(lipgloss.JoinHorizontal(lipgloss.Top, list, "    ", detail))
-	} else {
-		b.WriteString(list + "\n\n" + detail)
-	}
-	b.WriteString("\n\n")
+// footer is the note, wrapped to the window, and the help line.
+func (m Model) footer() string {
+	var b strings.Builder
 	if m.note != "" {
 		style := ui.SuccessStyle
 		if m.noteErr {
 			style = ui.WarningStyle
 		}
-		b.WriteString(style.Render("  "+m.note) + "\n")
+		b.WriteString(style.Render(ui.WrapIndent(m.note, m.width)) + "\n")
 	}
 	b.WriteString(ui.HelpStyle.Render("  ↑↓ choose a set · tab enemies / characters · enter claim · esc back"))
 	return b.String()
@@ -115,23 +161,40 @@ func (m Model) detailView() string {
 				b.WriteString(ui.MutedStyle.Render("？？？  not yet met in battle") + "\n")
 			}
 		}
-		return lipgloss.NewStyle().Width(44).Render(b.String())
+		return lipgloss.NewStyle().Width(cardWidth).Render(b.String())
 	}
-	var chars []string
-	for i, ch := range s.Members {
-		if i == maxShown {
-			chars = append(chars, ui.MutedStyle.Render(fmt.Sprintf("…and %d more", len(s.Members)-maxShown)))
-			break
+	const hint = "Bright characters are mastered; review the dim ones to complete the family."
+	card := lipgloss.NewStyle().Width(cardWidth)
+	shown := min(len(s.Members), maxShown)
+	if rows := m.cardRows(); rows >= 0 {
+		// the rows above the characters (b ends in a newline), then a blank
+		// row and the hint under them
+		used := lipgloss.Height(card.Render(b.String())) - 1 + 1 + lipgloss.Height(card.Render(hint))
+		lines := max(rows-used, 1)
+		if len(s.Members) > lines*perLine {
+			shown = min(shown, (lines-1)*perLine)
 		}
+	}
+	var line, lines []string
+	for _, ch := range s.Members[:shown] {
 		if m.book.Got[m.tab][ch] {
-			chars = append(chars, ui.ChineseStyle.Render(ch))
+			line = append(line, ui.ChineseStyle.Render(ch))
 		} else {
-			chars = append(chars, ui.MutedStyle.Render(ch))
+			line = append(line, ui.MutedStyle.Render(ch))
+		}
+		if len(line) == perLine {
+			lines, line = append(lines, strings.Join(line, " ")), nil
 		}
 	}
-	b.WriteString(strings.Join(chars, " ") + "\n\n")
-	b.WriteString(ui.MutedStyle.Render("Bright characters are mastered; review the dim ones to complete the family."))
-	return lipgloss.NewStyle().Width(44).Render(b.String())
+	if len(line) > 0 {
+		lines = append(lines, strings.Join(line, " "))
+	}
+	if more := len(s.Members) - shown; more > 0 {
+		lines = append(lines, ui.MutedStyle.Render(fmt.Sprintf("…and %d more", more)))
+	}
+	b.WriteString(strings.Join(lines, "\n") + "\n\n")
+	b.WriteString(ui.MutedStyle.Render(hint))
+	return card.Render(b.String())
 }
 
 func priceText(p journey.Price) string { return rules.PriceText(p) }
