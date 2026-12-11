@@ -49,8 +49,12 @@ func (m Model) viewList() string {
 		b.WriteString(ui.MutedStyle.Render("  No readings or episodes yet."))
 		b.WriteString("\n")
 	}
+	foot := m.listFooter()
 	first, last := 0, len(m.items)
-	if room := m.height - 13; m.height > 0 && room < len(m.items) {
+	// The list gets the rows the header, the story row, the two "…" lines
+	// and the wrapped footer leave (#835).
+	used := lipgloss.Height(m.header()) - 1 + 2 + 2 + lipgloss.Height(foot)
+	if room := m.height - used; m.height > 0 && room < len(m.items) {
 		room = min(max(room, 3), len(m.items)) // never more rows than items
 		first = min(max(m.listCursor-room/2, 0), len(m.items)-room)
 		last = first + room
@@ -71,6 +75,14 @@ func (m Model) viewList() string {
 	if last < len(m.items) {
 		b.WriteString(ui.MutedStyle.Render(fmt.Sprintf("  … %d below", len(m.items)-last)) + "\n")
 	}
+	b.WriteString(foot)
+	return b.String()
+}
+
+// listFooter is the blank line, the note on adding episodes (wrapped to
+// the window) and the keys, under the reading list.
+func (m Model) listFooter() string {
+	var b strings.Builder
 	b.WriteString("\n")
 	add := "Add your own episodes: .srt or .txt subtitle files in wiki/" + wiki.PrivateEpisodesDir + " (kept private)."
 	width := 76
