@@ -60,7 +60,7 @@ func (t Theme) Matches(c model.Card, page model.Page) bool {
 		}
 	}
 	// A page's radical reads like "氵 (water)" or "扌(hand)": match its first character.
-	if r := []rune(page.Radical); len(r) > 0 && contains(t.Radicals, string(r[0])) {
+	if r := []rune(page.Radical); len(r) > 0 && containsRadical(t.Radicals, string(r[0])) {
 		return true
 	}
 	for _, ch := range t.Contains {
@@ -130,7 +130,8 @@ func hsk(level string) int {
 }
 
 // RadicalIndex maps each character with a page to its radical, written
-// "火 (fire)", for explaining words through their characters.
+// "火 (fire)" as its page has it, for explaining words through their
+// characters. Its family is radicalKey's (水 and 氵 are one).
 func RadicalIndex(pages []model.Page) map[string]string {
 	idx := map[string]string{}
 	for _, p := range pages {

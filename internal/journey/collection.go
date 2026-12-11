@@ -12,7 +12,8 @@ import (
 // the road, or the characters sharing a radical. Completing a set pays its
 // reward once, when claimed.
 type CardSet struct {
-	ID      string // "enemies-11" or "radical-氵", for recording the claim
+	ID      string   // "enemies-11" or "radical-氵", for recording the claim
+	Former  []string // ids a claim of this set was once recorded under: "radical-水"
 	Name    string
 	Members []string // enemy names or characters
 	Reward  Price
@@ -79,10 +80,16 @@ func RadicalSets(pages []model.Page) []CardSet {
 	byRadical := map[string]*CardSet{}
 	glosses := map[string]map[string]int{} // a radical's labels, by how many characters use each
 	for ch, rad := range RadicalIndex(pages) {
-		key := strings.Fields(rad)[0]
+		form, gloss, _ := strings.Cut(rad, " ")
+		key := SideForm(form) // 水 and 氵 are one family (sideform.go)
+		rad = strings.TrimSpace(key + " " + gloss)
 		s := byRadical[key]
 		if s == nil {
 			s = &CardSet{ID: "radical-" + key}
+			for _, f := range formerForms(key) {
+				s.Former = append(s.Former, "radical-"+f)
+			}
+			sort.Strings(s.Former)
 			byRadical[key] = s
 			glosses[key] = map[string]int{}
 		}
