@@ -10,18 +10,37 @@ import (
 	"github.com/therealsiege/tuilaoshi/internal/ui"
 )
 
-// Layout: a title line, a search line, the two panes, and a help line.
+// Layout: a title line, a search line, the two panes, and a help line; the
+// search and help lines wrap in a narrow window.
 const (
-	chromeRows = 6 // title, search, blank, help, and the panes' borders
+	chromeRows = 4 // title, the blank above help, and the panes' borders
 	minPaneH   = 6
+	paneChrome = 8 // two panes' borders and padding
+	minPageW   = 24
+	minListW   = 12
 )
 
-// listWidth is the list pane's text width: a third of the screen, 24-44.
+// The search line before a search, and the help lines: the longest of these
+// sets how many rows the search and help lines are given.
+const searchHint = "/ to search titles, pinyin (tones optional), meanings and tags"
+
+var helps = [...]string{
+	"type to search · ↑↓ results · enter read · esc clear",
+	"↑↓ scroll · tab/← list · / search · esc back",
+	"↑↓ move · pgup/pgdn page · enter read · / search · esc back",
+}
+
+// listWidth is the list pane's text width: a third of the screen, 24-44,
+// narrower when the page pane would otherwise not keep 24 columns.
 func (m Model) listWidth() int {
 	if m.width == 0 {
 		return 34
 	}
-	return min(max(m.width/3, 24), 44)
+	w := min(max(m.width/3, 24), 44)
+	if m.width-paneChrome-w < minPageW {
+		w = max(m.width-paneChrome-minPageW, minListW)
+	}
+	return w
 }
 
 // paneHeight is the inner height of both panes.
@@ -29,7 +48,17 @@ func (m Model) paneHeight() int {
 	if m.height == 0 {
 		return 20
 	}
-	return max(m.height-chromeRows, minPaneH)
+	return max(m.height-chromeRows-m.wrappedRows(), minPaneH)
+}
+
+// wrappedRows is how many rows the search and help lines take at this width.
+func (m Model) wrappedRows() int {
+	rows := func(s string) int { return strings.Count(ui.WrapIndent(s, m.width), "\n") + 1 }
+	help := 0
+	for _, h := range helps {
+		help = max(help, rows(h))
+	}
+	return rows(searchHint) + help
 }
 
 // listRows is how many list entries fit in the list pane.
@@ -39,7 +68,7 @@ func (m Model) listRows() int { return m.paneHeight() }
 func (m *Model) layoutViewport() {
 	w := 60
 	if m.width > 0 {
-		w = max(m.width-m.listWidth()-8, 24) // two panes' borders and padding
+		w = max(m.width-m.listWidth()-paneChrome, 12) // past the floors, still readable
 	}
 	m.viewport.Width, m.viewport.Height = w, m.paneHeight()
 }
@@ -65,18 +94,28 @@ func (m Model) View() string {
 	list := listStyle.Width(m.listWidth() + 2).Height(h).MaxHeight(h + 2).Render(m.listView())
 	page := pageStyle.Width(m.viewport.Width + 2).Height(h).MaxHeight(h + 2).Render(m.viewport.View())
 	b.WriteString(lipgloss.JoinHorizontal(lipgloss.Top, list, page) + "\n")
-	b.WriteString(ui.HelpStyle.Render("  " + m.help()))
+	b.WriteString(ui.HelpStyle.Render(ui.WrapIndent(m.help(), m.width)))
 	return b.String()
 }
 
+// searchLine shows the query, its end when it is longer than the window,
+// in no more rows than the hint takes.
 func (m Model) searchLine() string {
+	q := m.query
+	if m.width > 0 {
+		keep := max(m.width-8, 8) // the indent, "/ ", the cursor and a spare
+		if m.query != "" && !m.searching {
+			keep = max(min(m.width-4, 76)-32, 8) // WrapIndent's width, less "/ " and "   (/ to change, esc to clear)"
+		}
+		q = ansi.TruncateLeft(q, max(lipgloss.Width(q)-keep, 0), "…")
+	}
 	switch {
 	case m.searching:
-		return "  " + ui.WarningStyle.Render("/ ") + m.query + ui.SelectedStyle.Render(" ")
+		return "  " + ui.WarningStyle.Render("/ ") + q + ui.SelectedStyle.Render(" ")
 	case m.query != "":
-		return "  " + ui.MutedStyle.Render("/ "+m.query+"   (/ to change, esc to clear)")
+		return ui.MutedStyle.Render(ui.WrapIndent("/ "+q+"   (/ to change, esc to clear)", m.width))
 	}
-	return "  " + ui.MutedStyle.Render("/ to search titles, pinyin (tones optional), meanings and tags")
+	return ui.MutedStyle.Render(ui.WrapIndent(searchHint, m.width))
 }
 
 // listView renders only the rows that fit, from the scroll offset.
@@ -106,11 +145,11 @@ func (m Model) listView() string {
 func (m Model) help() string {
 	switch {
 	case m.searching:
-		return "type to search · ↑↓ results · enter read · esc clear"
+		return helps[0]
 	case m.focus == focusContent:
-		return "↑↓ scroll · tab/← list · / search · esc back"
+		return helps[1]
 	}
-	return "↑↓ move · pgup/pgdn page · enter read · / search · esc back"
+	return helps[2]
 }
 
 // thousands writes 6017 as "6,017".

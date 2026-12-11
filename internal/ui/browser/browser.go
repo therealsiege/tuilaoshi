@@ -239,7 +239,7 @@ func (m *Model) showCurrent() {
 // It uses a fixed dark style: the "auto" style queries the terminal, which
 // is slow and can hang over mosh.
 func (m *Model) markdown() *glamour.TermRenderer {
-	w := max(m.viewport.Width-2, 20)
+	w := max(m.viewport.Width-2, 10)
 	if m.renderer != nil && m.rendererW == w {
 		return m.renderer
 	}
