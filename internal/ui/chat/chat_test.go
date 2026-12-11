@@ -105,6 +105,19 @@ func TestTheNewestReplyIsShownToItsEnd(t *testing.T) {
 	}
 }
 
+// A long message being typed scrolls within a narrow window's input
+// line, rather than at a 60-column width that runs past its edge (#640).
+func TestALongMessageBeingTypedStaysInANarrowWindow(t *testing.T) {
+	const w = 40
+	m := New(claude.NewServer("http://127.0.0.1:1", "tok", nil), nil, nil).SetSize(w, 30)
+	m.input.SetValue(strings.Repeat("hello ", 20))
+	for _, line := range strings.Split(m.View(), "\n") {
+		if lipgloss.Width(line) > w {
+			t.Errorf("a line %d wide in a %d-column window: %q", lipgloss.Width(line), w, line)
+		}
+	}
+}
+
 // A window made narrower redraws the bubbles already shown to fit it,
 // not only the next message (#646).
 func TestAResizedWindowRedrawsTheBubbles(t *testing.T) {
