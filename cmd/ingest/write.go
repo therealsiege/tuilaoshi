@@ -137,7 +137,8 @@ func (w writer) vocabPage(l Lesson) error {
 	return w.write(w.vocabRel(l), b.String())
 }
 
-// grammarPage writes a grammar point the wiki has no page for.
+// grammarPage writes a grammar point the wiki has no page for. A point with
+// no pattern has nothing to ask, so it is a page to read, not a card.
 func (w writer) grammarPage(l Lesson, g *GrammarPoint) error {
 	slug := pinyin.Slug(strings.Join(hanKeysPinyin(g), " "))
 	if slug == "" {
@@ -145,19 +146,45 @@ func (w writer) grammarPage(l Lesson, g *GrammarPoint) error {
 	}
 	g.Page = fmt.Sprintf("grammar/%s-%d-%s.md", w.lessonID(l), g.Number, slug)
 	var b strings.Builder
-	fmt.Fprintf(&b, "---\ntype: grammar\nlevel: %s\nstatus: active\ntags: [%s]\nnext_review: %s\n---\n\n",
-		w.c.hsk(l), w.tags(l), w.due(l))
-	fmt.Fprintf(&b, "# %s\n\n", g.Title)
-	pattern := strings.Join(hanKeys(g.Title), " / ")
+	kind, pattern := "grammar", g.pattern()
 	if pattern == "" {
-		pattern = g.Title
+		kind = "reference"
 	}
-	fmt.Fprintf(&b, "- **Pattern**: %s\n- **Source**: %s, lesson %d, grammar point %d\n\n", pattern, w.c.name, l.Number, g.Number)
+	fmt.Fprintf(&b, "---\ntype: %s\nlevel: %s\nstatus: active\ntags: [%s]\nnext_review: %s\n---\n\n",
+		kind, w.c.hsk(l), w.tags(l), w.due(l))
+	fmt.Fprintf(&b, "# %s\n\n", g.Title)
+	if pattern != "" {
+		fmt.Fprintf(&b, "- **Pattern**: %s\n", pattern)
+	}
+	fmt.Fprintf(&b, "- **Source**: %s, lesson %d, grammar point %d\n\n", w.c.name, l.Number, g.Number)
 	if g.Explanation != "" {
 		fmt.Fprintf(&b, "## Explanation\n\n%s\n\n", g.Explanation)
 	}
 	writeExamples(&b, g.Examples)
 	return w.write(g.Page, b.String())
+}
+
+// dropOldGrammar deletes the grammar pages an earlier run wrote for a
+// lesson that this one didn't: a point's page is named for its pattern, so
+// a better reading of the book would leave the old page beside the new.
+func (w writer) dropOldGrammar(l Lesson) error {
+	keep := map[string]bool{}
+	for _, g := range l.Grammar {
+		keep[filepath.Base(g.Page)] = true
+	}
+	pages, err := filepath.Glob(w.path("grammar/" + w.lessonID(l) + "-*.md"))
+	if err != nil {
+		return err
+	}
+	for _, p := range pages {
+		if keep[filepath.Base(p)] {
+			continue
+		}
+		if err := os.Remove(p); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func writeExamples(b *strings.Builder, ex []Example) {
@@ -175,7 +202,7 @@ func writeExamples(b *strings.Builder, ex []Example) {
 // pinyin, for its file name; none when it can't be found.
 func hanKeysPinyin(g *GrammarPoint) []string {
 	var out []string
-	for _, key := range hanKeys(g.Title) {
+	for _, key := range g.keys() {
 		key = strings.ReplaceAll(key, "...", "")
 		for _, e := range g.Examples {
 			syl := pinyin.ForHan(e.Chinese, e.Pinyin)
