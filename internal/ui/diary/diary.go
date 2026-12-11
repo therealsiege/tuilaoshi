@@ -206,7 +206,7 @@ func (m Model) Leave() Model {
 // SaveErr is why a graded entry still isn't saved, or nil.
 func (m Model) SaveErr() error {
 	if m.unsaved != nil {
-		return m.loadErr
+		return m.saveErr
 	}
 	return nil
 }
