@@ -114,27 +114,6 @@ func (m Model) Refresh() Model {
 	return m
 }
 
-// tabFooter returns the shared footer for all tab views.
-func (m Model) tabFooter() string {
-	return "\n" + ui.Divider(40) + "\n" + ui.HelpStyle.Render("  tab/←→: switch tabs | esc: dashboard")
-}
-
-// renderTabBar renders the tab navigation bar.
-func (m Model) renderTabBar() string {
-	tabs := []string{"journey", "party", "bosses", "artifacts", "quests", "achievements", "lore", "bestiary"}
-	var rendered []string
-
-	for i, tab := range tabs {
-		if i == m.tab {
-			rendered = append(rendered, ui.ActiveTabStyle.Render(tab))
-		} else {
-			rendered = append(rendered, ui.TabStyle.Render(tab))
-		}
-	}
-
-	return "  " + strings.Join(rendered, " | ")
-}
-
 // renderJourney renders the main journey map view (tab 0).
 func (m Model) renderJourney() string {
 	var b strings.Builder
