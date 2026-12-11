@@ -37,6 +37,7 @@ type Duel struct {
 	Hint  *claude.Idiom `json:"hint,omitempty"` // shown hint, if asked; the next answer earns no bond
 	Won   bool          `json:"won"`
 	Over  bool          `json:"over"`
+	Paid  bool          `json:"paid,omitempty"` // a win's reward is in the purse
 	Note  string        `json:"note"`
 
 	Session model.Session `json:"session"`
@@ -150,21 +151,38 @@ func (d *Duel) meet(i claude.Idiom) {
 // Finish saves the duel: the answers as a study session (each idiom pays
 // once a day), the idioms met as review words, and a win's reward. Apply
 // calls it when the duel ends; call it once more only for a duel left
-// before it was over.
+// before it was over. What can't be saved is kept, so calling it again
+// saves only that.
 func (d *Duel) Finish(store *wiki.Store, now time.Time) error {
 	var errs []error
 	if len(d.Session.Items) > 0 {
-		d.Session.EndedAt = now.Add(time.Second)
-		errs = append(errs, store.WriteSession(d.Session))
-		d.Session.Items = nil
+		if d.Session.EndedAt.IsZero() {
+			d.Session.EndedAt = now.Add(time.Second)
+		}
+		if err := store.WriteSession(d.Session); err != nil {
+			errs = append(errs, err)
+		} else {
+			d.Session.Items = nil
+		}
 	}
 	if len(d.Met) > 0 {
-		_, err := store.AddIdioms(d.Met, now)
-		errs = append(errs, err)
+		if _, err := store.AddIdioms(d.Met, now); err != nil {
+			errs = append(errs, err)
+		} else {
+			d.Met = nil
+		}
 	}
-	d.Met = nil
-	if d.Won {
-		errs = append(errs, store.Earn(wiki.Wallet{Tongqian: DuelWinPay}))
+	if d.Won && !d.Paid {
+		if err := store.Earn(wiki.Wallet{Tongqian: DuelWinPay}); err != nil {
+			errs = append(errs, err)
+		} else {
+			d.Paid = true
+		}
 	}
 	return errors.Join(errs...)
+}
+
+// Saved says Finish has nothing left to save.
+func (d *Duel) Saved() bool {
+	return len(d.Session.Items) == 0 && len(d.Met) == 0 && (!d.Won || d.Paid)
 }
