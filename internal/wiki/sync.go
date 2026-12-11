@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 )
@@ -18,7 +19,7 @@ import (
 
 // Sync merges in every other Mac's folder under root, then writes this
 // Mac's progress to root/name.
-func (s *Store) Sync(root, name string) error {
+func (s *Store) Sync(root, name string) (err error) {
 	if name == "" || strings.ContainsAny(name, `/\`) {
 		return fmt.Errorf("bad sync name %q", name)
 	}
@@ -29,10 +30,18 @@ func (s *Store) Sync(root, name string) error {
 	if err != nil {
 		return fmt.Errorf("sync: %w", err)
 	}
+	// A folder that won't import is skipped, not the sync: each imports in
+	// its own transaction, and this device's export still goes out.
+	failed := FolderErrors{}
+	defer func() {
+		if err == nil && len(failed) > 0 {
+			err = failed // reported once this device's export is written
+		}
+	}()
 	for _, e := range entries {
 		if e.IsDir() && e.Name() != name && !strings.HasPrefix(e.Name(), ".") {
 			if err := s.importFolder(filepath.Join(root, e.Name()), true); err != nil {
-				return fmt.Errorf("sync from %s: %w", e.Name(), err)
+				failed[e.Name()] = err
 			}
 		}
 	}
@@ -64,6 +73,23 @@ func (s *Store) Sync(root, name string) error {
 	}
 	_ = os.RemoveAll(old) //nolint:errcheck // hidden; the next sync tries again
 	return nil
+}
+
+// FolderErrors are the other devices' folders a sync couldn't merge in,
+// by name. The sync merged the rest and wrote this device's export.
+type FolderErrors map[string]error
+
+func (e FolderErrors) Error() string {
+	names := make([]string, 0, len(e))
+	for n := range e {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	msgs := make([]string, len(names))
+	for i, n := range names {
+		msgs[i] = fmt.Sprintf("sync from %s: %v", n, e[n])
+	}
+	return strings.Join(msgs, "; ")
 }
 
 // Uploaded returns when the server took this install's last upload as
