@@ -79,7 +79,7 @@ func (s *Store) payForSession(sess model.Session) error {
 	// The session's file is saved, so today's stats count it; the streak
 	// counts the shields just added.
 	if study.DailyPaid != today && s.TodayStats(now).CardsReviewed >= DailyGoal {
-		pay.Tongqian += dailyBonus + min(s.streak(study.Shielded, now), streakBonusCap)
+		pay.Tongqian += dailyBonus + min(s.streak(append(study.Shielded, study.Rested...), now), streakBonusCap)
 		study.DailyPaid = today
 	}
 	rec.Wounds = max(rec.Wounds-studyHeal*fresh, 0) // recall restores the pilgrim

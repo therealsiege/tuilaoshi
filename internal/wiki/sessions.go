@@ -211,12 +211,13 @@ func (s *Store) TodayStats(now time.Time) DailyStats {
 func (s *Store) Streak(now time.Time) int {
 	j, err := s.readStudy()
 	if err != nil {
-		return s.streak(nil, now) // unreadable shields cover no days
+		return s.streak(nil, now) // unreadable shields and rest days cover no days
 	}
-	return s.streak(j.Shielded, now)
+	return s.streak(append(j.Shielded, j.Rested...), now)
 }
 
-// streak counts the streak with the days these shields cover as studied.
+// streak counts the streak with these days, covered by a shield or a rest
+// day, counted as studied.
 func (s *Store) streak(shielded []string, now time.Time) int {
 	dates := make(map[string]bool)
 	for _, rec := range s.readSessions() {
