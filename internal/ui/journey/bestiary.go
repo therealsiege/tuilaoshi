@@ -90,19 +90,19 @@ func (m Model) renderBestiary() string {
 	// Origin
 	right.WriteString(ui.SubtitleStyle.Render("  Origin"))
 	right.WriteString("\n")
-	right.WriteString("  " + ui.MutedStyle.Render(ui.WrapText(selected.Origin, textW)))
+	right.WriteString(indentLines(ui.MutedStyle.Render(ui.WrapText(selected.Origin, textW))))
 	right.WriteString("\n\n")
 
 	// Powers
 	right.WriteString(ui.SubtitleStyle.Render("  Powers"))
 	right.WriteString("\n")
-	right.WriteString("  " + ui.MutedStyle.Render(ui.WrapText(selected.Powers, textW)))
+	right.WriteString(indentLines(ui.MutedStyle.Render(ui.WrapText(selected.Powers, textW))))
 	right.WriteString("\n\n")
 
 	// Weakness
 	right.WriteString(ui.SubtitleStyle.Render("  Weakness"))
 	right.WriteString("\n")
-	right.WriteString("  " + ui.MutedStyle.Render(ui.WrapText(selected.Weakness, textW)))
+	right.WriteString(indentLines(ui.MutedStyle.Render(ui.WrapText(selected.Weakness, textW))))
 	right.WriteString("\n\n")
 
 	// Chapter
@@ -167,4 +167,9 @@ const bestiaryListWidth = 36
 func padToWidth(s string, width int) string {
 	s = ansi.Truncate(s, width, "…")
 	return s + strings.Repeat(" ", max(width-lipgloss.Width(s), 0))
+}
+
+// indentLines puts every line of text two spaces in.
+func indentLines(text string) string {
+	return "  " + strings.ReplaceAll(text, "\n", "\n  ")
 }
