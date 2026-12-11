@@ -30,6 +30,26 @@ func TestTodayStatsCountsOnlyCorrectAnswers(t *testing.T) {
 	}
 }
 
+// A session left open overnight and saved this morning counts today, the
+// day its coins are paid, not the day it began (#578).
+func TestASessionCountsOnTheDayItEnds(t *testing.T) {
+	store := newTestStore(t)
+	now := time.Now()
+	sess := model.Session{
+		StartedAt: now.AddDate(0, 0, -1), EndedAt: now, Type: "review",
+		Items: []model.SessionItem{{CardID: "a", UserAnswer: "book", Correct: true, Difficulty: model.DiffGood}},
+	}
+	if err := store.WriteSession(sess); err != nil {
+		t.Fatal(err)
+	}
+	if got := store.TodayStats(); got.CardsReviewed != 1 {
+		t.Errorf("today counts %d answers, want 1", got.CardsReviewed)
+	}
+	if got := store.Streak(); got != 1 {
+		t.Errorf("streak %d, want 1 (today)", got)
+	}
+}
+
 func TestParseResultRow(t *testing.T) {
 	tests := []struct {
 		line        string
