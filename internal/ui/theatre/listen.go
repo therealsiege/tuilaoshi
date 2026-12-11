@@ -1,6 +1,7 @@
 package theatre
 
 import (
+	"fmt"
 	"math/rand"
 	"strings"
 	"time"
@@ -114,9 +115,9 @@ func (m Model) record(right bool, answer string) Model {
 	return m
 }
 
-// endListen saves the drill's answers and returns to the episode.
+// endListen saves the drill's answers and returns to the episode. A drill
+// that can't be saved stays open, its answers kept, for esc to try again.
 func (m Model) endListen() Model {
-	m.screen = screenEpisode
 	s := m.listen.session
 	if len(s.Items) > 0 {
 		s.EndedAt = m.now()
@@ -124,11 +125,12 @@ func (m Model) endListen() Model {
 			s.EndedAt = s.EndedAt.Add(time.Second)
 		}
 		if err := m.store.WriteSession(s); err != nil {
-			m.loadErr = err
-		} else {
-			m.note = "Listening saved: each line you caught pays a coin once today."
+			m.note = fmt.Sprintf("Not saved: %v. esc to try again.", err)
+			return m
 		}
+		m.note = "Listening saved: each line you caught pays a coin once today."
 	}
+	m.screen = screenEpisode
 	m.listen.session = model.Session{}
 	return m.Refresh()
 }
