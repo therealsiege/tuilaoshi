@@ -26,6 +26,7 @@ type wikiPage = model.Page
 type report struct {
 	lessons, episodes, withAudio, lines, timed, fallback int
 	words, wordsNoExample, grammarLinked, grammarPages   int
+	dropped, staleLeft                                   int // old pages a rerun deleted, and left with nothing in their place
 	noPinyin, noEnglish, translated                      int
 	ocr                                                  ocrCounts
 }
@@ -49,7 +50,9 @@ func build(o options, src source, lessons []Lesson, tmp string) error {
 			return err
 		}
 	}
-	w := writer{wiki: o.wiki, c: src.course, today: time.Now(), links: grammarLinks(o.wiki)}
+	store := wiki.NewStore(o.wiki)
+	defer store.Close() //nolint:errcheck // each move is committed when made
+	w := writer{wiki: o.wiki, c: src.course, today: time.Now(), links: grammarLinks(o.wiki), store: store}
 	var r report
 	for li := range lessons {
 		l := &lessons[li]
@@ -78,6 +81,12 @@ func build(o options, src source, lessons []Lesson, tmp string) error {
 		if err := w.lessonPage(*l); err != nil {
 			return err
 		}
+		dropped, left, err := w.dropStale(*l)
+		if err != nil {
+			return fmt.Errorf("lesson %d: %w", l.Number, err)
+		}
+		r.dropped += dropped
+		r.staleLeft += left
 		r.add(*l)
 	}
 	if err := w.indexPage(); err != nil {
@@ -181,6 +190,12 @@ func (r report) print() {
 	fmt.Printf("vocabulary words %d (without pinyin, meaning or example: %d), grammar points linked %d, grammar pages %d\n",
 		r.words, r.wordsNoExample, r.grammarLinked, r.grammarPages)
 	fmt.Printf("lines and examples without pinyin %d, without English %d\n", r.noPinyin, r.noEnglish)
+	if r.dropped > 0 {
+		fmt.Printf("pages an earlier run wrote and this one did not, deleted %d (reviews carried to the page in each one's place)\n", r.dropped)
+	}
+	if r.staleLeft > 0 {
+		fmt.Printf("grammar pages of points this run didn't find, left as they were %d\n", r.staleLeft)
+	}
 	if r.ocr.lines > 0 {
 		fmt.Printf("scanned lines read %d: confidence below 0.5 %d, 0.5 to 0.9 %d, 0.9 and up %d\n", r.ocr.lines, r.ocr.low, r.ocr.mid, r.ocr.high)
 	}
