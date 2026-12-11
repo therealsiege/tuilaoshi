@@ -46,6 +46,8 @@ func (m Model) Leave() Model {
 		m.battle = m.battle.Leave()
 	case ui.ViewAssess:
 		m.assess = m.assess.Leave()
+	case ui.ViewMap:
+		m.roam = m.roam.Leave()
 	}
 	return m
 }
@@ -61,6 +63,8 @@ func (m Model) Quit() error {
 		errs = append(errs, m.battle.SaveErr())
 	case ui.ViewAssess:
 		errs = append(errs, m.assess.SaveErr())
+	case ui.ViewMap:
+		errs = append(errs, m.roam.SaveErr())
 	}
 	if err := errors.Join(errs...); err != nil {
 		return fmt.Errorf("could not save progress: %w", err)
