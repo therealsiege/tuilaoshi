@@ -26,6 +26,9 @@ type clipDoneMsg struct{ err error }
 // playClip plays part of an episode's audio; tests replace it.
 var playClip = audio.PlayClip
 
+// stopClip stops the clip playing, if any; tests replace it.
+var stopClip = audio.StopClip
+
 type listenState struct {
 	drill    episode.Drill
 	typing   bool // a typed answer has the keyboard
