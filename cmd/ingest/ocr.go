@@ -79,7 +79,7 @@ func (s scanned) pages(from, to int, tmp string) ([]ocrPage, error) {
 	out := make([]ocrPage, 0, to-from+1)
 	var todo []int
 	for p := from; p <= to; p++ {
-		if _, err := os.Stat(s.pageCache(p)); err != nil {
+		if !s.cached(p) {
 			todo = append(todo, p)
 		}
 	}
@@ -148,16 +148,41 @@ func (s scanned) readBatch(pages []int, tmp string) error {
 	return nil
 }
 
+// cached reports whether page p was read and kept whole; a file cut off
+// mid-write by an older version is read again.
+func (s scanned) cached(p int) bool {
+	data, err := os.ReadFile(s.pageCache(p))
+	var page ocrPage
+	return err == nil && json.Unmarshal(data, &page) == nil
+}
+
 func (s scanned) cachePage(p int, page ocrPage) error {
 	b, err := json.Marshal(page)
 	if err != nil {
 		return err
 	}
-	c := s.pageCache(p)
-	if err := os.MkdirAll(filepath.Dir(c), 0700); err != nil {
+	return writeCache(s.pageCache(p), b)
+}
+
+// writeCache writes a cache file whole or not at all: to a file beside it,
+// renamed over it once written, so ctrl-c can't leave half of one.
+func writeCache(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return err
 	}
-	return os.WriteFile(c, b, 0600)
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".part-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name()) //nolint:errcheck // gone once renamed
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close() //nolint:errcheck,gosec // the write's error is the one to report
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
 }
 
 // render writes one page as an image at 300 dpi.
@@ -186,10 +211,7 @@ func (s scanned) count() (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	if err := os.MkdirAll(filepath.Dir(c), 0700); err != nil {
-		return 0, err
-	}
-	return n, os.WriteFile(c, []byte(strconv.Itoa(n)), 0600)
+	return n, writeCache(c, []byte(strconv.Itoa(n)))
 }
 
 // pageCount asks the book how many pages it has.
