@@ -192,6 +192,8 @@ func (c *Client) say(lines []Line) error {
 		stop()
 		<-before
 	}
+	speaking(c)
+	StopClip() // one sound at a time: speech doesn't talk over a line's clip
 	for _, l := range lines {
 		if ctx.Err() != nil {
 			return nil
@@ -205,6 +207,26 @@ func (c *Client) say(lines []Line) error {
 		}
 	}
 	return nil
+}
+
+// speech is the client that spoke last, so a clip can stop it.
+var speech struct {
+	mu  sync.Mutex
+	who *Client
+}
+
+func speaking(c *Client) {
+	speech.mu.Lock()
+	defer speech.mu.Unlock()
+	speech.who = c
+}
+
+// stopSpeech stops what is being said, so a clip doesn't play over it.
+func stopSpeech() {
+	speech.mu.Lock()
+	c := speech.who
+	speech.mu.Unlock()
+	c.Stop()
 }
 
 // Stop stops whatever is being said, waiting a moment until it has: the
