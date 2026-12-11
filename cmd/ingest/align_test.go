@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -56,5 +57,21 @@ func TestAlignEnglish(t *testing.T) {
 	one := alignEnglish([]Line{{Chinese: "好。"}}, []string{"Fine."})
 	if one[0].English != "Fine." {
 		t.Errorf("one to one %+v", one)
+	}
+}
+
+// Past three units to one, a text still gets its English: a paragraph read
+// as one Chinese line whose English is four sentences, and four short
+// Chinese lines that the book translates as one.
+func TestAlignEnglishPastThreeToOne(t *testing.T) {
+	en := []string{"We walked far today.", "We crossed two mountains.", "Then a river.", "Are you tired?"}
+	got := alignEnglish([]Line{{Chinese: "今天我们走了很远的路，翻过了两座大山，又渡过了一条大河，你累不累？"}}, en)
+	if len(got) != 1 || got[0].English != strings.Join(en, " ") {
+		t.Errorf("one line, four sentences: %+v", got)
+	}
+	lines := []Line{{Chinese: "走吧。"}, {Chinese: "快走。"}, {Chinese: "天黑了。"}, {Chinese: "回家。"}}
+	got = alignEnglish(lines, []string{"Let's go, quickly: it's dark, home we go."})
+	if len(got) != 1 || got[0].English == "" || got[0].Chinese != "走吧。快走。天黑了。回家。" {
+		t.Errorf("four lines, one sentence: %+v", got)
 	}
 }

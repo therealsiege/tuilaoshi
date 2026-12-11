@@ -46,6 +46,9 @@ func (m Model) Init() tea.Cmd { return nil }
 // SetSize updates the terminal dimensions.
 func (m Model) SetSize(w, h int) Model {
 	m.width, m.height = w, h
+	for t := range m.offset {
+		m.follow(tab(t))
+	}
 	return m
 }
 
@@ -53,8 +56,8 @@ func (m Model) SetSize(w, h int) Model {
 func (m Model) Refresh() Model {
 	m.book, m.loadErr = rules.Load(m.store)
 	for t := range m.cursor {
-		m.cursor[t] = min(m.cursor[t], max(len(m.book.Sets[t])-1, 0))
-		m.offset[t] = min(m.offset[t], m.cursor[t]) // the list may have shrunk
+		m.cursor[t] = min(m.cursor[t], max(len(m.book.Sets[t])-1, 0)) // the list may have shrunk
+		m.follow(tab(t))
 	}
 	m.note = ""
 	return m
@@ -91,6 +94,12 @@ func (m *Model) move(by int) {
 		return
 	}
 	m.cursor[t] = min(max(m.cursor[t]+by, 0), len(m.book.Sets[t])-1)
+	m.follow(t)
+}
+
+// follow scrolls tab t's list just enough that its cursor is drawn, after
+// the cursor moved, the list changed or the window was resized.
+func (m *Model) follow(t tab) {
 	rows := m.listRows()
 	if m.cursor[t] < m.offset[t] {
 		m.offset[t] = m.cursor[t]

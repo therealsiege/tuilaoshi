@@ -219,15 +219,15 @@ func (m Model) renderWeekActivity() string {
 					level = d.CardsReviewed * maxHeight / maxCards
 				}
 				if level >= row {
-					line += ui.SuccessStyle.Render(bars[7]) + "  "
+					line += ui.SuccessStyle.Render(bars[7]) + dayGap
 				} else if frac := d.CardsReviewed * maxHeight % maxCards; level == row-1 && frac > 0 {
 					barIdx := frac * 7 / maxCards
 					if barIdx > 7 {
 						barIdx = 7
 					}
-					line += ui.SuccessStyle.Render(bars[barIdx]) + "  "
+					line += ui.SuccessStyle.Render(bars[barIdx]) + dayGap
 				} else {
-					line += "   "
+					line += " " + dayGap
 				}
 			}
 			lines = append(lines, line)
@@ -236,20 +236,24 @@ func (m Model) renderWeekActivity() string {
 		// Day labels, each from the day its counts are
 		dayLine := "  "
 		for _, d := range m.week {
-			dayLine += weekday(d.Date) + " "
+			dayLine += weekday(d.Date) + dayGap[1:]
 		}
 		lines = append(lines, ui.MutedStyle.Render(dayLine))
 
 		// Counts
 		countLine := "  "
 		for _, d := range m.week {
-			countLine += fmt.Sprintf("%-3d", d.CardsReviewed)
+			countLine += fmt.Sprintf("%-3d ", d.CardsReviewed) // always a space before the next day
 		}
 		lines = append(lines, ui.MutedStyle.Render(countLine))
 	}
 
 	return lipgloss.JoinVertical(lipgloss.Left, lines...)
 }
+
+// dayGap follows each day's one-cell bar, so a day's column holds a
+// count of 3 digits and a space before the next.
+const dayGap = "   "
 
 // weekday labels a day such as "2026-12-04" by its weekday in two letters,
 // "Fr"; a date it can't read is left blank.
@@ -298,9 +302,13 @@ func (m Model) renderSRSDistribution() string {
 		}
 	}
 
+	peak := 0
+	for _, n := range buckets {
+		peak = max(peak, n)
+	}
 	for _, name := range bucketOrder {
 		count := buckets[name]
-		lines = append(lines, fmt.Sprintf("  %-7s %s %d", name, miniBar(count, 12), count)) // room for 5 digits
+		lines = append(lines, fmt.Sprintf("  %-7s %s %d", name, scaledBar(count, peak, 12), count)) // room for 5 digits
 	}
 
 	return lipgloss.JoinVertical(lipgloss.Left, lines...)
@@ -324,9 +332,10 @@ func (m Model) renderMasteryLevels() string {
 		"Long-term": lipgloss.NewStyle().Foreground(lipgloss.Color("#61AFEF")),
 	}
 
-	total := 0
+	total, peak := 0, 0
 	for _, c := range levels {
 		total += c
+		peak = max(peak, c)
 	}
 
 	for _, name := range levelOrder {
@@ -336,7 +345,7 @@ func (m Model) renderMasteryLevels() string {
 			pct = fmt.Sprintf(" (%d%%)", count*100/total)
 		}
 		label := styles[name].Render(fmt.Sprintf("  %-10s", name))
-		lines = append(lines, fmt.Sprintf("%s %s %d%s", label, miniBar(count, 12), count, ui.MutedStyle.Render(pct)))
+		lines = append(lines, fmt.Sprintf("%s %s %d%s", label, scaledBar(count, peak, 12), count, ui.MutedStyle.Render(pct)))
 	}
 
 	// "Mastered" means one thing across the app: the journey's rule.
@@ -397,6 +406,20 @@ func (m Model) renderStreak() string {
 }
 
 // miniBar renders a small horizontal bar for distribution displays.
+// scaledBar draws count against the biggest of its box, peak, so the bars
+// tell buckets apart however many cards there are; a count above 0 always
+// shows at least one cell.
+func scaledBar(count, peak, maxWidth int) string {
+	width := 0
+	if peak > 0 {
+		width = count * maxWidth / peak
+	}
+	if count > 0 {
+		width = max(width, 1)
+	}
+	return miniBar(width, maxWidth)
+}
+
 func miniBar(count, maxWidth int) string {
 	width := min(count, maxWidth)
 	if width <= 0 {

@@ -101,3 +101,36 @@ func TestADiaryEntryIsGradedKeptAndLiftsSpirits(t *testing.T) {
 		t.Errorf("a second entry the same day: %v", err)
 	}
 }
+
+// An entry kept by another send while this one was being graded (the
+// phone and the Mac, or two sends on the phone) isn't kept twice, and the
+// party's spirits lift once (#627).
+func TestADiaryEntryKeptWhileGradingIsntKeptAgain(t *testing.T) {
+	store := wiki.NewStore(t.TempDir())
+	day := time.Date(2026, 11, 24, 20, 0, 0, 0, time.Local)
+	tr, _, err := journey.LoadTrail(store, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr.Morale[journey.Master] = 50
+	if err := store.SaveTrail(tr); err != nil {
+		t.Fatal(err)
+	}
+	grade := func(context.Context, string, string, string) (int, string, error) {
+		other := wiki.DiaryEntry{Date: day.Format("2006-01-02"), Day: 1, Text: "我先写了。", Score: 2}
+		if err := KeepDiaryEntry(store, other); err != nil {
+			t.Fatal(err)
+		}
+		return 2, "很好。", nil
+	}
+	if _, err := WriteDiary(t.Context(), store, grade, "今天我们走了很远。", day); !errors.Is(err, ErrDiaryWritten) {
+		t.Errorf("kept over an entry written while grading: %v", err)
+	}
+	if entries, err := store.Diary(); err != nil || len(entries) != 1 || entries[0].Text != "我先写了。" {
+		t.Errorf("diary %+v, %v; want only the first entry", entries, err)
+	}
+	tr, _, err = journey.LoadTrail(store, nil)
+	if err != nil || tr.Morale[journey.Master] != 50+DiaryMorale[2] {
+		t.Errorf("morale %d, %v; want it lifted once", tr.Morale[journey.Master], err)
+	}
+}
