@@ -31,7 +31,7 @@ type Duel struct {
 	Last  claude.Idiom // the idiom to chain from
 	Lives int
 	Links int
-	Hint  *claude.Idiom // shown hint, if asked; the next answer earns no bond
+	Hint  *claude.Idiom // shown hint, if asked; the next answer earns no bond and no copper
 	Won   bool
 	Over  bool
 	Note  string
@@ -86,7 +86,7 @@ func (d *Duel) Apply(store *wiki.Store, turn claude.IdiomTurn, attempt string, h
 			played.Text = attempt
 		}
 		d.Links++
-		d.record(played.Text, true)
+		d.record(played.Text, d.Hint == nil) // after a hint: an answer, not a right one (no copper)
 		d.meet(played)
 		d.Chain = append(d.Chain, played.Text)
 		if d.Hint == nil {

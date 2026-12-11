@@ -90,7 +90,7 @@ func (m Model) onDuel(msg duelMsg) Model {
 	return m
 }
 
-// updateDuel types and sends idioms; h asks for a hint, esc ends the duel.
+// updateDuel types and sends idioms; tab asks for a hint, esc ends the duel.
 func (m Model) updateDuel(k tea.KeyMsg) (Model, tea.Cmd) {
 	d := m.duel
 	switch {
@@ -107,7 +107,7 @@ func (m Model) updateDuel(k tea.KeyMsg) (Model, tea.Cmd) {
 		return m, nil
 	case d.Over || d.waiting:
 		return m, nil
-	case k.Type == tea.KeyCtrlH:
+	case k.Type == tea.KeyTab: // not ctrl+h: some terminals send it for backspace
 		return m, m.move("", true)
 	case k.Type == tea.KeyEnter && !m.input.Composing():
 		attempt, why := bonds.Attempt(m.input.Value())
@@ -155,7 +155,7 @@ func (m Model) duelView() string {
 	if d.saveErr != nil {
 		b.WriteString(ui.ErrorStyle.Render(ui.WrapIndent("Could not save the duel: "+d.saveErr.Error()+" (esc tries again)", m.width)) + "\n")
 	}
-	b.WriteString("\n" + ui.HelpStyle.Render("  enter play · ctrl+h hint (no bond for that idiom) · esc end"))
+	b.WriteString("\n" + ui.HelpStyle.Render("  enter play · tab hint (no copper or bond for that idiom) · esc end"))
 	return b.String()
 }
 
