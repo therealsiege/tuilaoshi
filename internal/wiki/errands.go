@@ -1,6 +1,9 @@
 package wiki
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 // Deed is something done in a town that the court gazette reports: an
 // errand finished or a sack of food haggled for.
@@ -44,10 +47,30 @@ func (s *Store) FinishErrand(town, goal string, now time.Time, pay Wallet) error
 	if err != nil {
 		return err
 	}
+	payErrand(&rec, town, goal, now, pay)
+	return s.writeJourney(rec)
+}
+
+// FinishErrandWithTrail pays an errand's reward, keeps it as a deed and
+// stores the trail it lifts, in one write, so none is saved without the
+// rest.
+func (s *Store) FinishErrandWithTrail(town, goal string, now time.Time, pay Wallet, trail any) error {
+	rec, err := s.readJourney()
+	if err != nil {
+		return err
+	}
+	payErrand(&rec, town, goal, now, pay)
+	if err := rec.Trail.Encode(trail); err != nil {
+		return fmt.Errorf("encode trail: %w", err)
+	}
+	return s.writeJourney(rec)
+}
+
+// payErrand adds an errand's reward to the purse and keeps it as a deed.
+func payErrand(rec *journeyRecord, town, goal string, now time.Time, pay Wallet) {
 	rec.Coins.Tongqian += pay.Tongqian
 	rec.Coins.Yuanbao += pay.Yuanbao
 	rec.Deeds = append(rec.Deeds, Deed{Date: now.Format(dateFmt), Kind: DeedErrand, Town: town, What: goal, Coins: pay.Tongqian})
-	return s.writeJourney(rec)
 }
 
 // AddDeed keeps a deed for the gazette.
