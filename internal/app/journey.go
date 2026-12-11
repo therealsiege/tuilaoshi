@@ -46,6 +46,8 @@ func (m Model) Leave() Model {
 		m.battle = m.battle.Leave()
 	case ui.ViewAssess:
 		m.assess = m.assess.Leave()
+	case ui.ViewTheatre:
+		m.theatre = m.theatre.Leave()
 	}
 	return m
 }
