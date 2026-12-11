@@ -72,7 +72,7 @@ func (m Model) footer() string {
 		}
 		b.WriteString(style.Render(ui.WrapIndent(m.note, m.width)) + "\n")
 	}
-	b.WriteString(ui.HelpStyle.Render("  ↑↓ choose a set · tab enemies / characters · enter claim · esc back"))
+	b.WriteString(ui.HelpStyle.Render(ui.WrapIndent("↑↓ choose a set · tab enemies / characters · enter claim · esc back", m.width)))
 	return b.String()
 }
 
