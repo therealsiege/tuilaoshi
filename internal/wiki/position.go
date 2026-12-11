@@ -40,6 +40,18 @@ func (s *Store) SetWounds(wounds int) error {
 	return s.writeJourney(rec)
 }
 
+// SetPlaceAndWounds saves where the pilgrim stands and the HP lost, p's
+// Wounds, in one write, so neither is kept without the other.
+func (s *Store) SetPlaceAndWounds(p Place) error {
+	rec, err := s.readJourney()
+	if err != nil {
+		return err
+	}
+	rec.Region, rec.X, rec.Y = p.Region, p.X, p.Y
+	rec.Wounds = max(p.Wounds, 0)
+	return s.writeJourney(rec)
+}
+
 // RestAtInn spends a night at an inn for price copper, healing every
 // wound and storing trail, the party restored, in the same write: all of
 // it, or none. It reports false when the purse is short.
