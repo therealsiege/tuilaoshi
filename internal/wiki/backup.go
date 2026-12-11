@@ -304,10 +304,10 @@ func (s *Store) importFolder(dir string, merge bool) error {
 		if err != nil {
 			return err
 		}
-		// A doc that doesn't parse would break whatever reads it (one bad
-		// save hides every journey), so it stops the import instead.
-		var parsed any
-		if err := yaml.Unmarshal(body, &parsed); err != nil {
+		// A doc that doesn't parse, or not into what reads it, would break
+		// that reader (one bad save hides every journey; bad settings stop
+		// the game starting), so it stops the import instead.
+		if err := checkShape(name, body); err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
 		stamp := time.Now().Format(time.RFC3339)
@@ -383,4 +383,25 @@ func importReviews(tx *sql.Tx, path string) error {
 		}
 	}
 	return nil
+}
+
+// checkShape parses a doc into the type the game reads it as, when it is
+// one the game reads typed, and as plain YAML otherwise.
+func checkShape(name string, body []byte) error {
+	var into any
+	switch {
+	case name == journeyFile || strings.HasPrefix(name, savesDir+"/"):
+		into = &journeyRecord{}
+	case name == studyFile:
+		into = &studyRecord{}
+	case name == settingsFile:
+		into = &Settings{}
+	case name == forgeFile:
+		into = &map[string][]string{}
+	case name == storytellerFile:
+		into = &storyteller{}
+	default:
+		into = new(any)
+	}
+	return yaml.Unmarshal(body, into)
 }
