@@ -93,6 +93,18 @@ func Save(store *wiki.Store, b *rpg.Battle, f For, session *model.Session) (save
 	session.CardsTotal = b.Answered
 	session.CardsCorrect = b.CorrectHits
 	session.XP = b.XPEarned
+	// The win first: both records keep what an earlier try saved, so a
+	// failure here is tried again without the session or its pay twice.
+	if b.PlayerWon() {
+		if err := store.RecordDefeat(b.Enemy.Chinese); err != nil {
+			return false, Paid{}, err
+		}
+	}
+	if f.Stage != nil && f.LastFoe && b.PlayerWon() {
+		if err := store.RecordStageCleared(f.Stage.Number, time.Now()); err != nil {
+			return false, Paid{}, err
+		}
+	}
 	before, err := store.Wallet()
 	if err != nil {
 		return false, Paid{}, err
@@ -101,16 +113,6 @@ func Save(store *wiki.Store, b *rpg.Battle, f For, session *model.Session) (save
 		return false, Paid{}, err
 	}
 	paid, payErr := Pay(store, b, f, before)
-	if b.PlayerWon() {
-		if err := store.RecordDefeat(b.Enemy.Chinese); err != nil {
-			return false, paid, err
-		}
-	}
-	if f.Stage != nil && f.LastFoe && b.PlayerWon() {
-		if err := store.RecordStageCleared(f.Stage.Number, time.Now()); err != nil {
-			return false, paid, err
-		}
-	}
 	return true, paid, payErr
 }
 
