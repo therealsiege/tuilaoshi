@@ -41,6 +41,7 @@ type Core struct {
 
 	talk        *bonds.Talk     // a conversation with a companion (see party.go)
 	talkWaits   *bonds.Talk     // the conversation waiting for Claude's answer
+	duelWaits   *bonds.Duel     // the duel waiting for Claude's move (see duel.go)
 	duel        *bonds.Duel     // an idiom-chain duel (see duel.go)
 	sparsEnded  map[string]bool // spars saved, left or finished, by sparKey (see spar.go)
 	forge       *forge.Round    // a round of the forge (see forge.go)
