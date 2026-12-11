@@ -121,3 +121,12 @@ func TestADuelIsWonByStumpingTheCompanion(t *testing.T) {
 		t.Errorf("the win pays once (and the session's fresh idiom), a hinted link no bond: %+v %v %v %v", w, points, err, perr)
 	}
 }
+
+func TestAttemptTakesTheFourHanCharacters(t *testing.T) {
+	if got, why := Attempt(" 一心 一意。"); why != "" || got != "一心一意" {
+		t.Errorf("got %q %q", got, why)
+	}
+	if _, why := Attempt("一心"); why == "" {
+		t.Error("two characters played")
+	}
+}
