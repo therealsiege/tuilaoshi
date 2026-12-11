@@ -45,6 +45,7 @@ type Core struct {
 	duel        *bonds.Duel     // an idiom-chain duel (see duel.go)
 	sparsEnded  map[string]bool // spars saved, left or finished, by sparKey (see spar.go)
 	forge       *forge.Round    // a round of the forge (see forge.go)
+	forgeWaits  *forge.Round    // the round waiting for Claude's parts
 	forgeSample bool            // the forge works the sample's characters (UI tests)
 
 	forgotten map[string]bool // cards marked unknown in the text being read, by ID (see reading.go)
