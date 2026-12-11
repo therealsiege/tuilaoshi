@@ -119,8 +119,12 @@ func pageToCards(p model.Page) []model.Card {
 }
 
 // extractAllVocabCards extracts one card per table row from a vocabulary page.
+// Each card gets its own ID: a row repeating an earlier word and pinyin is
+// dropped, and a second reading of the same word gets "#word#pinyin".
 func extractAllVocabCards(body string, base model.Card) []model.Card {
 	var cards []model.Card
+	seen := map[string]bool{}     // card IDs given out
+	readings := map[string]bool{} // word + "\x00" + pinyin rows kept
 	for _, line := range strings.Split(body, "\n") {
 		trimmed := strings.TrimSpace(line)
 		if !strings.HasPrefix(trimmed, "| ") {
@@ -141,9 +145,19 @@ func extractAllVocabCards(body string, base model.Card) []model.Card {
 		if chinese == "" {
 			continue
 		}
+		reading := chinese + "\x00" + pinyin
+		id := base.ID + "#" + chinese
+		if seen[id] {
+			id += "#" + pinyin
+		}
+		if readings[reading] || seen[id] {
+			continue
+		}
+		readings[reading] = true
+		seen[id] = true
 		c := base
 		c.Type = model.CardVocabulary
-		c.ID = base.ID + "#" + chinese
+		c.ID = id
 		c.Chinese = chinese
 		c.Pinyin = pinyin
 		c.English = english
