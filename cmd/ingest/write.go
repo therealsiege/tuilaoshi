@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -66,7 +67,29 @@ func (w writer) write(rel, content string) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0755); err != nil {
 		return err
 	}
+	if old, err := os.ReadFile(p); err == nil {
+		content = keepNextReview(string(old), content)
+	}
 	return os.WriteFile(p, []byte(content), 0644)
+}
+
+var nextReviewLine = regexp.MustCompile(`(?m)^next_review: .*$`)
+
+// keepNextReview carries an existing page's next_review into its rewrite,
+// so rerunning ingest days later doesn't push the lesson's dates on.
+func keepNextReview(old, content string) string {
+	kept := nextReviewLine.FindString(old)
+	if kept == "" {
+		return content
+	}
+	done := false
+	return nextReviewLine.ReplaceAllStringFunc(content, func(line string) string {
+		if done {
+			return line
+		}
+		done = true
+		return kept
+	})
 }
 
 // lessonID names a lesson's pages: "l1-03" for Integrated Chinese 1.
