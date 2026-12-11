@@ -111,12 +111,20 @@ func (s *Store) IntroduceFrequency(n int, now time.Time) (int, error) {
 		}
 		add = append(add, Word{Chinese: w.Word, Pinyin: w.Pinyin, Meaning: shortMeaning(w.Meaning)})
 	}
-	added, err := s.addWords(frequencyPage, "Words by frequency (private list)", "frequency", add, now)
-	if err != nil {
+	// The day is saved first: a day that can't be saved adds no words,
+	// rather than the next n again on every return to camp.
+	was := study.FreqDay
+	study.FreqDay = now.Format(dateFmt)
+	if err := s.writeStudy(study); err != nil {
 		return 0, err
 	}
-	study.FreqDay = now.Format(dateFmt)
-	return added, s.writeStudy(study)
+	added, err := s.addWords(frequencyPage, "Words by frequency (private list)", "frequency", add, now)
+	if err != nil {
+		study.FreqDay = was
+		_ = s.writeStudy(study) //nolint:errcheck // so they're tried again; the add's error is the one to report
+		return 0, err
+	}
+	return added, nil
 }
 
 // shortMeaning keeps a word's first two senses.
