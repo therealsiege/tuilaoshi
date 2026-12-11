@@ -56,7 +56,7 @@ func TestSchedulerSettingChoosesTheInterval(t *testing.T) {
 		{SchedulerFSRS, 4},    // round(w2 = 3.7145)
 	} {
 		store := newTestStore(t)
-		store.Scheduler = tt.scheduler
+		store.SetScheduler(tt.scheduler)
 		cards, err := store.DrillableCards()
 		if err != nil {
 			t.Fatal(err)
@@ -113,7 +113,7 @@ func TestOldProgressFileGainsMemoryColumns(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	store.Scheduler = SchedulerFSRS
+	store.SetScheduler(SchedulerFSRS)
 	if mem, err := store.memory("characters/shu1.md"); err != nil || mem != (fsrsMemory{}) {
 		t.Fatalf("upgraded row memory %+v (%v), want zero", mem, err)
 	}
@@ -167,7 +167,7 @@ func TestCompareSchedulersReplaysTheLog(t *testing.T) {
 
 func TestFSRSSpacesAKnownWordFromTheDayItWasMarked(t *testing.T) {
 	store := newTestStore(t)
-	store.Scheduler = SchedulerFSRS
+	store.SetScheduler(SchedulerFSRS)
 	now := time.Date(2026, 11, 25, 9, 0, 0, 0, time.Local)
 	cards, err := store.DrillableCards()
 	if err != nil || len(cards) == 0 {
