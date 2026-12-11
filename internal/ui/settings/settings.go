@@ -161,6 +161,9 @@ func (m Model) step(by int) Model {
 	o := options[m.cursor]
 	choices := o.shown(m.set)
 	i := slices.Index(choices, o.get(m.set))
+	if i < 0 && by < 0 { // a value the list lacks: ← goes to the last choice, → to the first
+		i = len(choices)
+	}
 	next := m.set
 	o.set(&next, choices[(i+by+len(choices))%len(choices)])
 	if err := m.store.SaveSettings(next); err != nil {
