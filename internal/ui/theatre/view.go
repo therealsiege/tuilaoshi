@@ -27,7 +27,7 @@ func (m Model) View() string {
 		b.WriteString("\n" + ui.ErrorStyle.Render("  Could not save: "+m.saveErr.Error()))
 	}
 	if m.note != "" {
-		b.WriteString("\n" + ui.WarningStyle.Render("  "+m.note))
+		b.WriteString("\n" + ui.WarningStyle.Render(ui.WrapIndent(m.note, m.width)))
 	}
 	return b.String()
 }
@@ -38,7 +38,7 @@ func (m Model) listView() string {
 	b.WriteString(ui.MutedStyle.Render("  Your own episodes, each opening at its point on the road.") + "\n\n")
 	b.WriteString(ui.LoadError(m.loadErr))
 	if len(m.eps) == 0 {
-		b.WriteString(ui.MutedStyle.Render("  No episodes yet. Put an episode's subtitles (and its mp3) in a folder under wiki/private/episodes.") + "\n")
+		b.WriteString(ui.MutedStyle.Render(ui.WrapIndent("No episodes yet. Put an episode's subtitles (and its mp3) in a folder under wiki/private/episodes.", m.width)) + "\n")
 	}
 	for i, e := range m.eps {
 		status := ui.MutedStyle.Render(fmt.Sprintf("opens at tribulation %d", e.Stage))
@@ -69,7 +69,8 @@ func (m Model) episodeView() string {
 	for _, w := range words[:min(8, len(words))] {
 		some = append(some, w.Chinese)
 	}
-	fmt.Fprintf(&b, "  %s\n", ui.MutedStyle.Render(fmt.Sprintf("%d lines · %d new words, first in your reviews: %s", len(e.Lines), len(words), strings.Join(some, " "))))
+	about := fmt.Sprintf("%d lines · %d new words, first in your reviews: %s", len(e.Lines), len(words), strings.Join(some, " "))
+	b.WriteString(ui.MutedStyle.Render(ui.WrapIndent(about, m.width)) + "\n")
 	b.WriteString("\n" + ui.SubtitleStyle.Render("  Scenes") + ui.MutedStyle.Render(fmt.Sprintf("  %d 铜钱 each; all of them: +%d 铜钱 +%d 元宝", episode.ScenePay, episode.FinishCopper, episode.FinishIngots)) + "\n")
 	rows := max(m.height-14, 6)
 	first := max(0, min(m.scene-rows/2, len(m.scenes)-rows))
@@ -90,7 +91,7 @@ func (m Model) episodeView() string {
 			fmt.Fprintf(&b, "    %s  %s\n", line, status)
 		}
 	}
-	b.WriteString("\n" + ui.HelpStyle.Render("  ↑↓ scene · enter answer its question · r read & listen · l listening drill · s shadow · t talk it over · esc back"))
+	b.WriteString("\n" + ui.HelpStyle.Render(ui.WrapIndent("↑↓ scene · enter answer its question · r read & listen · l listening drill · s shadow · t talk it over · esc back", m.width)))
 	return b.String()
 }
 
