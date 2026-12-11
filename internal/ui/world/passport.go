@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"github.com/therealsiege/tuilaoshi/internal/journey"
 	"github.com/therealsiege/tuilaoshi/internal/town"
@@ -73,7 +74,13 @@ func (m Model) updateGate(k tea.KeyMsg) (Model, tea.Cmd) {
 func (m Model) gateView() string {
 	g, t := m.gate, m.towns[m.town]
 	var b strings.Builder
-	b.WriteString(ui.TitleStyle.MarginBottom(0).Render("通关文牒 At the gate of "+t.Name) + "  " + ui.MutedStyle.Render(g.Officer+" · "+g.OfficerEnglish) + "\n\n")
+	title := ui.TitleStyle.MarginBottom(0).Render("通关文牒 At the gate of " + t.Name)
+	officer := ui.MutedStyle.Render(g.Officer + " · " + g.OfficerEnglish)
+	if m.width > 0 && lipgloss.Width(title)+2+lipgloss.Width(officer) > m.width {
+		b.WriteString(title + "\n" + ui.MutedStyle.Render(ui.WrapIndent(g.Officer+" · "+g.OfficerEnglish, m.width)) + "\n\n") // the officer under the title
+	} else {
+		b.WriteString(title + "  " + officer + "\n\n")
+	}
 	b.WriteString(m.lines(ui.ChineseStyle, g.Greeting, "  ", 76))
 	b.WriteString(m.lines(ui.MutedStyle, g.GreetingEnglish, "  ", 76) + "\n")
 	if m.answered > 0 {
@@ -94,7 +101,7 @@ func (m Model) gateView() string {
 		b.WriteString(ui.MutedStyle.Render("     e.g. "+q.Sample()) + "\n")
 	}
 	b.WriteString("\n  " + m.input.View() + "\n\n")
-	b.WriteString(ui.HelpStyle.Render("  answer in Chinese · enter give it · ctrl+space pinyin/English · esc leave"))
+	b.WriteString(ui.HelpStyle.Render(ui.WrapIndent("answer in Chinese · enter give it · ctrl+space pinyin/English · esc leave", m.width)))
 	return b.String()
 }
 
