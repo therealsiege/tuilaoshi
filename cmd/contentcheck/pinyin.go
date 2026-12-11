@@ -10,8 +10,9 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// toneVowels are the tone-marked vowels display pinyin may use, and ü.
-const toneVowels = "āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜüĀÁǍÀĒÉĚÈĪÍǏÌŌÓǑÒŪÚǓÙǕǗǙǛÜ"
+// toneVowels are the tone-marked vowels display pinyin may use, ü, and the
+// marked n and m of the syllables with no vowel (嗯 ǹg, 呣 ḿ).
+const toneVowels = "āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜüĀÁǍÀĒÉĚÈĪÍǏÌŌÓǑÒŪÚǓÙǕǗǙǛÜńňǹḿŃŇǸḾ"
 
 var numbered = regexp.MustCompile(`(?i)\b[a-zü]+[1-5]\b`)
 
@@ -115,12 +116,14 @@ func markPlace(s string) string {
 		want = idx("e")
 	case idx("ou") >= 0:
 		want = idx("ou")
-	default:
+	case strings.ContainsAny(ps, "iouü"):
 		for i, r := range plain {
 			if strings.ContainsRune("iouü", r) {
 				want = i
 			}
 		}
+	default: // ng, hng, hm, m, n: the mark goes on the n or m
+		want = strings.IndexAny(ps, "nm")
 	}
 	if want != marked {
 		return "tone mark on the wrong vowel of " + s
@@ -133,7 +136,7 @@ func unmark(r rune) (rune, bool) {
 	for _, set := range []struct {
 		base  rune
 		forms string
-	}{{'a', "āáǎà"}, {'e', "ēéěè"}, {'i', "īíǐì"}, {'o', "ōóǒò"}, {'u', "ūúǔù"}, {'ü', "ǖǘǚǜ"}} {
+	}{{'a', "āáǎà"}, {'e', "ēéěè"}, {'i', "īíǐì"}, {'o', "ōóǒò"}, {'u', "ūúǔù"}, {'ü', "ǖǘǚǜ"}, {'n', "ńňǹ"}, {'m', "ḿ"}} {
 		if strings.ContainsRune(set.forms, r) {
 			return set.base, true
 		}
