@@ -271,7 +271,7 @@ func (m Model) mark() Model {
 			continue // saved before a later card failed
 		}
 		if err := m.store.RecordForgotten(&card, time.Now()); err != nil {
-			m.saveErr = err
+			m.saveErr, m.status = err, "" // the error is shown, not the last word's line
 			return m
 		}
 		m.forgotten[card.ID] = true
@@ -297,7 +297,8 @@ func (m Model) sentenceCard() Model {
 	added, err := m.store.AddSentenceCard(wiki.Word{Chinese: w, Pinyin: gl[0].Pinyin, Meaning: gl[0].English}, line.String(), time.Now())
 	m.saveErr = err // a card that saves clears an earlier failure
 	switch {
-	case err != nil: // the error is shown
+	case err != nil:
+		m.status = "" // the error is shown, not the last word's line
 	case added:
 		m.status = w + " joins your reviews with this sentence"
 	default:
@@ -353,9 +354,9 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		m.cursor--
 		m.status = ""
 	case key.Matches(k, m.gkeys.Down):
-		m.cursor = m.lineStart(+1)
+		m.cursor, m.status = m.lineStart(+1), ""
 	case key.Matches(k, m.gkeys.Up):
-		m.cursor = m.lineStart(-1)
+		m.cursor, m.status = m.lineStart(-1), ""
 	case key.Matches(k, m.gkeys.Enter):
 		m = m.mark()
 	case k.String() == "c":

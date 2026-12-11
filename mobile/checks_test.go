@@ -111,6 +111,28 @@ func TestASetIsClaimedByWhatWasTappedNotWhereItWas(t *testing.T) {
 	}
 }
 
+// A claim paid whose collection can't be read again still says it paid,
+// rather than showing only the error (#635).
+func TestAClaimPaidSaysSoWhenTheCollectionCantBeReadAgain(t *testing.T) {
+	c := openWiki(t, map[string]string{"characters/huo3.md": charPage("火", "huǒ", "火 fire", "7")})
+	fire := must[collectionOut](t)(c.Collection()).Tabs[1].Sets[0]
+	run := onProgress(t, c)
+	for _, on := range []string{"INSERT", "UPDATE"} { // the claim saves; a schedule it can't read follows it
+		run(`CREATE TRIGGER spoil_` + on + ` AFTER ` + on + ` ON docs WHEN NEW.name LIKE '%journey%' BEGIN
+			INSERT INTO schedules (card_id, review_interval) VALUES ('spoilt', 'not a number'); END`)
+	}
+	out := must[collectionOut](t)(c.ClaimSet(1, fire.ID))
+	run(`DROP TRIGGER spoil_INSERT`)
+	run(`DROP TRIGGER spoil_UPDATE`)
+	run(`DELETE FROM schedules WHERE card_id = 'spoilt'`)
+	if !out.Paid || !out.NoteErr || !strings.Contains(out.Note, "Earth God pays") || !strings.Contains(out.Note, "shown again") || out.Tabs == nil {
+		t.Fatalf("a paid claim whose reload failed: %+v", out)
+	}
+	if w, err := c.store.Wallet(); err != nil || w.Tongqian == 0 {
+		t.Errorf("purse %+v (%v), want the reward paid", w, err)
+	}
+}
+
 func TestTheShrineSellsAndDressesThePilgrim(t *testing.T) {
 	c := openWiki(t, map[string]string{})
 	if err := c.store.Earn(wiki.Wallet{Tongqian: 100}); err != nil {

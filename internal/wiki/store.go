@@ -38,8 +38,8 @@ type Store struct {
 
 	// Content is a folder of downloaded course content laid out like the
 	// wiki (private/courses/...), read over the wiki's own: the phone
-	// keeps the courses it downloads from the server there, and the
-	// bundle's copy is the fallback. Empty means none.
+	// keeps the courses it downloads from the server there (its bundle
+	// carries none). Empty means none.
 	Content string
 
 	// Scheduler is how reviews are spaced: SchedulerClassic (or empty)
