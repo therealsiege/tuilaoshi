@@ -77,7 +77,9 @@ func (m Model) listView() string {
 		s := sets[i]
 		have, complete, claimed := m.status(m.tab, s)
 		mark := ui.MutedStyle.Render(fmt.Sprintf("%d/%d", have, len(s.Members)))
-		switch {
+		switch owed := len(m.book.Owed(m.tab, s)); {
+		case claimed && owed > 0:
+			mark = ui.WarningStyle.Render(fmt.Sprintf("★ %d new", owed))
 		case claimed:
 			mark = ui.SuccessStyle.Render("✓ claimed")
 		case complete:

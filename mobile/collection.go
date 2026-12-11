@@ -35,6 +35,8 @@ type cardSet struct {
 	Reward  string       `json:"reward"`
 	Done    bool         `json:"complete"`
 	Claimed bool         `json:"claimed"`
+	Owed    int          `json:"owed,omitempty"`    // members mastered since the claim, to claim again
+	OwedPay string       `json:"owedPay,omitempty"` // what claiming them pays
 	Members []cardMember `json:"members"`
 	More    int          `json:"more,omitempty"` // members beyond those sent
 }
@@ -96,6 +98,9 @@ func (c *Core) collection(out collectionOut) (string, error) {
 			have, done, claimed := b.Status(collection.Tab(t), s)
 			cs := cardSet{ID: s.ID, Name: s.Name, Have: have, Total: len(s.Members), Reward: collection.PriceText(s.Reward),
 				Done: done, Claimed: claimed, Members: []cardMember{}}
+			if n := len(b.Owed(collection.Tab(t), s)); n > 0 {
+				cs.Owed, cs.OwedPay = n, collection.PriceText(journey.Price{Tongqian: s.Each.Tongqian * n, Yuanbao: s.Each.Yuanbao * n})
+			}
 			for i, m := range s.Members {
 				if i == maxMembers {
 					cs.More = len(s.Members) - maxMembers
