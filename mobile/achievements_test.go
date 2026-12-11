@@ -49,3 +49,25 @@ func TestAchievementsAreGroupedEarnedFirstSecretsMasked(t *testing.T) {
 		}
 	}
 }
+
+func TestCampHearsOfEachNewAchievementOnce(t *testing.T) {
+	c := openCore(t)
+	if got := decode[[]achievementView](t)(c.NewAchievements()); len(got) != 0 {
+		t.Fatalf("the first look: %+v", got)
+	}
+	cards, err := c.store.DrillableCards()
+	if err != nil {
+		t.Fatal(err)
+	}
+	card := cards[0]
+	if err := c.store.RecordReview(&card, model.DiffGood, time.Date(2026, 11, 30, 0, 30, 0, 0, time.Local)); err != nil {
+		t.Fatal(err)
+	}
+	got := decode[[]achievementView](t)(c.NewAchievements())
+	if len(got) != 1 || got[0].Name != "Night Owl" || got[0].Chinese != "夜猫子" || got[0].Desc == "" {
+		t.Errorf("after a review at 00:30: %+v", got)
+	}
+	if again := decode[[]achievementView](t)(c.NewAchievements()); len(again) != 0 {
+		t.Errorf("heard twice: %+v", again)
+	}
+}

@@ -67,3 +67,19 @@ func (c *Core) Achievements() (string, error) {
 	data, err := json.Marshal(out)
 	return string(data), err
 }
+
+// NewAchievements is the achievements earned since the last look, as JSON
+// (name, chinese, desc), each given once: camp shows them as they come.
+// The first look gives none, as the Mac's celebrations do.
+func (c *Core) NewAchievements() (string, error) {
+	fresh, err := journey.NewlyEarned(c.store)
+	if err != nil {
+		return "", err
+	}
+	out := []achievementView{}
+	for _, a := range fresh {
+		out = append(out, achievementView{Name: a.Name, Chinese: a.Chinese, Desc: a.Desc, Earned: true})
+	}
+	data, err := json.Marshal(out)
+	return string(data), err
+}

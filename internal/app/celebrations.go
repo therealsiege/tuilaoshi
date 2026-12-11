@@ -55,8 +55,15 @@ func (m *Model) checkCelebrations() {
 	}
 
 	// Level-up, saying what it brought.
-	if state.Level.N > m.prevLevel {
+	levelled := state.Level.N > m.prevLevel
+	if levelled {
 		c := celebrate.LevelUpCelebration(state.Level.N, levelGains(state, m.prevLevel, m.prevOpenStage))
+		m.celebration = &c
+		ui.Cue(audio.LevelUp)
+		m.celebrationTTL = 3
+	} else if c, ok := m.achievementCelebration(); ok {
+		// An achievement waits while a bigger moment is shown, and is
+		// recorded as celebrated only when it is.
 		m.celebration = &c
 		ui.Cue(audio.LevelUp)
 		m.celebrationTTL = 3
@@ -84,4 +91,19 @@ func levelGains(st journey.State, from, openBefore int) []string {
 		gains = append(gains, fmt.Sprintf("Tribulation %d is open (f)", n))
 	}
 	return append(gains, fmt.Sprintf("Next level: master %d more", st.Level.Need-st.Level.Into))
+}
+
+// achievementCelebration celebrates the achievements earned since the last
+// look (Store.NewlyEarned): the first, and how many more came with it.
+func (m *Model) achievementCelebration() (celebrate.Celebration, bool) {
+	fresh, err := journey.NewlyEarned(m.store)
+	if err != nil || len(fresh) == 0 {
+		return celebrate.Celebration{}, false
+	}
+	a := fresh[0]
+	desc := a.Desc
+	if more := len(fresh) - 1; more > 0 {
+		desc += fmt.Sprintf(" (and %d more: see the journey's achievements)", more)
+	}
+	return celebrate.AchievementCelebration("成就 "+a.Name, a.Chinese, desc), true
 }
