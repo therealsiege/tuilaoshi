@@ -16,6 +16,7 @@ type CardSet struct {
 	Name    string
 	Members []string // enemy names or characters
 	Reward  Price
+	Each    Price // paid, once claimed, for each member mastered since (radical families)
 }
 
 // wideRange marks soldiers who serve the whole road; they belong to no region.
@@ -74,7 +75,8 @@ func EnemySets() []CardSet {
 }
 
 // RadicalSets groups the wiki's characters by radical, largest family first.
-// A family pays a 元宝 and ten 铜钱 a character when all are mastered.
+// A family pays a 元宝 and ten 铜钱 a character when all are mastered, and
+// once claimed, ten 铜钱 for each character mastered since (Clint, Dec 6).
 func RadicalSets(pages []model.Page) []CardSet {
 	byRadical := map[string]*CardSet{}
 	glosses := map[string]map[string]int{} // a radical's labels, by how many characters use each
@@ -98,7 +100,8 @@ func RadicalSets(pages []model.Page) []CardSet {
 				s.Name = rad
 			}
 		}
-		s.Reward = Price{Tongqian: 10 * len(s.Members), Yuanbao: 1}
+		s.Each = Price{Tongqian: 10}
+		s.Reward = Price{Tongqian: s.Each.Tongqian * len(s.Members), Yuanbao: 1}
 		sets = append(sets, *s)
 	}
 	sort.Slice(sets, func(i, j int) bool {
@@ -119,6 +122,17 @@ func MasteredCharacters(pages []model.Page) map[string]bool {
 		}
 	}
 	return got
+}
+
+// Got are the members of a set found in got, in the set's order.
+func (s CardSet) Got(got map[string]bool) []string {
+	out := []string{}
+	for _, m := range s.Members {
+		if got[m] {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 // Have counts the members of a set found in got.
