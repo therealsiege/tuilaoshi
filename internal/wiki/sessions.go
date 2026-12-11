@@ -194,15 +194,21 @@ func (s *Store) TodayStats() DailyStats {
 
 // Streak counts consecutive days (ending today or yesterday) with at least one session.
 func (s *Store) Streak() int {
+	j, err := s.readStudy()
+	if err != nil {
+		return s.streak(nil) // unreadable shields cover no days
+	}
+	return s.streak(j.Shielded)
+}
+
+// streak counts the streak with the days these shields cover as studied.
+func (s *Store) streak(shielded []string) int {
 	dates := make(map[string]bool)
 	for _, rec := range s.readSessions() {
 		dates[rec.Date] = true
 	}
-	// Days covered by a streak shield count as studied.
-	if j, err := s.readStudy(); err == nil {
-		for _, d := range j.Shielded {
-			dates[d] = true
-		}
+	for _, d := range shielded {
+		dates[d] = true
 	}
 
 	day := time.Now()

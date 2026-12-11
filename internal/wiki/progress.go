@@ -174,6 +174,29 @@ func (s *Store) writeDoc(name string, body []byte) error {
 	return putDoc(db, name, body)
 }
 
+// writeYAMLs saves several records together: all of them, or none.
+func (s *Store) writeYAMLs(docs map[string]any) error {
+	db, err := s.progress()
+	if err != nil {
+		return err
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
+	for name, v := range docs {
+		data, err := yaml.Marshal(v)
+		if err != nil {
+			return fmt.Errorf("encode %s: %w", name, err)
+		}
+		if err := putDoc(tx, name, data); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 // putDoc saves a doc through db or inside a transaction.
 func putDoc(ex interface {
 	Exec(query string, args ...any) (sql.Result, error)
