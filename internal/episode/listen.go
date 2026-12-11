@@ -64,13 +64,17 @@ func (e Episode) NextDrill(rng *rand.Rand) (Drill, bool) {
 	return d, true
 }
 
-// Heard reports whether typed matches the line, counting only Chinese
-// characters (punctuation and spaces don't matter).
-func Heard(line, typed string) bool { return hanOnly(line) != "" && hanOnly(line) == hanOnly(typed) }
+// Heard reports whether typed matches the line as it is said, counting
+// only Chinese characters (punctuation and spaces don't matter) and reading
+// digits as the numerals heard: 我有3个苹果 is typed 我有三个苹果.
+func Heard(line, typed string) bool { return Said(line) != "" && Said(line) == Said(typed) }
 
-func hanOnly(s string) string {
+// Said is the Chinese characters of s as a speaker says them: its numbers
+// read in numerals (see spoken).
+func Said(s string) string {
+	runes, _ := spoken(s)
 	var b strings.Builder
-	for _, r := range s {
+	for _, r := range runes {
 		if unicode.Is(unicode.Han, r) {
 			b.WriteRune(r)
 		}
@@ -78,4 +82,4 @@ func hanOnly(s string) string {
 	return b.String()
 }
 
-func hanCount(s string) int { return len([]rune(hanOnly(s))) }
+func hanCount(s string) int { return len([]rune(Said(s))) }
