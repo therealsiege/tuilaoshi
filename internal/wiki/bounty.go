@@ -119,7 +119,7 @@ func (s *Store) shieldGap(rec *studyRecord, today time.Time) {
 	for _, r := range s.readSessions() {
 		studied[r.Date] = true
 	}
-	for _, d := range rec.Shielded {
+	for _, d := range append(rec.Shielded, rec.Rested...) {
 		studied[d] = true
 	}
 	var gap []string
