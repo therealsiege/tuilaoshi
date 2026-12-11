@@ -237,7 +237,7 @@ func defaultRadicals() []RadicalGroup {
 		{Radical: "忄", Name: "heart", Chinese: "竖心旁", Strokes: 3,
 			Examples: []string{"快", "慢", "情", "怕", "忙"}},
 		{Radical: "扌", Name: "hand", Chinese: "提手旁", Strokes: 3,
-			Examples: []string{"打", "拉", "把", "找", "拿"}},
+			Examples: []string{"打", "拉", "把", "找", "推"}},
 		{Radical: "日", Name: "sun", Chinese: "日字旁", Strokes: 4,
 			Examples: []string{"明", "时", "早", "晚", "暖"}},
 		{Radical: "月", Name: "moon", Chinese: "月字旁", Strokes: 4,
