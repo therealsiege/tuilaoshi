@@ -170,6 +170,13 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			}
 		}
 	case phaseResults:
+		if m.saveErr != nil && (key.Matches(k, m.gkeys.Enter) || k.String() == "m") {
+			// Results that couldn't be saved are saved before going on, and
+			// kept here while they still can't be (as a mock sitting's are).
+			if m.saveErr = m.check.Save(m.store, time.Now()); m.saveErr != nil {
+				return m, nil
+			}
+		}
 		switch {
 		case key.Matches(k, m.gkeys.Enter):
 			return m, ui.SwitchTo(ui.ViewDashboard)
