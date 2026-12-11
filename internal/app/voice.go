@@ -10,7 +10,7 @@ import (
 	"github.com/therealsiege/tuilaoshi/internal/ui"
 )
 
-func (m *Model) updateVoicePicker(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) updateVoicePicker(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	zhVoices := audio.ChineseVoices()
 	enVoices := audio.EnglishVoices()
 
