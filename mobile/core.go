@@ -93,10 +93,11 @@ type card struct {
 	Cloze    string   `json:"cloze,omitempty"` // an example with the word blanked, for sentence mode
 	Sentence string   `json:"sentence,omitempty"`
 	New      bool     `json:"new,omitempty"` // a new word, first seen today: show its pinyin
+	Kind     string   `json:"kind,omitempty"` // character, vocabulary or grammar (whose Chinese is a pattern)
 }
 
 func toCard(c model.Card) card {
-	out := card{ID: c.ID, Chinese: c.Chinese, Pinyin: c.Pinyin, English: c.English, Examples: c.Examples, Interval: c.ReviewInterval, New: c.New}
+	out := card{ID: c.ID, Chinese: c.Chinese, Pinyin: c.Pinyin, English: c.English, Examples: c.Examples, Interval: c.ReviewInterval, New: c.New, Kind: string(c.Type)}
 	if !c.NextReview.IsZero() {
 		out.Next = wiki.FormatDate(c.NextReview)
 	}

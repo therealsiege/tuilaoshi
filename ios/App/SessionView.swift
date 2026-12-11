@@ -47,8 +47,8 @@ struct SessionView: View {
     @ViewBuilder
     private func face(_ card: Card) -> some View {
         VStack(spacing: 12) {
-            switch session.mode {
-            case .review, .recognition:
+            switch session.mode.asking(card) {
+            case .review, .recognition, .random:
                 if card.new == true && !session.revealed {
                     Text("New word").font(.caption.bold()).foregroundStyle(Theme.jade).accessibilityIdentifier("card.new")
                 }
@@ -90,7 +90,7 @@ struct SessionView: View {
         .padding()
         .background(.background.secondary, in: .rect(cornerRadius: 20))
         .contentShape(.rect)
-        .onTapGesture { if session.mode != .production { session.revealed = true } }
+        .onTapGesture { if session.mode.asking(card) != .production { session.revealed = true } }
         .id(card.id)
     }
 
@@ -129,7 +129,7 @@ struct SessionView: View {
             if showChinese { Text(card.chinese).font(.system(size: 48)) }
             Pinyin.coloured(card.pinyin).font(.title2.italic())
             Text(card.english).font(.title3).multilineTextAlignment(.center)
-            if let ex = card.examples?.first, session.mode != .sentence {
+            if let ex = card.examples?.first, session.mode.asking(card) != .sentence {
                 Text(ex.hasPrefix("- ") ? String(ex.dropFirst(2)) : ex).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
             HStack(spacing: 20) {
@@ -153,7 +153,7 @@ struct SessionView: View {
                 rating("Easy", 3, Theme.slate)
             }
             Text("Or swipe: right for good, left for again").font(.caption).foregroundStyle(.secondary)
-        } else if session.mode == .production {
+        } else if session.mode.asking(card) == .production {
             Button("Check") { session.revealed = true; typing = false }
                 .buttonStyle(.borderedProminent).controlSize(.large)
         } else {
