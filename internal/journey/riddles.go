@@ -2,7 +2,8 @@ package journey
 
 import (
 	"hash/fnv"
-	"strings"
+
+	"github.com/therealsiege/tuilaoshi/internal/model"
 )
 
 // Riddle is a lantern riddle (字谜): a character described by its parts.
@@ -37,5 +38,6 @@ func RiddleFor(town, day string, n int) Riddle {
 	return all[(int(h.Sum32()%uint32(len(all)))+n)%len(all)]
 }
 
-// Solves reports whether a guess is the riddle's character.
-func (r Riddle) Solves(guess string) bool { return strings.TrimSpace(guess) == r.Answer }
+// Solves reports whether a guess is the riddle's character, past the
+// spaces and the 。 or ！ an input method leaves around it (#883).
+func (r Riddle) Solves(guess string) bool { return model.TrimAnswer(guess) == r.Answer }
