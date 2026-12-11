@@ -139,7 +139,7 @@ func (m Model) listenView() string {
 	var b strings.Builder
 	b.WriteString(ui.TitleStyle.MarginBottom(0).Render(e.Title+" · Listening") + "\n\n")
 	if l.drill.Type {
-		b.WriteString("  " + ui.SubtitleStyle.Render("Type the line you hear.") + ui.MutedStyle.Render(fmt.Sprintf("  (%d characters)", len([]rune(hanOnly(line.Chinese))))) + "\n\n")
+		b.WriteString("  " + ui.SubtitleStyle.Render("Type the line you hear.") + ui.MutedStyle.Render(fmt.Sprintf("  (%d characters)", len([]rune(episode.Said(line.Chinese))))) + "\n\n")
 		b.WriteString("  " + l.input.View() + "\n")
 	} else {
 		b.WriteString("  " + ui.SubtitleStyle.Render("What does the line you hear mean?") + "\n")
@@ -190,14 +190,4 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return string(r[:n]) + "…"
-}
-
-func hanOnly(s string) string {
-	var b strings.Builder
-	for _, r := range s {
-		if r >= 0x4E00 && r <= 0x9FFF {
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
 }

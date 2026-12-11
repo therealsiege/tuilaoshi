@@ -61,7 +61,7 @@ extension Engine {
         }
     }
 
-    /// Whether a whole download is on this iPhone (else the bundle's course is read).
+    /// Whether a whole download is on this iPhone; the app itself carries no course.
     var hasDownloadedContent: Bool { handle?.core.hasDownloadedContent() ?? false }
 
     /// The downloaded course can be fetched again, so it stays out of iCloud backups.
@@ -76,9 +76,9 @@ extension Engine {
 
     /// One line on where the course comes from, and the download's progress.
     var contentLine: String {
-        let source = hasDownloadedContent ? "the downloaded course" : "the course in the app"
+        let reading = hasDownloadedContent ? " Reading the downloaded course." : ""
         switch content {
-        case .idle: return "Reading \(source)."
+        case .idle: return hasDownloadedContent ? "Reading the downloaded course." : "No course on this iPhone yet: Download the course."
         case .downloading(let done, let total):
             return total == 0 ? "Checking the server for course updates…" : "Downloading the course: \(done) of \(total) files…"
         case .upToDate(let at, let fetched):
@@ -86,7 +86,7 @@ extension Engine {
             return "Course \(what) \(at.formatted(.relative(presentation: .named)))."
         case .failed(let why):
             let said = why.hasSuffix(".") ? String(why.dropLast()) : why
-            return "\(said.prefix(1).uppercased())\(said.dropFirst()). Reading \(source)."
+            return "\(said.prefix(1).uppercased())\(said.dropFirst()).\(reading)"
         }
     }
 }
