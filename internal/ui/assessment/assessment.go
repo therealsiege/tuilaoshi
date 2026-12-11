@@ -195,9 +195,8 @@ func (m Model) View() string {
 	b.WriteString(ui.LoadError(m.loadErr))
 	switch m.phase {
 	case phaseIntro:
-		b.WriteString("  A short diagnostic: for each skill it starts at HSK3, moves up a level\n")
-		fmt.Fprintf(&b, "  after %d of %d right and down otherwise, and finds where you are.\n", assess.PassMark, assess.PerLevel)
-		b.WriteString("  Results replace the assessment table in wiki/overview.md.\n\n")
+		b.WriteString(ui.WrapIndent(fmt.Sprintf("A short diagnostic: for each skill it starts at HSK3, moves up a level after %d of %d right and down otherwise, and finds where you are.", assess.PassMark, assess.PerLevel), m.width) + "\n")
+		b.WriteString(ui.WrapIndent("Results replace the assessment table in wiki/overview.md.", m.width) + "\n\n")
 		for _, s := range m.skills {
 			levels := s.Levels()
 			if len(levels) == 0 {
@@ -206,9 +205,16 @@ func (m Model) View() string {
 			}
 			fmt.Fprintf(&b, "  %-24s %s\n", s.Name, ui.MutedStyle.Render(fmt.Sprintf("HSK%d–%d", levels[0], levels[len(levels)-1])))
 		}
-		fmt.Fprintf(&b, "\n  %s  Mock test 模拟考: a timed HSK4 or HSK5 paper, about 15 minutes.\n\n", ui.ChineseStyle.Render("m"))
+		// "m" then the text, its later lines hanging under the text.
+		room := m.width // 0: a window of unknown width
+		if room > 0 {
+			room -= 3 // the "m " in front
+		}
+		mock := ui.WrapIndent("Mock test 模拟考: a timed HSK4 or HSK5 paper, about 15 minutes.", room)
+		mock = strings.ReplaceAll(strings.TrimPrefix(mock, "  "), "\n  ", "\n     ")
+		b.WriteString("\n  " + ui.ChineseStyle.Render("m") + "  " + mock + "\n\n")
 		if !m.canStart() {
-			b.WriteString(ui.MutedStyle.Render("  Nothing to assess yet: no skill has enough cards to ask about.") + "\n")
+			b.WriteString(ui.MutedStyle.Render(ui.WrapIndent("Nothing to assess yet: no skill has enough cards to ask about.", m.width)) + "\n")
 			b.WriteString(ui.HelpStyle.Render("  m mock test · esc back"))
 			break
 		}

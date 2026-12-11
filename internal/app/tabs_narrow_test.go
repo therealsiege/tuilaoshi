@@ -12,8 +12,8 @@ import (
 	"github.com/therealsiege/tuilaoshi/internal/ui/uitest"
 )
 
-// Every journey tab fits an 80-column window, and a town's idiom stone an
-// 80- or 60-column one: the tab bar and the stone's lines wrap (#717).
+// Every journey tab, and a town's idiom stone, fit an 80- or 60-column
+// window (#717, #718).
 func TestJourneyTabsAndStoneFitTheWindow(t *testing.T) {
 	store := uitest.Wiki(t, map[string]string{"characters/shu1.md": uitest.OverdueCharacter})
 	if _, err := store.NewSave("test", time.Now()); err != nil {
@@ -39,14 +39,12 @@ func TestJourneyTabsAndStoneFitTheWindow(t *testing.T) {
 		}
 	}
 	for _, width := range []int{80, 60} {
-		if width == 80 { // narrower journey tabs: #718
-			m := open(width, ui.ViewJourney)
-			for tab := range 8 {
-				check(width, "journey tab "+string(rune('0'+tab)), m)
-				m = step(t, m, tea.KeyMsg{Type: tea.KeyTab})
-			}
+		m := open(width, ui.ViewJourney)
+		for tab := range 8 {
+			check(width, "journey tab "+string(rune('0'+tab)), m)
+			m = step(t, m, tea.KeyMsg{Type: tea.KeyTab})
 		}
-		m := open(width, ui.ViewWorld)
+		m = open(width, ui.ViewWorld)
 		m = step(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("s")})
 		if !strings.Contains(m.View(), "type the whole idiom") {
 			t.Fatalf("s didn't open the idiom stone:\n%s", m.View())

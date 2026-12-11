@@ -42,3 +42,13 @@ func (m Model) renderTabBar() string {
 	}
 	return strings.Join(append(lines, "  "+line), "\n")
 }
+
+// hang wraps text to the window, indent spaces in on every line, for the
+// tabs' indented detail lines; a window of unknown width isn't wrapped.
+func (m Model) hang(text string, indent int) string {
+	pad := strings.Repeat(" ", indent)
+	if m.width <= 0 {
+		return pad + text
+	}
+	return pad + strings.Join(ui.WrapDisplay(text, max(m.width-indent-1, 16)), "\n"+pad)
+}
