@@ -130,7 +130,11 @@ struct BattleView: View {
                 turns += 1
                 (last.correct ? Cue.right : Cue.wrong).play()
             }
-            if let r = b.result, battle?.result == nil { (r.won ? Cue.coins : Cue.wrong).play() }
+            if let r = b.result, battle?.result == nil {
+                (r.won ? Cue.victory : Cue.defeat).play()
+            } else if b.baigu?.phase == "won", battle?.baigu?.phase != "won" {
+                Cue.victory.play() // the White Bone Demon seen through
+            }
             show(b)
         } catch {
             self.error = error.localizedDescription

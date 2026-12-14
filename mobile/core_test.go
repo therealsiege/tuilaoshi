@@ -56,9 +56,11 @@ func TestCampGathersTheNumbers(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got struct {
-		Party []string `json:"party"`
-		Term  string   `json:"term"`
-		Stage *struct {
+		Party     []string `json:"party"`
+		Term      string   `json:"term"`
+		RankLevel *int     `json:"rankLevel"`
+		Bosses    *int     `json:"bosses"`
+		Stage     *struct {
 			Number int    `json:"number"`
 			Region string `json:"region"`
 		} `json:"stage"`
@@ -71,6 +73,10 @@ func TestCampGathersTheNumbers(t *testing.T) {
 	}
 	if len(got.Party) != 1 || got.Party[0] != "唐僧" {
 		t.Errorf("party = %v; a new pilgrim travels with Tang Sanzang alone", got.Party)
+	}
+	// The app chimes when either rises, as the Mac does.
+	if got.RankLevel == nil || got.Bosses == nil || *got.Bosses != 0 {
+		t.Errorf("camp = %s; want the rank's level and no bosses defeated yet", data)
 	}
 }
 
