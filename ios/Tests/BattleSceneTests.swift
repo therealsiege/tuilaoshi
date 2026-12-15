@@ -43,3 +43,25 @@ final class BattleSceneTests: XCTestCase {
         XCTAssertNil(scene.incenseLeft)
     }
 }
+
+/// With Reduce Motion on, the scenes keep still: no weather or haze.
+@MainActor
+final class StillSceneTests: XCTestCase {
+    private func emitters(_ node: SKNode) -> Int {
+        node.children.reduce(node is SKEmitterNode ? 1 : 0) { $0 + emitters($1) }
+    }
+
+    func testReduceMotionDrawsNoWeather() {
+        let boss = Battle.Fighter(name: "白骨精", english: nil, rank: "boss", portrait: nil, hp: 50, maxHP: 50)
+        defer { Motion.reducedForTests = nil }
+        Motion.reducedForTests = false
+        let moving = BattleScene(size: CGSize(width: 360, height: 200))
+        moving.show(boss, key: "1", boss: true)
+        XCTAssertGreaterThan(emitters(moving), 0)
+        Motion.reducedForTests = true
+        let still = BattleScene(size: CGSize(width: 360, height: 200))
+        still.show(boss, key: "1", boss: true)
+        still.end(won: true)
+        XCTAssertEqual(emitters(still), 0)
+    }
+}

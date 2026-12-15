@@ -26,9 +26,11 @@ final class BattleScene: SKScene {
         backgroundColor = .clear
         addChild(stage)
         stage.addChild(foe)
-        let mist = Weather.mist.emitter(over: size)
-        mist.zPosition = -1
-        stage.addChild(mist)
+        if !Motion.reduced {
+            let mist = Weather.mist.emitter(over: size)
+            mist.zPosition = -1
+            stage.addChild(mist)
+        }
         stick.anchorPoint = CGPoint(x: 0.5, y: 0)
         ember.fillColor = UIColor(Theme.cinnabar)
         ember.strokeColor = .clear
@@ -70,10 +72,14 @@ final class BattleScene: SKScene {
         let arrive = SKAction.move(to: .zero, duration: 0.45)
         arrive.timingMode = .easeOut
         p.run(.group([arrive, .fadeIn(withDuration: 0.3)]))
-        foe.run(.repeatForever(.sequence([.scale(to: 1.02, duration: 1.4), .scale(to: 1, duration: 1.4)])))
+        if Motion.reduced {
+            p.position = .zero // it appears where it stands
+        } else {
+            foe.run(.repeatForever(.sequence([.scale(to: 1.02, duration: 1.4), .scale(to: 1, duration: 1.4)])))
+        }
         haze?.removeFromParent()
         haze = nil
-        if boss {
+        if boss, !Motion.reduced {
             let h = Weather.embers.emitter(over: size)
             h.position = CGPoint(x: size.width / 2, y: size.height / 2)
             h.zPosition = -0.5
@@ -106,12 +112,16 @@ final class BattleScene: SKScene {
     /// missed, the foe lunges and the ground shakes.
     func strike(correct: Bool, damage: Int?) {
         if correct {
-            foe.run(.sequence([.moveBy(x: 10, y: 0, duration: 0.05), .moveBy(x: -20, y: 0, duration: 0.08), .moveBy(x: 10, y: 0, duration: 0.05)]))
+            if !Motion.reduced {
+                foe.run(.sequence([.moveBy(x: 10, y: 0, duration: 0.05), .moveBy(x: -20, y: 0, duration: 0.08), .moveBy(x: 10, y: 0, duration: 0.05)]))
+            }
             flash(UIColor(Theme.cinnabar), on: foe)
             if let damage, damage > 0 { float("-\(damage)", colour: UIColor(Theme.cinnabar)) }
         } else {
-            foe.run(.sequence([.scale(to: 1.12, duration: 0.1), .scale(to: 1, duration: 0.2)]))
-            stage.run(.sequence((0..<6).map { i in .moveBy(x: i.isMultiple(of: 2) ? 5 : -5, y: 0, duration: 0.04) }))
+            if !Motion.reduced {
+                foe.run(.sequence([.scale(to: 1.12, duration: 0.1), .scale(to: 1, duration: 0.2)]))
+                stage.run(.sequence((0..<6).map { i in .moveBy(x: i.isMultiple(of: 2) ? 5 : -5, y: 0, duration: 0.04) }))
+            }
             flash(UIColor(Theme.slate), on: self)
         }
     }
@@ -159,7 +169,9 @@ final class BattleScene: SKScene {
     func end(won: Bool) {
         foe.removeAllActions()
         burn(nil)
-        if won {
+        if won, Motion.reduced {
+            foe.run(.fadeOut(withDuration: 0.5))
+        } else if won {
             let ink = SKEmitterNode()
             ink.particleTexture = Weather.dotTexture
             ink.particleColor = .black
@@ -178,7 +190,7 @@ final class BattleScene: SKScene {
             stage.addChild(ink)
             foe.run(.group([.fadeOut(withDuration: 0.5), .scale(to: 0.6, duration: 0.5)]))
         } else {
-            foe.run(.scale(to: 1.15, duration: 0.6))
+            if !Motion.reduced { foe.run(.scale(to: 1.15, duration: 0.6)) }
             let d = SKSpriteNode(color: .black, size: size)
             d.position = CGPoint(x: size.width / 2, y: size.height / 2)
             d.alpha = 0
