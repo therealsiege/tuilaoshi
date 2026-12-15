@@ -231,7 +231,7 @@ enum Weather {
     /// An emitter over a map of the given size, already running.
     @MainActor func emitter(over full: CGSize) -> SKEmitterNode {
         let e = SKEmitterNode()
-        e.particleTexture = Self.dot
+        e.particleTexture = Self.dotTexture
         e.particleBlendMode = .alpha
         e.particleColorBlendFactor = 1
         e.particlePositionRange = CGVector(dx: full.width, dy: full.height)
@@ -271,7 +271,7 @@ enum Weather {
     }
 
     /// A soft round particle, drawn once.
-    @MainActor private static let dot: SKTexture = {
+    @MainActor static let dotTexture: SKTexture = {
         let size = CGSize(width: 16, height: 16)
         let image = UIGraphicsImageRenderer(size: size).image { ctx in
             let colours = [UIColor.white.cgColor, UIColor.white.withAlphaComponent(0).cgColor] as CFArray
