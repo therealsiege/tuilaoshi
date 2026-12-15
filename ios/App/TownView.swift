@@ -1,3 +1,4 @@
+import SpriteKit
 import SwiftUI
 
 /// The towns on the road west: those the road has reached open, the rest
@@ -57,6 +58,7 @@ struct TownView: View {
     @State private var note: String?
     @State private var action = TownAction()
     @State private var error: String?
+    @State private var scene: TownScene?
 
     var body: some View {
         Group {
@@ -91,17 +93,20 @@ struct TownView: View {
                 Toggle("Pinyin", isOn: $showPinyin).toggleStyle(.button)
             }
         }
-        .onAppear { Task { await load() } }
+        .onAppear {
+            if scene == nil { scene = TownScene(town: id, size: CGSize(width: 390, height: 844)) }
+            Task { await load() }
+        }
     }
 
     /// The town's painting (scripts/ios-art.sh), where there is one.
     private var painting: UIImage? { UIImage(named: "town-\(id)") }
 
-    /// The painting behind the town, seen whole above its header and
-    /// fading into the page behind the lists below it.
+    /// The painting behind the town, alive in a TownScene, seen whole
+    /// above its header and fading into the page behind the lists below it.
     @ViewBuilder private var backdrop: some View {
-        if let painting {
-            Image(uiImage: painting).resizable().scaledToFill()
+        if let scene {
+            SpriteView(scene: scene, options: [.allowsTransparency])
                 .overlay {
                     LinearGradient(colors: [.clear, Color(.systemGroupedBackground).opacity(0.92)],
                                    startPoint: UnitPoint(x: 0.5, y: 0.22), endPoint: UnitPoint(x: 0.5, y: 0.5))
