@@ -18,6 +18,8 @@ struct CardCollection: Decodable, Equatable, Sendable {
         let reward: String
         let complete: Bool
         let claimed: Bool
+        let owed: Int?       // characters mastered since the claim
+        let owedPay: String?
         let members: [Member]
         let more: Int?
     }
@@ -183,10 +185,14 @@ struct CollectionScreen: View {
         Button {
             Task { await load { try await engine.claimSet(tab: tab, id: s.id) } }
         } label: {
-            Label(s.claimed ? "Claimed" : s.complete ? "Claim \(s.reward)" : "\(s.total - s.have) more to complete",
-                  systemImage: s.claimed ? "checkmark.seal.fill" : s.complete ? "star.fill" : "circle.dashed")
+            if let n = s.owed, n > 0 {
+                Label("Claim \(n) new: \(s.owedPay ?? "")", systemImage: "star.fill")
+            } else {
+                Label(s.claimed ? "Claimed" : s.complete ? "Claim \(s.reward)" : "\(s.total - s.have) more to complete",
+                      systemImage: s.claimed ? "checkmark.seal.fill" : s.complete ? "star.fill" : "circle.dashed")
+            }
         }
-        .tint(s.claimed ? Theme.jade : s.complete ? Theme.ochre : Theme.slate)
+        .tint((s.owed ?? 0) > 0 ? Theme.ochre : s.claimed ? Theme.jade : s.complete ? Theme.ochre : Theme.slate)
         .accessibilityIdentifier("collection.claim.\(tab).\(index)")
     }
 
