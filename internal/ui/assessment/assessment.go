@@ -10,6 +10,7 @@ import (
 
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"github.com/therealsiege/tuilaoshi/internal/assess"
 	"github.com/therealsiege/tuilaoshi/internal/model"
@@ -170,6 +171,13 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			}
 		}
 	case phaseResults:
+		if m.saveErr != nil && (key.Matches(k, m.gkeys.Enter) || k.String() == "m") {
+			// Results that couldn't be saved are saved before going on, and
+			// kept here while they still can't be (as a mock sitting's are).
+			if m.saveErr = m.check.Save(m.store, time.Now()); m.saveErr != nil {
+				return m, nil
+			}
+		}
 		switch {
 		case key.Matches(k, m.gkeys.Enter):
 			return m, ui.SwitchTo(ui.ViewDashboard)
@@ -195,9 +203,8 @@ func (m Model) View() string {
 	b.WriteString(ui.LoadError(m.loadErr))
 	switch m.phase {
 	case phaseIntro:
-		b.WriteString("  A short diagnostic: for each skill it starts at HSK3, moves up a level\n")
-		fmt.Fprintf(&b, "  after %d of %d right and down otherwise, and finds where you are.\n", assess.PassMark, assess.PerLevel)
-		b.WriteString("  Results replace the assessment table in wiki/overview.md.\n\n")
+		b.WriteString(ui.WrapIndent(fmt.Sprintf("A short diagnostic: for each skill it starts at HSK3, moves up a level after %d of %d right and down otherwise, and finds where you are.", assess.PassMark, assess.PerLevel), m.width) + "\n")
+		b.WriteString(ui.WrapIndent("Results replace the assessment table in wiki/overview.md.", m.width) + "\n\n")
 		for _, s := range m.skills {
 			levels := s.Levels()
 			if len(levels) == 0 {
@@ -206,9 +213,16 @@ func (m Model) View() string {
 			}
 			fmt.Fprintf(&b, "  %-24s %s\n", s.Name, ui.MutedStyle.Render(fmt.Sprintf("HSK%d–%d", levels[0], levels[len(levels)-1])))
 		}
-		fmt.Fprintf(&b, "\n  %s  Mock test 模拟考: a timed HSK4 or HSK5 paper, about 15 minutes.\n\n", ui.ChineseStyle.Render("m"))
+		// "m" then the text, its later lines hanging under the text.
+		room := m.width // 0: a window of unknown width
+		if room > 0 {
+			room -= 3 // the "m " in front
+		}
+		mock := ui.WrapIndent("Mock test 模拟考: a timed HSK4 or HSK5 paper, about 15 minutes.", room)
+		mock = strings.ReplaceAll(strings.TrimPrefix(mock, "  "), "\n  ", "\n     ")
+		b.WriteString("\n  " + ui.ChineseStyle.Render("m") + "  " + mock + "\n\n")
 		if !m.canStart() {
-			b.WriteString(ui.MutedStyle.Render("  Nothing to assess yet: no skill has enough cards to ask about.") + "\n")
+			b.WriteString(ui.MutedStyle.Render(ui.WrapIndent("Nothing to assess yet: no skill has enough cards to ask about.", m.width)) + "\n")
 			b.WriteString(ui.HelpStyle.Render("  m mock test · esc back"))
 			break
 		}
@@ -227,24 +241,23 @@ func (m Model) viewQuestion() string {
 	var b strings.Builder
 	c := m.check
 	s := c.Skills[c.Skill]
-	fmt.Fprintf(&b, "  %s  %s\n\n", ui.SubtitleStyle.Render(fmt.Sprintf("%s · skill %d of %d", s.Name, c.Skill+1, len(c.Skills))),
-		ui.MutedStyle.Render(fmt.Sprintf("HSK%d", c.Stairs[c.Skill].Level())))
-	b.WriteString(ui.SubtitleStyle.Render("  " + c.Question.Prompt))
-	b.WriteString("\n\n")
-	for i, c := range c.Question.Choices {
-		line := fmt.Sprintf("%d. %s", i+1, c)
-		if i == m.selected {
-			b.WriteString(ui.SelectedStyle.Render("  ▸ " + line))
-		} else {
-			b.WriteString(ui.UnselectedStyle.Render("    " + line))
-		}
-		b.WriteString("\n")
+	// Everything wraps to the window (#857); the level goes under the
+	// skill when they don't fit side by side.
+	head := fmt.Sprintf("%s · skill %d of %d", s.Name, c.Skill+1, len(c.Skills))
+	level := fmt.Sprintf("HSK%d", c.Stairs[c.Skill].Level())
+	if line := "  " + head + "  " + level; m.width <= 0 || lipgloss.Width(line) <= m.width {
+		fmt.Fprintf(&b, "  %s  %s\n\n", ui.SubtitleStyle.Render(head), ui.MutedStyle.Render(level))
+	} else {
+		fmt.Fprintf(&b, "%s\n  %s\n\n", ui.SubtitleStyle.Render(ui.WrapIndent(head, m.width)), ui.MutedStyle.Render(level))
 	}
+	b.WriteString(ui.SubtitleStyle.Render(m.fitLine(c.Question.Prompt)))
+	b.WriteString("\n\n")
+	b.WriteString(m.viewChoices(c.Question.Choices, m.selected))
 	if m.check.Last != "" {
-		b.WriteString("\n" + ui.MutedStyle.Render("  last: "+m.check.Last) + "\n")
+		b.WriteString("\n" + ui.MutedStyle.Render(m.fitLine("last: "+m.check.Last)) + "\n")
 	}
 	b.WriteString("\n")
-	b.WriteString(ui.HelpStyle.Render("  ↑↓ choose · enter/1-4 answer · esc stop (nothing saved)"))
+	b.WriteString(ui.HelpStyle.Render(m.fitLine("↑↓ choose · enter/1-4 answer · esc stop (nothing saved)")))
 	return b.String()
 }
 
@@ -280,4 +293,13 @@ func (m Model) viewResults() string {
 	}
 	b.WriteString(ui.HelpStyle.Render(help))
 	return b.String()
+}
+
+// fitLine indents a line by two columns, wrapping it only when it is wider
+// than the window, so wide windows look as before (#857).
+func (m Model) fitLine(text string) string {
+	if line := "  " + text; m.width <= 0 || lipgloss.Width(line) <= m.width {
+		return line
+	}
+	return ui.WrapIndent(text, m.width)
 }

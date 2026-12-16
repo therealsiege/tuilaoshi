@@ -30,8 +30,13 @@ func (m Model) View() string {
 	b.WriteString(ui.MutedStyle.Render("      TuīLǎoShī · a Mandarin journey to the West") + "\n\n")
 	b.WriteString(ui.LoadError(m.loadErr))
 	if !claude.KeyPresent() {
-		b.WriteString(ui.MutedStyle.Render("      No Claude key: reviews, flashcards, battles and the road work offline;") + "\n")
-		b.WriteString(ui.MutedStyle.Render("      chat, talks, duels, writing and the diary need ANTHROPIC_API_KEY in ~/.config/tuilaoshi/env.") + "\n\n")
+		for _, s := range []string{
+			"No Claude key: reviews, flashcards, battles and the road work offline;",
+			"chat, talks, duels, writing and the diary need ANTHROPIC_API_KEY in ~/.config/tuilaoshi/env.",
+		} {
+			b.WriteString(styleLines(ui.MutedStyle, m.wrapUnder(s, indent, indent)) + "\n")
+		}
+		b.WriteString("\n")
 	}
 	switch m.screen {
 	case screenName:
@@ -61,10 +66,11 @@ func (m Model) menuView() string {
 		}
 		line := fmt.Sprintf("%-14s", label)
 		if i == m.cursor {
-			line = ui.SelectedStyle.UnsetPadding().UnsetMargins().Render("▸ "+line) + "  " + ui.MutedStyle.Render(detail)
+			line = ui.SelectedStyle.UnsetPadding().UnsetMargins().Render("▸ " + line)
 		} else {
-			line = "  " + line + "  " + ui.MutedStyle.Render(detail)
+			line = "  " + line
 		}
+		line += "  " + styleLines(ui.MutedStyle, m.wrapUnder(detail, 0, menuDetailCol))
 		b.WriteString("      " + line + "\n")
 	}
 	b.WriteString("\n" + ui.HelpStyle.Render("      ↑↓ choose · enter select · q quit"))
@@ -75,7 +81,7 @@ func (m Model) loadView() string {
 	var b strings.Builder
 	b.WriteString(ui.SubtitleStyle.Render("      Saved journeys") + "\n\n")
 	for i, s := range m.saves {
-		line := nameCell(s.Name) + "  " + ui.MutedStyle.Render(describe(s, m.now()))
+		line := nameCell(s.Name) + "  " + styleLines(ui.MutedStyle, m.wrapUnder(describe(s, m.now()), 0, loadDetailCol))
 		if i == m.pick {
 			line = ui.SelectedStyle.UnsetPadding().UnsetMargins().Render("▸ ") + line
 		} else {
@@ -85,7 +91,8 @@ func (m Model) loadView() string {
 	}
 	b.WriteString("\n")
 	if m.confirm {
-		b.WriteString(ui.WarningStyle.Render(fmt.Sprintf("      Press d again to delete %q. Your study progress stays.", m.saves[m.pick].Name)) + "\n")
+		ask := fmt.Sprintf("Press d again to delete %q. Your study progress stays.", m.saves[m.pick].Name)
+		b.WriteString(styleLines(ui.WarningStyle, m.wrapUnder(ask, indent, indent)) + "\n")
 	}
 	b.WriteString(ui.HelpStyle.Render("      ↑↓ choose · enter load · d delete · esc back"))
 	return b.String()
@@ -121,4 +128,35 @@ const nameWidth = 24
 func nameCell(name string) string {
 	name = ansi.Truncate(name, nameWidth, "…")
 	return name + strings.Repeat(" ", max(nameWidth-lipgloss.Width(name), 0))
+}
+
+// Columns where the title's text starts: its left margin, and the detail
+// beside a menu choice ("▸ " and a 14-column label) or a saved journey
+// ("▸ " and its name).
+const (
+	indent        = 6
+	menuDetailCol = indent + 2 + 14 + 2
+	loadDetailCol = indent + 2 + nameWidth + 2
+)
+
+// wrapUnder wraps text to the window's columns right of col, the first line
+// lead spaces in and the rest col spaces in, so a long line goes on under
+// itself instead of running past the window (whose terminal would wrap it at
+// the left edge). A window not yet sized doesn't wrap.
+func (m Model) wrapUnder(text string, lead, col int) string {
+	w := 0
+	if m.width > 0 {
+		w = max(m.width-col, 1)
+	}
+	return strings.Repeat(" ", lead) + strings.Join(ui.WrapDisplay(text, w), "\n"+strings.Repeat(" ", col))
+}
+
+// styleLines styles each line of text on its own: styling the block would
+// pad every line to the widest, pushing a wrapped first line past the window.
+func styleLines(st lipgloss.Style, text string) string {
+	lines := strings.Split(text, "\n")
+	for i, l := range lines {
+		lines[i] = st.Render(l)
+	}
+	return strings.Join(lines, "\n")
 }

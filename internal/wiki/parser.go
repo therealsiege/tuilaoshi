@@ -1,6 +1,7 @@
 package wiki
 
 import (
+	"bytes"
 	"strings"
 	"time"
 
@@ -25,7 +26,7 @@ const dateFmt = "2006-01-02"
 // ParsePage parses a wiki markdown file into a Page.
 // relPath is the path relative to the wiki directory (e.g. "characters/好.md").
 func ParsePage(relPath string, data []byte) (model.Page, error) {
-	fm, body := splitFrontmatter(data)
+	fm, body := splitFrontmatter(normalizeText(data))
 
 	p := model.Page{
 		Path:  relPath,
@@ -53,6 +54,13 @@ func ParsePage(relPath string, data []byte) (model.Page, error) {
 	}
 
 	return p, nil
+}
+
+// normalizeText drops a leading UTF-8 byte-order mark and turns CRLF line
+// endings into LF, so a page saved by a Windows editor reads like any other.
+func normalizeText(data []byte) []byte {
+	data = bytes.TrimPrefix(data, []byte("\xEF\xBB\xBF"))
+	return bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n"))
 }
 
 // splitFrontmatter separates YAML frontmatter (between --- delimiters) from body.

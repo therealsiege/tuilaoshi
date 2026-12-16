@@ -106,8 +106,17 @@ func (m Model) onTold(msg toldMsg) Model {
 		m.loadErr = err
 		told = append(slices.Clone(m.chapters), msg.chapter)
 	}
+	at := 0 // the chapter under the cursor, which stays there
+	if m.shelfCursor > 0 && m.shelfCursor <= len(m.chapters) {
+		at = m.shelfChapter(m.shelfCursor).Number
+	}
 	m.chapters = told
 	m.shelfCursor = min(m.shelfCursor, len(m.chapters))
+	for i, c := range m.chapters {
+		if at != 0 && c.Number == at {
+			m.shelfCursor = len(m.chapters) - i // rows run newest first
+		}
+	}
 	if !m.story || m.open || m.listening != nil {
 		m.status = fmt.Sprintf("第%d回 is told: s for the storyteller's chapters.", msg.chapter.Number)
 		return m
@@ -165,7 +174,7 @@ func (m Model) viewShelf() string {
 	var b strings.Builder
 	b.WriteString(ui.SubtitleStyle.Render("  说书人 The Teahouse Storyteller"))
 	b.WriteString("\n")
-	b.WriteString(ui.MutedStyle.Render("  Journey to the West retold in words you know, one chapter a day."))
+	b.WriteString(ui.MutedStyle.Render(ui.WrapIndent("Journey to the West retold in words you know, one chapter a day.", m.width)))
 	b.WriteString("\n\n")
 	n, ok := m.nextChapter()
 	rows := []string{fmt.Sprintf("第%d回  %s", n, ui.MutedStyle.Render("tell today's chapter"))}
@@ -195,6 +204,6 @@ func (m Model) viewShelf() string {
 		b.WriteString(ui.MutedStyle.Render(ui.WrapIndent(m.status, m.width)))
 		b.WriteString("\n\n")
 	}
-	b.WriteString(ui.HelpStyle.Render("  ↑↓ choose · enter tell / read · l hear it first · esc readings"))
+	b.WriteString(ui.HelpStyle.Render(ui.WrapIndent("↑↓ choose · enter tell / read · l hear it first · esc readings", m.width)))
 	return b.String()
 }

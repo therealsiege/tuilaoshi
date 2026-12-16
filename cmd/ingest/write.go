@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -57,6 +58,7 @@ type writer struct {
 	c     course    // the course
 	today time.Time // the first lesson's words start today, later ones later
 	links map[string]string
+	store *wiki.Store // the progress, for carrying a renamed page's reviews
 }
 
 func (w writer) path(rel string) string { return filepath.Join(w.wiki, w.c.courseDir(), rel) }
@@ -66,7 +68,29 @@ func (w writer) write(rel, content string) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0755); err != nil {
 		return err
 	}
+	if old, err := os.ReadFile(p); err == nil {
+		content = keepNextReview(string(old), content)
+	}
 	return os.WriteFile(p, []byte(content), 0644)
+}
+
+var nextReviewLine = regexp.MustCompile(`(?m)^next_review: .*$`)
+
+// keepNextReview carries an existing page's next_review into its rewrite,
+// so rerunning ingest days later doesn't push the lesson's dates on.
+func keepNextReview(old, content string) string {
+	kept := nextReviewLine.FindString(old)
+	if kept == "" {
+		return content
+	}
+	done := false
+	return nextReviewLine.ReplaceAllStringFunc(content, func(line string) string {
+		if done {
+			return line
+		}
+		done = true
+		return kept
+	})
 }
 
 // lessonID names a lesson's pages: "l1-03" for Integrated Chinese 1.
@@ -87,7 +111,12 @@ func (w writer) due(l Lesson) string {
 	return wiki.FormatDate(w.today.AddDate(0, 0, w.c.start+2*(l.Number-1)))
 }
 
-func cell(s string) string { return strings.ReplaceAll(strings.TrimSpace(s), "|", "/") }
+// cell makes text safe for a table cell: one line (merged OCR text can
+// hold line breaks) and no pipes.
+func cell(s string) string { return strings.ReplaceAll(oneLine(s), "|", "/") }
+
+// oneLine joins text onto a single line, collapsing runs of whitespace.
+func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // exampleLine writes an example as the wiki does:
 // "- 我喝茶。(Wǒ hē chá.) — I drink tea."
@@ -132,27 +161,54 @@ func (w writer) vocabPage(l Lesson) error {
 	return w.write(w.vocabRel(l), b.String())
 }
 
-// grammarPage writes a grammar point the wiki has no page for.
+// grammarPage writes a grammar point the wiki has no page for. A point with
+// no pattern has nothing to ask, so it is a page to read, not a card.
 func (w writer) grammarPage(l Lesson, g *GrammarPoint) error {
 	slug := pinyin.Slug(strings.Join(hanKeysPinyin(g), " "))
 	if slug == "" {
 		slug = englishSlug(g.Title)
 	}
-	g.Page = fmt.Sprintf("grammar/%s-%d-%s.md", w.lessonID(l), g.Number, slug)
+	g.Page = w.grammarPrefix(l, g.Number) + slug + ".md"
 	var b strings.Builder
-	fmt.Fprintf(&b, "---\ntype: grammar\nlevel: %s\nstatus: active\ntags: [%s]\nnext_review: %s\n---\n\n",
-		w.c.hsk(l), w.tags(l), w.due(l))
-	fmt.Fprintf(&b, "# %s\n\n", g.Title)
-	pattern := strings.Join(hanKeys(g.Title), " / ")
+	kind, pattern := "grammar", g.pattern()
 	if pattern == "" {
-		pattern = g.Title
+		kind = "reference"
 	}
-	fmt.Fprintf(&b, "- **Pattern**: %s\n- **Source**: %s, lesson %d, grammar point %d\n\n", pattern, w.c.name, l.Number, g.Number)
+	fmt.Fprintf(&b, "---\ntype: %s\nlevel: %s\nstatus: active\ntags: [%s]\nnext_review: %s\n---\n\n",
+		kind, w.c.hsk(l), w.tags(l), w.due(l))
+	fmt.Fprintf(&b, "# %s\n\n", g.Title)
+	if pattern != "" {
+		fmt.Fprintf(&b, "- **Pattern**: %s\n", pattern)
+	}
+	fmt.Fprintf(&b, "- **Source**: %s, lesson %d, grammar point %d\n\n", w.c.name, l.Number, g.Number)
 	if g.Explanation != "" {
 		fmt.Fprintf(&b, "## Explanation\n\n%s\n\n", g.Explanation)
 	}
 	writeExamples(&b, g.Examples)
 	return w.write(g.Page, b.String())
+}
+
+// dropOldGrammar deletes the grammar pages an earlier run wrote for a
+// lesson that this one didn't: a point's page is named for its pattern, so
+// a better reading of the book would leave the old page beside the new.
+func (w writer) dropOldGrammar(l Lesson) error {
+	keep := map[string]bool{}
+	for _, g := range l.Grammar {
+		keep[filepath.Base(g.Page)] = true
+	}
+	pages, err := filepath.Glob(w.path("grammar/" + w.lessonID(l) + "-*.md"))
+	if err != nil {
+		return err
+	}
+	for _, p := range pages {
+		if keep[filepath.Base(p)] {
+			continue
+		}
+		if err := os.Remove(p); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func writeExamples(b *strings.Builder, ex []Example) {
@@ -161,7 +217,7 @@ func writeExamples(b *strings.Builder, ex []Example) {
 	}
 	b.WriteString("## Example Sentences\n\n")
 	for _, e := range ex {
-		fmt.Fprintf(b, "- %s\n", exampleLine(e))
+		fmt.Fprintf(b, "- %s\n", oneLine(exampleLine(e)))
 	}
 	b.WriteString("\n")
 }
@@ -170,7 +226,7 @@ func writeExamples(b *strings.Builder, ex []Example) {
 // pinyin, for its file name; none when it can't be found.
 func hanKeysPinyin(g *GrammarPoint) []string {
 	var out []string
-	for _, key := range hanKeys(g.Title) {
+	for _, key := range g.keys() {
 		key = strings.ReplaceAll(key, "...", "")
 		for _, e := range g.Examples {
 			syl := pinyin.ForHan(e.Chinese, e.Pinyin)

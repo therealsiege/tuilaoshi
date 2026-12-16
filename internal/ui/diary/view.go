@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/charmbracelet/lipgloss"
+
 	"github.com/therealsiege/tuilaoshi/internal/camp"
 	"github.com/therealsiege/tuilaoshi/internal/ui"
 )
@@ -38,29 +40,51 @@ func (m Model) View() string {
 	if m.feedback != "" {
 		b.WriteString(m.muted(m.feedback))
 	}
-	if len(m.entries) > 0 {
-		b.WriteString("\n" + ui.SubtitleStyle.Render("  往日 Earlier entries") + "\n")
-		for i := len(m.entries) - 1; i >= max(len(m.entries)-shown, 0); i-- {
-			e := m.entries[i]
-			b.WriteString("  " + ui.MutedStyle.Render(fmt.Sprintf("%s · 第%d天", e.Date, e.Day)) + "\n")
-			width := 72
-			if m.width > 0 {
-				width = min(width, m.width-6)
-			}
-			for _, l := range ui.WrapDisplay(e.Text, width) {
-				b.WriteString("    " + ui.ChineseStyle.Render(l) + "\n")
-			}
-		}
-	}
+	var tail strings.Builder
 	if m.note != "" {
-		b.WriteString("\n" + ui.WarningStyle.Render(ui.WrapIndent(m.note, m.width)) + "\n")
+		tail.WriteString("\n" + ui.WarningStyle.Render(ui.WrapIndent(m.note, m.width)) + "\n")
 	}
 	help := "  esc back to camp"
 	if !m.written {
 		help = "  enter send · ctrl+space pinyin/English · esc back to camp"
 	}
-	b.WriteString("\n" + ui.HelpStyle.Render(help))
+	tail.WriteString("\n" + ui.HelpStyle.Render(help))
+	b.WriteString(m.earlier(lipgloss.Height(b.String()) - 1 + lipgloss.Height(tail.String())))
+	b.WriteString(tail.String())
 	return b.String()
+}
+
+// earlier renders the last few entries, newest first, in the rows the
+// window has left after used rows of the rest of the screen; an entry that
+// doesn't fit whole is left off, along with the older ones.
+func (m Model) earlier(used int) string {
+	if len(m.entries) == 0 {
+		return ""
+	}
+	left := -1 // no height yet: show them all
+	if m.height > 0 {
+		left = m.height - used - 2 // the blank row and the heading
+	}
+	width := 72
+	if m.width > 0 {
+		width = min(width, m.width-6)
+	}
+	var rows []string
+	for i := len(m.entries) - 1; i >= max(len(m.entries)-shown, 0); i-- {
+		e := m.entries[i]
+		entry := []string{"  " + ui.MutedStyle.Render(fmt.Sprintf("%s · 第%d天", e.Date, e.Day))}
+		for _, l := range ui.WrapDisplay(e.Text, width) {
+			entry = append(entry, "    "+ui.ChineseStyle.Render(l))
+		}
+		if left >= 0 && len(rows)+len(entry) > left {
+			break
+		}
+		rows = append(rows, entry...)
+	}
+	if len(rows) == 0 {
+		return ""
+	}
+	return "\n" + ui.SubtitleStyle.Render("  往日 Earlier entries") + "\n" + strings.Join(rows, "\n") + "\n"
 }
 
 // muted renders English dimmed, two spaces in, wrapped to the window.

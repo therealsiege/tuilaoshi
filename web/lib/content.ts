@@ -49,8 +49,8 @@ export interface ContentKind {
 export function contentKind(path: string): ContentKind | null {
   if (path.length > MAX_PATH || !PATH.test(path) || path.startsWith("manifest/")) return null;
   const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
-  if (ext in TEXT) return { contentType: TEXT[ext], text: true };
-  if (ext in BINARY) return { contentType: BINARY[ext], text: false };
+  if (Object.hasOwn(TEXT, ext)) return { contentType: TEXT[ext], text: true };
+  if (Object.hasOwn(BINARY, ext)) return { contentType: BINARY[ext], text: false };
   return null;
 }
 
@@ -77,11 +77,12 @@ export function blobPathFor(hash: string, path: string): string {
   return `content/${hash}.${path.slice(path.lastIndexOf(".") + 1).toLowerCase()}`;
 }
 
-// decodeText reads an upload as UTF-8 text, refusing anything else.
+// decodeText reads an upload as UTF-8 text, refusing anything else. A
+// byte-order mark is kept: the file's hash and size count it.
 export function decodeText(path: string, data: Uint8Array): string {
   let text: string;
   try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(data);
+    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(data);
   } catch {
     throw new HttpError(400, `"${path}" is not UTF-8 text`);
   }

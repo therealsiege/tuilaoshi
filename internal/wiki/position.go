@@ -30,6 +30,20 @@ func (s *Store) SetPlace(p Place) error {
 	return s.writeJourney(rec)
 }
 
+// SetPlaceWithTrail saves where the pilgrim stands and the journey's trail
+// state in one write, so neither is kept without the other.
+func (s *Store) SetPlaceWithTrail(p Place, trail any) error {
+	rec, err := s.readJourney()
+	if err != nil {
+		return err
+	}
+	rec.Region, rec.X, rec.Y = p.Region, p.X, p.Y
+	if err := rec.Trail.Encode(trail); err != nil {
+		return fmt.Errorf("encode trail: %w", err)
+	}
+	return s.writeJourney(rec)
+}
+
 // SetWounds saves the HP lost, leaving the place as it is.
 func (s *Store) SetWounds(wounds int) error {
 	rec, err := s.readJourney()
@@ -37,6 +51,18 @@ func (s *Store) SetWounds(wounds int) error {
 		return err
 	}
 	rec.Wounds = max(wounds, 0)
+	return s.writeJourney(rec)
+}
+
+// SetPlaceAndWounds saves where the pilgrim stands and the HP lost, p's
+// Wounds, in one write, so neither is kept without the other.
+func (s *Store) SetPlaceAndWounds(p Place) error {
+	rec, err := s.readJourney()
+	if err != nil {
+		return err
+	}
+	rec.Region, rec.X, rec.Y = p.Region, p.X, p.Y
+	rec.Wounds = max(p.Wounds, 0)
 	return s.writeJourney(rec)
 }
 

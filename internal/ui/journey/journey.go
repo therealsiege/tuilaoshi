@@ -204,11 +204,11 @@ func (m Model) renderJourney() string {
 	b.WriteString("\n")
 
 	// Progress summary
-	progressText := fmt.Sprintf("  %.0f%% of the 81 tribulations cleared  \u00b7  %d/%d characters mastered",
+	progressText := fmt.Sprintf("%.0f%% of the 81 tribulations cleared  \u00b7  %d/%d characters mastered",
 		m.state.Progress.Percent,
 		m.state.Progress.Mastered,
 		m.state.Progress.TotalChars)
-	b.WriteString(ui.MutedStyle.Render(progressText))
+	b.WriteString(ui.MutedStyle.Render(ui.WrapIndent(progressText, m.width)))
 	b.WriteString("\n\n")
 
 	b.WriteString(m.tabFooter())

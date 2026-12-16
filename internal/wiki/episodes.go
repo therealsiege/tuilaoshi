@@ -160,14 +160,25 @@ func readMeta(data []byte) (title, course string) {
 }
 
 // matchPinyin gives each line the pinyin cue that starts with it (the
-// pinyin file is timed with the dialogue, cue for cue).
+// pinyin file is timed with the dialogue, cue for cue). A cue holding two
+// speakers' lines gives each its own line of pinyin when the counts match;
+// otherwise the cue's pinyin goes, joined, to the first.
 func matchPinyin(lines []model.DialogueLine, cues []cue) {
 	for _, c := range cues {
+		var same []int // lines of this cue still without pinyin
 		for i := range lines {
 			if lines[i].Start == c.start && lines[i].Pinyin == "" {
-				lines[i].Pinyin = strings.Join(c.lines, " ")
-				break
+				same = append(same, i)
 			}
+		}
+		switch {
+		case len(same) == 0:
+		case len(same) > 1 && len(same) == len(c.lines):
+			for k, i := range same {
+				lines[i].Pinyin = c.lines[k]
+			}
+		default:
+			lines[same[0]].Pinyin = strings.Join(c.lines, " ")
 		}
 	}
 }
@@ -354,9 +365,14 @@ func ParseSubtitles(name string, data []byte) model.Episode {
 
 // matchEnglish gives each English subtitle to the Chinese line it overlaps
 // most in time (the two files are timed separately), or the nearest line.
+// A line a bilingual subtitle already translated keeps its own English.
 func matchEnglish(lines []model.DialogueLine, english []cue) {
 	if len(lines) == 0 {
 		return
+	}
+	own := make([]bool, len(lines))
+	for i, l := range lines {
+		own[i] = l.English != ""
 	}
 	for _, en := range english {
 		text := strings.Join(en.lines, " ")
@@ -373,9 +389,11 @@ func matchEnglish(lines []model.DialogueLine, english []cue) {
 		if bestScore < -2*time.Second {
 			continue // nothing near it
 		}
-		if lines[best].English == "" {
+		switch {
+		case own[best]: // its own cue translated it
+		case lines[best].English == "":
 			lines[best].English = text
-		} else {
+		default:
 			lines[best].English += " " + text
 		}
 	}

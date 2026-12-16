@@ -63,7 +63,7 @@ func (m Model) View() string {
 			if m.hushed() {
 				replay = ""
 			}
-			b.WriteString(ui.HelpStyle.Render("  enter submit · ctrl+space toggle input" + replay + " · esc back"))
+			b.WriteString(ui.HelpStyle.Render(ui.WrapIndent("enter submit · ctrl+space toggle input"+replay+" · esc back", m.width)))
 		}
 
 	case stateEval:
@@ -123,7 +123,7 @@ func (m Model) View() string {
 			ui.DiffEasyStyle.Render("[4] Easy"),
 		)
 		b.WriteString("\n")
-		b.WriteString(ui.HelpStyle.Render("  1-4 rate · enter default (Good) · esc back"))
+		b.WriteString(ui.HelpStyle.Render(m.result.EnterHelp()))
 
 	case stateFeedback:
 		// Transitional state, same as difficulty

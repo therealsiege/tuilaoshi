@@ -69,7 +69,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 // act buys the selected item, or puts it on or takes it off once owned.
 func (m Model) act() Model {
 	note, isErr, coins := rules.Act(m.store, m.shelf, m.items[m.cursor])
-	if !isErr {
+	if !isErr || coins { // paid even if putting it on then failed: show the purchase
 		m = m.Refresh()
 	}
 	if coins {

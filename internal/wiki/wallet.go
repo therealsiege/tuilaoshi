@@ -76,22 +76,17 @@ func (s *Store) payForSession(sess model.Session) error {
 	}
 	fresh := pay.Tongqian
 	tally(&study, &rec, today, sess.Type+"_right", fresh)
-	if study.DailyPaid != today {
-		// Write first so the stats below count this session.
-		if err := s.writeStudy(study); err != nil {
-			return err
-		}
-		if s.TodayStats().CardsReviewed >= DailyGoal {
-			pay.Tongqian += dailyBonus + min(s.Streak(), streakBonusCap)
-			study.DailyPaid = today
-		}
+	// The session's file is saved, so today's stats count it; the streak
+	// counts the shields just added.
+	if study.DailyPaid != today && s.TodayStats().CardsReviewed >= DailyGoal {
+		pay.Tongqian += dailyBonus + min(s.streak(study.Shielded), streakBonusCap)
+		study.DailyPaid = today
 	}
 	rec.Wounds = max(rec.Wounds-studyHeal*fresh, 0) // recall restores the pilgrim
 	rec.Coins.Tongqian += pay.Tongqian
-	if err := s.writeStudy(study); err != nil {
-		return err
-	}
-	return s.writeJourney(rec)
+	// What's paid and the purse are saved together, so a failed save leaves
+	// the coins still to pay.
+	return s.writeYAMLs(map[string]any{studyFile: study, s.journeyDoc(): rec})
 }
 
 // Spend takes coins from the purse, or returns ErrCantAfford.

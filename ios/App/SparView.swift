@@ -164,7 +164,7 @@ struct DuelView: View {
             duel = try await ask(claude)
             answer = ""
             if duel.last.text != before { Speaker.chinese(duel.last.text) }
-            if duel.over { (duel.won ? Cue.coins : Cue.wrong).play() }
+            if duel.over { (duel.won ? Cue.victory : Cue.defeat).play() }
         } catch {
             let message = error.localizedDescription
             trouble = message.contains("four characters") ? "A 成语 here has four characters." : ClaudeTrouble.explain(message: message)

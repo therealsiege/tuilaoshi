@@ -49,11 +49,11 @@ func (m Model) View() string {
 	if m.note != "" {
 		b.WriteString(ui.WarningStyle.Render(ui.WrapIndent(m.note, m.width)) + "\n")
 	}
-	footer := "  ? help · esc back on the road · T journeys · q quit"
+	footer := []string{"? help", "esc back on the road", "T journeys", "q quit"}
 	if m.tts != nil && m.tts.Available() && !m.compact() {
-		footer += " · audio on (" + m.tts.ChineseVoice().Name + " / " + m.tts.EnglishVoice().Name + ")"
+		footer = append(footer, "audio on ("+m.tts.ChineseVoice().Name+" / "+m.tts.EnglishVoice().Name+")")
 	}
-	b.WriteString(ui.MutedStyle.Render(footer))
+	b.WriteString(ui.MutedStyle.Render(pack(footer, m.width)))
 	return b.String()
 }
 
@@ -99,19 +99,7 @@ func (m Model) renderCompact() string {
 		week = append(week, fmt.Sprintf("心魔 %d/%d", m.missed, journey.InnerDemonWakes))
 	}
 	b.WriteString("  " + ui.MutedStyle.Render(strings.Join(week, " · ")) + "\n\n")
-	key, what := m.startHere()
-	startWidth := 76
-	if m.width > 0 {
-		startWidth = m.width - 22
-	}
-	for i, l := range ui.WrapDisplay(what, startWidth) {
-		if i == 0 {
-			b.WriteString("  " + ui.WarningStyle.Render("▶ Start here") + "   " + ui.ChineseStyle.Render(key) + "  " + l + "\n")
-		} else {
-			b.WriteString(strings.Repeat(" ", 20) + l + "\n")
-		}
-	}
-	b.WriteString("\n")
+	b.WriteString(m.renderStartHere() + "\n\n")
 	var keys []string
 	for _, g := range ui.DashboardMenu {
 		for _, it := range g.Items {
@@ -170,11 +158,17 @@ func (m Model) renderToday() string {
 
 // renderPurse shows the coins saved, and how far today is from the daily bonus.
 func (m Model) renderPurse() string {
-	purse := fmt.Sprintf("%s 铜钱 · %s 元宝", thousands(m.wallet.Tongqian), thousands(m.wallet.Yuanbao))
+	purse := "  " + ui.SubtitleStyle.Render("Purse") + "  " +
+		ui.WarningStyle.Render(fmt.Sprintf("%s 铜钱 · %s 元宝", thousands(m.wallet.Tongqian), thousands(m.wallet.Yuanbao)))
 	if left := wiki.DailyGoal - m.daily.CardsReviewed; left > 0 {
-		purse += ui.MutedStyle.Render(fmt.Sprintf("   %d more %s today for the daily bonus", left, plural(left, "answer", "answers")))
+		bonus := fmt.Sprintf("%d more %s today for the daily bonus", left, plural(left, "answer", "answers"))
+		if m.width > 0 && lipgloss.Width(purse)+3+lipgloss.Width(bonus) > m.width {
+			purse += "\n" + ui.MutedStyle.Render(hang(bonus, 9, m.width)) // under the coins
+		} else {
+			purse += ui.MutedStyle.Render("   " + bonus)
+		}
 	}
-	return "  " + ui.SubtitleStyle.Render("Purse") + "  " + ui.WarningStyle.Render(purse) + "\n" + m.renderBounties()
+	return purse + "\n" + m.renderBounties()
 }
 
 // renderBounties lists today's bounties with progress, one per line.
@@ -189,7 +183,20 @@ func (m Model) renderBounties() string {
 		if bt.Done {
 			status = ui.SuccessStyle.Render("✓")
 		}
-		fmt.Fprintf(&b, "  %s  %s %s %s\n", label, status, bt.Text, ui.MutedStyle.Render(fmt.Sprintf("+%d 铜钱", bt.Pay)))
+		// The text hangs under itself, the pay kept whole at its end.
+		indent := 12 + lipgloss.Width(status) + 1
+		pay := fmt.Sprintf("+%d 铜钱", bt.Pay)
+		lines := []string{bt.Text}
+		room := m.width - indent - 1
+		if m.width > 0 {
+			lines = ui.WrapDisplay(bt.Text, max(room, 16))
+		}
+		if last := lines[len(lines)-1]; m.width <= 0 || lipgloss.Width(last)+1+lipgloss.Width(pay) <= room {
+			lines[len(lines)-1] = last + " " + ui.MutedStyle.Render(pay)
+		} else {
+			lines = append(lines, ui.MutedStyle.Render(pay))
+		}
+		fmt.Fprintf(&b, "  %s  %s %s\n", label, status, strings.Join(lines, "\n"+strings.Repeat(" ", indent)))
 	}
 	note := "all three earn a streak shield"
 	if m.shields > 0 {
@@ -215,11 +222,35 @@ func (m Model) renderTerm() string {
 	if starts {
 		name = "今日" + t.Name
 	}
-	line := "\n  " + ui.SubtitleStyle.Render("节气") + "      " + ui.ChineseStyle.Render(name) + " " + t.English + " " + ui.MutedStyle.Render(t.Text)
+	rest := t.Text
 	if w := weatherNote[t.Weather]; w != "" {
-		line += ui.MutedStyle.Render(" · " + w)
+		rest += " · " + w
 	}
-	return line
+	// The name and English lead the first line; a word as wide stands in
+	// for them while the rest wraps, muted, under the indent.
+	head := ui.ChineseStyle.Render(name) + " " + t.English
+	stand := strings.Repeat("x", lipgloss.Width(head))
+	lines := m.wrapUnder(stand+" "+rest, termIndent)
+	first := strings.TrimPrefix(lines[0], stand)
+	out := "\n  " + ui.SubtitleStyle.Render("节气") + "      " + head + ui.MutedStyle.Render(first)
+	for _, l := range lines[1:] {
+		out += "\n" + strings.Repeat(" ", termIndent) + ui.MutedStyle.Render(l)
+	}
+	return out
+}
+
+// termIndent is where the solar term's text starts: two spaces, 节气 and
+// six spaces.
+const termIndent = 12
+
+// wrapUnder wraps text to the room left in the window after indent
+// columns, or to 76 columns in a window of unknown width.
+func (m Model) wrapUnder(text string, indent int) []string {
+	width := 76
+	if m.width > 0 {
+		width = max(m.width-indent-2, 10)
+	}
+	return ui.WrapDisplay(text, width)
 }
 
 // renderFestival names the festival on today, or counts down to the next.
@@ -252,10 +283,16 @@ const firstCheckDue = 500
 
 // renderStartHere suggests one next step: the level check for a new
 // learner facing a big backlog, due reviews, then the open journey stage,
-// then reading.
+// then reading. A long step wraps under its first word.
 func (m Model) renderStartHere() string {
 	key, what := m.startHere()
-	return "  " + ui.WarningStyle.Render("▶ Start here") + "   " + ui.ChineseStyle.Render(key) + "  " + what
+	lead := "  " + ui.WarningStyle.Render("▶ Start here") + "   " + ui.ChineseStyle.Render(key) + "  "
+	indent := lipgloss.Width(lead)
+	lines := m.wrapUnder(what, indent)
+	for i := 1; i < len(lines); i++ {
+		lines[i] = strings.Repeat(" ", indent) + lines[i]
+	}
+	return lead + strings.Join(lines, "\n")
 }
 
 // startHere is the one next step: its key and what it does.
@@ -306,16 +343,20 @@ func (m Model) renderJourney() string {
 		line += fmt.Sprintf(" · %s XP", thousands(m.xp))
 	}
 	if s := st.Stage; s != nil {
-		next := fmt.Sprintf("\n  %s %s %s", ui.MutedStyle.Render("Next:"), s.Opponent.Name, s.Opponent.English)
+		next := fmt.Sprintf("  %s %s %s", ui.MutedStyle.Render("Next:"), s.Opponent.Name, s.Opponent.English)
+		style, why := ui.MutedStyle, "("+journey.NeedText(*s, st.Counts)+")"
 		if s.Status == journey.StageOpen {
-			next += ui.WarningStyle.Render(" (ready: walk to its red ! on the road)")
-		} else {
-			next += ui.MutedStyle.Render(" (" + journey.NeedText(*s, st.Counts) + ")")
+			style, why = ui.WarningStyle, "(ready: walk to its red ! on the road)"
 		}
-		line += next
+		if m.width > 0 && lipgloss.Width(next)+1+lipgloss.Width(why) > m.width {
+			next += "\n" + style.Render(hang(why, 8, m.width)) // under the name
+		} else {
+			next += " " + style.Render(why)
+		}
+		line += "\n" + next
 	}
 	if d := journey.RandomDialogue("idle", st.Rank.Current); d != nil {
-		line += "\n  " + ui.MutedStyle.Render(d.Speaker+"："+d.Line)
+		line += "\n" + ui.MutedStyle.Render(hang(d.Speaker+"："+d.Line, 2, m.width))
 	}
 	return line + "\n"
 }
@@ -334,4 +375,33 @@ func plural(n int, one, many string) string {
 		return one
 	}
 	return many
+}
+
+// hang wraps text to the window, indent spaces in on every line; a window
+// of unknown width isn't wrapped.
+func hang(text string, indent, width int) string {
+	pad := strings.Repeat(" ", indent)
+	if width <= 0 {
+		return pad + text
+	}
+	return pad + strings.Join(ui.WrapDisplay(text, max(width-indent-1, 16)), "\n"+pad)
+}
+
+// pack joins keys with " · ", two spaces in, starting a new line before a
+// key that would run past the window.
+func pack(keys []string, width int) string {
+	var lines []string
+	line := ""
+	for _, k := range keys {
+		next := k
+		if line != "" {
+			next = line + " · " + k
+		}
+		if line != "" && width > 0 && lipgloss.Width("  "+next) > width {
+			lines = append(lines, "  "+line)
+			next = k
+		}
+		line = next
+	}
+	return strings.Join(append(lines, "  "+line), "\n")
 }

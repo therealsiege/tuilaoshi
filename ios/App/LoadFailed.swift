@@ -41,15 +41,35 @@ struct LoadNote: View {
 }
 
 /// Reads a UI test makes fail, by the type they return
-/// (-fail-load ProgressReport,SpiderWeb), in Debug builds only.
+/// (-fail-load ProgressReport,SpiderWeb), in Debug builds only. Type@n
+/// lets the first n-1 reads of that type through and fails the rest
+/// (ShrineShelf@2: the shrine opens, then a purchase fails).
 enum LoadHooks {
-    static let failing: Set<String> = {
+    private static let named: [String] = {
         #if DEBUG
         let args = ProcessInfo.processInfo.arguments
         if let i = args.firstIndex(of: "-fail-load"), i + 1 < args.count {
-            return Set(args[i + 1].split(separator: ",").map(String.init))
+            return args[i + 1].split(separator: ",").map(String.init)
         }
         #endif
         return []
     }()
+
+    static let failing: Set<String> = Set(named.filter { !$0.contains("@") })
+
+    private static let failingFrom: [String: Int] = Dictionary(named.compactMap { n in
+        let parts = n.split(separator: "@")
+        guard parts.count == 2, let from = Int(parts[1]) else { return nil }
+        return (String(parts[0]), from)
+    }, uniquingKeysWith: min)
+
+    @MainActor private static var reads: [String: Int] = [:]
+
+    /// Whether this read of type should fail.
+    @MainActor static func fails(_ type: String) -> Bool {
+        if failing.contains(type) { return true }
+        guard let from = failingFrom[type] else { return false }
+        reads[type, default: 0] += 1
+        return reads[type, default: 0] >= from
+    }
 }

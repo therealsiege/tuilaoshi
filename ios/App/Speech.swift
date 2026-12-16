@@ -1,5 +1,4 @@
 import AVFoundation
-import AudioToolbox
 import Speech
 import SwiftUI
 import TuiLaoShiCore
@@ -31,19 +30,6 @@ enum Speaker {
         u.rate = AVSpeechUtteranceDefaultSpeechRate * 0.9
         synth.stopSpeaking(at: .immediate)
         synth.speak(u)
-    }
-}
-
-/// Short cues for game events, with the phone's own system sounds, as the
-/// Mac uses its system sounds (internal/audio/sfx.go). Silent when cues are off.
-enum Cue: SystemSoundID {
-    case right = 1057
-    case wrong = 1053
-    case coins = 1103
-    case levelUp = 1025
-
-    @MainActor func play() {
-        if SoundSettings.cues { AudioServicesPlaySystemSound(rawValue) }
     }
 }
 

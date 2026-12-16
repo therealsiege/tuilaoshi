@@ -34,6 +34,16 @@ func (m Model) hear() tea.Cmd {
 	return ui.SpeakCmd(m.tts, text, "zh")
 }
 
+// readsAloud reports whether the screen's ctrl+r goes through hear, so a
+// failed speech is the app's to tell (#751).
+func readsAloud(v ui.View) bool {
+	switch v {
+	case ui.ViewMap, ui.ViewWorld, ui.ViewFestival, ui.ViewDiary, ui.ViewDashboard, ui.ViewReading:
+		return true
+	}
+	return false
+}
+
 // ownsEsc reports whether the screen uses esc itself (closing what is open
 // on it), so esc doesn't go back to camp.
 func (m Model) ownsEsc() bool {

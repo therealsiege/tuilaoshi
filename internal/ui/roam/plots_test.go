@@ -1,6 +1,7 @@
 package roam
 
 import (
+	"errors"
 	"math/rand"
 	"strings"
 	"testing"
@@ -8,6 +9,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/therealsiege/tuilaoshi/internal/journey"
+	"github.com/therealsiege/tuilaoshi/internal/ui"
 	"github.com/therealsiege/tuilaoshi/internal/ui/uitest"
 )
 
@@ -132,5 +134,25 @@ func TestAChoiceThatCouldntBeSavedStaysOpen(t *testing.T) {
 	m, _ = m.Update(press("1"))
 	if m.event == nil || m.event.chose != -1 || m.loadErr == nil || m.trail.Food != food {
 		t.Errorf("event %+v, error %v, food %d was %d", m.event, m.loadErr, m.trail.Food, food)
+	}
+}
+
+// When the demons can't be spoken (no network, a refused key), their lines
+// aren't left hidden: they show, with why the voices failed (#742).
+func TestOverheardDemonsThatCantBeSpokenAreShown(t *testing.T) {
+	m := roadWith(t, 0, 0)
+	m = m.overhear(journey.Plots()[0], rand.New(rand.NewSource(2)))
+	m.plot.heard = true
+	m, _ = m.Update(ui.SpeechDoneMsg{Err: errors.New("fish audio: 402 payment required")})
+	out := m.View()
+	if !strings.Contains(out, m.plot.Lines[0].Text) {
+		t.Errorf("the lines stay hidden after the speech failed:\n%s", out)
+	}
+	if !strings.Contains(out, "402 payment required") {
+		t.Errorf("the failure isn't said:\n%s", out)
+	}
+	m, _ = m.Update(ui.SpeechDoneMsg{}) // a later line that was spoken changes nothing
+	if !strings.Contains(m.View(), m.plot.Lines[0].Text) {
+		t.Error("a later spoken line hid the lines again")
 	}
 }

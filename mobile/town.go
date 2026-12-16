@@ -62,11 +62,11 @@ func (c *Core) openTown(id string) (journey.Town, *visit, error) {
 
 // currentStage is the tribulation being worked on; 0 once all are cleared.
 func (c *Core) currentStage() (int, error) {
-	state, err := journey.Calculate(c.store)
-	if err != nil || state.Stage == nil {
+	s, err := journey.CurrentStageOf(c.store)
+	if err != nil || s == nil {
 		return 0, err
 	}
-	return state.Stage.Number, nil
+	return s.Number, nil
 }
 
 // ReachStage records tribulations 1 to n-1 cleared today, and enough

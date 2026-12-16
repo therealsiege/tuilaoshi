@@ -55,6 +55,20 @@ const PAGE = "---\ntype: vocabulary\n---\n# Test course\n\n| 词 | cí | word |\
 const AUDIO = new Uint8Array([0x49, 0x44, 0x33, 0x04, 0x00, 0xff, 0xfe, 0x01]);
 
 describe("content", () => {
+  it("gives text back byte for byte, its byte-order mark included", async () => {
+    const data = new TextEncoder().encode("\uFEFF1\r\n00:00:01,000 --> 00:00:02,000\r\n你好\r\n");
+    expect((await put("test-course/episodes/e1/zh.srt", data)).status).toBe(200);
+
+    const got = await get("test-course/episodes/e1/zh.srt");
+    const body = new Uint8Array(await got.arrayBuffer());
+    expect(got.headers.get("content-length")).toBe(String(body.byteLength));
+    expect(hex(body)).toBe(hex(data));
+  });
+
+  it("refuses an extension that only names a property of every object", () => {
+    expect(contentKind("test-course/notes.constructor")).toBeNull();
+  });
+
   it("stores text in the database and lists it with its hash", async () => {
     const res = await put("test-course/vocabulary/l01.md", PAGE);
     expect(res.status).toBe(200);

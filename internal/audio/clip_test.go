@@ -61,3 +61,47 @@ func TestANewClipStopsTheOneBefore(t *testing.T) {
 func TestStopClipWithNothingPlaying(t *testing.T) {
 	StopClip()
 }
+
+// Reading aloud while a line's clip plays stops the clip instead of
+// talking over it.
+func TestSpeechStopsAPlayingClip(t *testing.T) {
+	playing(t)
+	done := play()
+	time.Sleep(100 * time.Millisecond)
+	c, _ := slowSay(t)
+	if err := c.Speak("quick", "zh"); err != nil {
+		t.Fatal(err)
+	}
+	ended(t, done, "speech")
+	StopClip()
+}
+
+// Playing a line's clip while something is read aloud stops the speech.
+func TestAClipStopsSpeech(t *testing.T) {
+	c, started := slowSay(t)
+	said := make(chan error, 1)
+	go func() { said <- c.SpeakLines([]Line{{Text: "slow"}}) }()
+	for deadline := time.Now().Add(5 * time.Second); started() == ""; {
+		if time.Now().After(deadline) {
+			t.Fatal("the line never started")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	was := clipCommand
+	clipCommand = func(ctx context.Context, _ string, _, _ time.Duration) (*exec.Cmd, error) {
+		return exec.CommandContext(ctx, "true"), nil
+	}
+	t.Cleanup(func() { clipCommand = was })
+	if err := PlayClip("ep.mp3", 0, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-said:
+		if err != nil {
+			t.Errorf("being stopped is an error: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		c.Stop()
+		t.Fatal("the speech goes on over the clip")
+	}
+}
