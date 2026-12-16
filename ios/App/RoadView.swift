@@ -291,6 +291,7 @@ struct RoadView: View {
             }
             if o.collapsed == true, let day = o.day { banner = StepOutcome(blocked: day, at: o.pos) }
             if o.kind == "encounter", let s = o.soldier {
+                Cue.encounter.play()
                 queued.removeAll()
                 fighting = .encounter(s.name)
             } else if o.kind == "tribulation", o.fight == true {

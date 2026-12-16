@@ -211,7 +211,9 @@ type camp struct {
 	Yuanbao  int        `json:"yuanbao"`
 	Rank     string     `json:"rank"`
 	RankEN   string     `json:"rankEnglish"`
+	RankN    int        `json:"rankLevel"` // rises with the rank; a mastered word failed can lower it
 	Level    int        `json:"level"`
+	Bosses   int        `json:"bosses"` // bosses defeated
 	Learned  int        `json:"learned"`
 	Mastered int        `json:"mastered"`
 	Stage    *campStage `json:"stage,omitempty"`
@@ -257,9 +259,14 @@ func (c *Core) Camp() (string, error) {
 	term, _ := journey.TermOn(time.Now())
 	out := camp{
 		Due: len(due), NewLeft: today.Left, Waiting: today.Waiting, Streak: c.store.Streak(), Tongqian: purse.Tongqian, Yuanbao: purse.Yuanbao,
-		Rank: state.Rank.Name, RankEN: state.Rank.English, Level: state.Level.N,
+		Rank: state.Rank.Name, RankEN: state.Rank.English, RankN: state.Rank.Level, Level: state.Level.N,
 		Learned: state.Counts.Learned, Mastered: state.Counts.Mastered,
 		Party: []string{}, Term: term.Name, TermEN: term.English,
+	}
+	for _, b := range state.Bosses {
+		if b.Defeated {
+			out.Bosses++
+		}
 	}
 	for _, p := range journey.Party(cleared) {
 		if p.Unlocked {
