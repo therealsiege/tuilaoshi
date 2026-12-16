@@ -77,7 +77,7 @@ final class RoadScene: SKScene {
             pilgrim.size = CGSize(width: cell, height: cell)
         }
         world.addChild(pilgrim)
-        if let weather = Weather(terrain: map.region.terrain)?.emitter(over: full) {
+        if !Motion.reduced, let weather = Weather(terrain: map.region.terrain)?.emitter(over: full) {
             weather.zPosition = 20
             world.addChild(weather)
         }
@@ -109,7 +109,7 @@ final class RoadScene: SKScene {
         let hop = SKAction.sequence([.moveBy(x: 0, y: cell * 0.12, duration: 0.08), .moveBy(x: 0, y: -cell * 0.12, duration: 0.08)])
         let move = SKAction.move(to: to, duration: 0.16)
         move.timingMode = .easeOut
-        pilgrim.run(.group([move, hop]), withKey: "walk")
+        pilgrim.run(Motion.reduced ? move : .group([move, hop]), withKey: "walk")
         follow(animated: true)
     }
 
@@ -149,7 +149,7 @@ final class RoadScene: SKScene {
     /// A soldier leaps out: the ground shakes and the screen flashes red.
     func ambush() {
         let shake = SKAction.sequence((0..<6).map { i in .moveBy(x: i.isMultiple(of: 2) ? 6 : -6, y: 0, duration: 0.04) })
-        world.run(shake)
+        if !Motion.reduced { world.run(shake) }
         let flash = SKSpriteNode(color: UIColor(Theme.cinnabar), size: size)
         flash.position = .zero
         flash.zPosition = 50
@@ -212,6 +212,15 @@ struct PilgrimDisc: View {
     }
 }
 
+/// Whether the scenes keep still: the learner's Reduce Motion setting,
+/// which a test may set. Still scenes have no weather, shaking, hopping
+/// or breathing; a hit or a miss still flashes.
+@MainActor
+enum Motion {
+    static var reducedForTests: Bool?
+    static var reduced: Bool { reducedForTests ?? UIAccessibility.isReduceMotionEnabled }
+}
+
 /// The weather a region's terrain brings, drawn as particles made in code.
 enum Weather {
     case leaves, mist, embers, sand, dust, petals
@@ -231,7 +240,7 @@ enum Weather {
     /// An emitter over a map of the given size, already running.
     @MainActor func emitter(over full: CGSize) -> SKEmitterNode {
         let e = SKEmitterNode()
-        e.particleTexture = Self.dot
+        e.particleTexture = Self.dotTexture
         e.particleBlendMode = .alpha
         e.particleColorBlendFactor = 1
         e.particlePositionRange = CGVector(dx: full.width, dy: full.height)
@@ -271,7 +280,7 @@ enum Weather {
     }
 
     /// A soft round particle, drawn once.
-    @MainActor private static let dot: SKTexture = {
+    @MainActor static let dotTexture: SKTexture = {
         let size = CGSize(width: 16, height: 16)
         let image = UIGraphicsImageRenderer(size: size).image { ctx in
             let colours = [UIColor.white.cgColor, UIColor.white.withAlphaComponent(0).cgColor] as CFArray

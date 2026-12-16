@@ -1,8 +1,9 @@
 import PencilKit
+import SpriteKit
 import SwiftUI
 import UIKit
 
-/// A road battle, by the Mac's rules: the foe's portrait and HP, the
+/// A road battle, by the Mac's rules: the foe (BattleScene) and its HP, the
 /// pilgrim's, the question answered by how well the word is known (picked
 /// from four while learning, its pinyin typed once known, the character
 /// written against a boss: typed for now, handwriting comes later), the
@@ -30,6 +31,7 @@ struct BattleView: View {
     @State private var clip: URL?
     @State private var shownEntrance = false
     @State private var secondsLeft = 0
+    @State private var scene = BattleScene(size: CGSize(width: 360, height: 200))
     @FocusState private var typing: Bool
 
     var body: some View {
@@ -126,14 +128,18 @@ struct BattleView: View {
             if case .unmask = m, let bg = b.baigu {
                 turns += 1
                 (bg.phase == "right" ? Cue.right : Cue.wrong).play()
+                scene.strike(correct: bg.phase == "right", damage: nil)
             } else if m.answers || (m.lays && (b.last != before || b.result != nil)), let last = b.last {
                 turns += 1
                 (last.correct ? Cue.right : Cue.wrong).play()
+                scene.strike(correct: last.correct, damage: last.damage)
             }
             if let r = b.result, battle?.result == nil {
                 (r.won ? Cue.victory : Cue.defeat).play()
+                scene.end(won: r.won)
             } else if b.baigu?.phase == "won", battle?.baigu?.phase != "won" {
                 Cue.victory.play() // the White Bone Demon seen through
+                scene.end(won: true)
             }
             show(b)
         } catch {
@@ -150,7 +156,9 @@ struct BattleView: View {
             typed = ""
             drawing = PKDrawing()
             secondsLeft = b.question?.seconds ?? 0
+            scene.burn(secondsLeft > 0 ? 1 : nil)
         }
+        scene.show(b.foe, key: "\(b.fight) \(b.foe.name)", boss: b.boss)
         if b.boss, !shownEntrance {
             shownEntrance = true
             clip = CutScene.url(b.foe.name, "entrance")
@@ -163,6 +171,7 @@ struct BattleView: View {
     private func tick() {
         guard secondsLeft > 0, battle?.result == nil, !busy, !leaving, unsaved == nil else { return }
         secondsLeft -= 1
+        scene.burn(Double(secondsLeft) / Double(max(1, battle?.question?.seconds ?? 1)))
         if secondsLeft == 0 { Task { await move(.timeOut) } }
     }
 
@@ -225,25 +234,19 @@ struct BattleView: View {
     private func foe(_ b: Battle, hp: Bool = true) -> some View {
         VStack(spacing: 8) {
             ZStack(alignment: .topTrailing) {
-                Group {
-                    if let name = b.foe.portrait, let img = UIImage(named: name) {
-                        Image(uiImage: img).resizable().scaledToFit()
-                    } else {
-                        Text(String(b.foe.name.prefix(1))).font(.system(size: 72, weight: .bold)).foregroundStyle(.white)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.slate)
-                    }
-                }
-                .frame(width: 180, height: 180)
-                .clipShape(.rect(cornerRadius: 16))
-                .shadow(radius: 3)
-                .accessibilityLabel("Portrait of \(b.foe.english ?? b.foe.name)")
-                .accessibilityIdentifier("battle.portrait")
+                SpriteView(scene: scene, options: [.allowsTransparency])
+                    .frame(height: 200)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityAddTraits(.isImage)
+                    .accessibilityLabel("Portrait of \(b.foe.english ?? b.foe.name)")
+                    .accessibilityIdentifier("battle.portrait")
                 if b.combo > 1 {
                     Text("连击 ×\(b.combo)")
                         .font(.headline.monospacedDigit()).foregroundStyle(.white)
                         .padding(.horizontal, 10).padding(.vertical, 4)
                         .background(Theme.ochre, in: .capsule)
-                        .offset(x: 24, y: -8)
+                        .offset(y: -8)
                         .accessibilityIdentifier("battle.combo")
                 }
             }
