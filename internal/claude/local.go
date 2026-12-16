@@ -30,7 +30,8 @@ func (c *Client) IfReady() *Client {
 	return nil
 }
 
-// toneless maps pinyin vowels with tone marks to plain letters.
+// toneless maps pinyin vowels with tone marks to plain letters, and ü
+// (however typed) to v.
 var toneless = strings.NewReplacer(
 	"ā", "a", "á", "a", "ǎ", "a", "à", "a",
 	"ē", "e", "é", "e", "ě", "e", "è", "e",
@@ -38,6 +39,7 @@ var toneless = strings.NewReplacer(
 	"ō", "o", "ó", "o", "ǒ", "o", "ò", "o",
 	"ū", "u", "ú", "u", "ǔ", "u", "ù", "u",
 	"ǖ", "v", "ǘ", "v", "ǚ", "v", "ǜ", "v", "ü", "v",
+	"u:", "v", // nu:3, the CC-CEDICT spelling of nǚ (#884)
 )
 
 // plain lowercases text and keeps only its letters and characters, so
@@ -65,19 +67,47 @@ func bare(s string) string {
 	return s
 }
 
-// glosses splits a card's English into the meanings it lists: "book;
-// letter (to write)" gives "book", "letter", "to write", "letter (to write)".
+// glosses splits a card's English into the meanings it lists, at commas,
+// semicolons and slashes outside brackets, each also without its bracketed
+// parts: "book; letter (to write)" gives "book", "letter (to write)" and
+// "letter"; "(TV, radio) station (n)" gives it whole and "station" (#882).
 func glosses(english string) []string {
-	parts := strings.FieldsFunc(english, func(r rune) bool { return r == ',' || r == ';' || r == '/' })
+	depth := 0
+	parts := strings.FieldsFunc(english, func(r rune) bool {
+		switch r {
+		case '(':
+			depth++
+		case ')':
+			depth = max(depth-1, 0)
+		}
+		return depth == 0 && (r == ',' || r == ';' || r == '/')
+	})
 	var out []string
 	for _, p := range parts {
 		p = strings.TrimSpace(p)
 		out = append(out, p)
-		if i := strings.Index(p, "("); i > 0 {
-			out = append(out, strings.TrimSpace(p[:i]))
+		if s := unbracketed(p); s != "" && s != p {
+			out = append(out, s)
 		}
 	}
 	return out
+}
+
+// unbracketed is s without its bracketed parts, spaces squeezed.
+func unbracketed(s string) string {
+	var b strings.Builder
+	depth := 0
+	for _, r := range s {
+		switch {
+		case r == '(':
+			depth++
+		case r == ')':
+			depth = max(depth-1, 0)
+		case depth == 0:
+			b.WriteRune(r)
+		}
+	}
+	return strings.Join(strings.Fields(b.String()), " ")
 }
 
 // LocalGrade checks an answer against the card without Claude: a meaning

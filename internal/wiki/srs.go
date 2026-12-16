@@ -45,7 +45,11 @@ func updateSRS(card *model.Card, difficulty model.DrillDifficulty, now time.Time
 	card.LastReviewed = now
 
 	if useFSRS && mem != nil {
-		card.ReviewInterval = spread(min(mem.interval(), maxInterval), card.ID, now)
+		target, floor := min(mem.interval(), maxInterval), 0
+		if difficulty != model.DiffAgain && target >= card.ReviewInterval {
+			floor = card.ReviewInterval // a passing review it lengthens stays lengthened
+		}
+		card.ReviewInterval = spreadAbove(target, floor, card.ID, now)
 	} else {
 		card.ReviewInterval = classicInterval(card.ReviewInterval, difficulty, card.ID, now)
 	}
@@ -70,7 +74,14 @@ func classicInterval(interval int, difficulty model.DrillDifficulty, id string, 
 	if next <= interval {
 		next = interval + 1
 	}
-	return spread(min(next, maxInterval), id, now)
+	return spreadAbove(min(next, maxInterval), interval+1, id, now)
+}
+
+// spreadAbove spreads an interval but not below floor (nor above the
+// interval itself on its account): at the year's cap, a spread down would
+// shorten a passing review.
+func spreadAbove(interval, floor int, id string, now time.Time) int {
+	return max(spread(interval, id, now), min(floor, interval))
 }
 
 // spread moves a long interval by up to 5% either way, the same for a

@@ -62,3 +62,19 @@ func TestTheBestiaryMarksTheSelectionForScrolling(t *testing.T) {
 		t.Errorf("lines marked ▸: %q, want only %s's", marked, entries[15].Name)
 	}
 }
+
+// The details beside the list keep their two-space indent on every
+// wrapped line, not only the first (#721).
+func TestTheBestiarysWrappedDetailsKeepTheirIndent(t *testing.T) {
+	m := New(wiki.NewStore(t.TempDir()))
+	m.width = 80
+	for _, l := range strings.Split(m.renderBestiary(), "\n") {
+		_, right, ok := strings.Cut(l, "│")
+		if !ok || strings.TrimSpace(right) == "" {
+			continue
+		}
+		if !strings.HasPrefix(right, "   ") { // the separator's space, then two in
+			t.Errorf("a detail line out of its indent: %q", right)
+		}
+	}
+}

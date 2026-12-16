@@ -322,7 +322,8 @@ func (c *Core) GuessRiddle(id, guess string) (string, error) {
 // endRiddle finishes the open riddle, solved and paid or given up, and
 // shows its answer explained.
 func (c *Core) endRiddle(t journey.Town, v *visit, now time.Time, solved bool) (string, error) {
-	if err := town.FinishRiddle(c.store, t, now, solved); err != nil {
+	solved, err := town.FinishRiddle(c.store, t, now, solved)
+	if err != nil {
 		return "", err
 	}
 	r := *v.riddle

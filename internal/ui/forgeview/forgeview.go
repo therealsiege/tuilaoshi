@@ -123,7 +123,9 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	case stateResult:
 		if key.Matches(k, m.gkeys.Enter) || k.Type == tea.KeySpace {
 			if !m.round.Next() {
-				m = m.end()
+				if m = m.end(); m.loadErr != nil {
+					return m, nil // the round stays, for enter to save again
+				}
 				var cmd tea.Cmd
 				m, cmd = m.Refresh()
 				return m, cmd
@@ -156,9 +158,7 @@ func (m Model) pick(k tea.KeyMsg) Model {
 // end saves the session (paying for fresh recall) and the materials earned.
 func (m Model) end() Model {
 	m.saveErr = m.round.End(m.store, m.now())
-	if m.saveErr != nil {
-		m.loadErr = m.saveErr
-	}
+	m.loadErr = m.saveErr
 	return m
 }
 

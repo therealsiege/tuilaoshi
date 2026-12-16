@@ -11,7 +11,11 @@ struct TuiLaoShiApp: App {
     var body: some Scene {
         WindowGroup {
             NavigationStack {
-                CampView()
+                if ProcessInfo.processInfo.arguments.contains("-cut-off-sample") {
+                    CutOffSample()
+                } else {
+                    CampView()
+                }
             }
             .environment(engine)
             .environment(account)

@@ -170,8 +170,9 @@ func (c *Core) Step(dx, dy int) (_ string, err error) {
 	if err != nil {
 		return "", err
 	}
+	moved := false
 	defer func() {
-		if err != nil {
+		if err != nil && !moved {
 			c.walk = nil // a step not saved is forgotten: the next reads the road as saved
 		}
 	}()
@@ -179,6 +180,9 @@ func (c *Core) Step(dx, dy int) (_ string, err error) {
 	if err != nil {
 		return "", err
 	}
+	// The place is saved: a trail not saved after it is kept in hand, as
+	// on the Mac, for the next save to carry, so the step still counts.
+	moved = true
 	out := toStep(*w, o)
 	switch {
 	case o.Kind == road.Crossing:

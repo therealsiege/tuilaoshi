@@ -1,6 +1,7 @@
 package wiki
 
 import (
+	"database/sql"
 	"os"
 	"path/filepath"
 	"testing"
@@ -179,5 +180,101 @@ func TestExportThenImportOnAnotherMac(t *testing.T) {
 	var stability float64
 	if err := db.QueryRow(`SELECT stability FROM schedules WHERE card_id = ?`, book.ID).Scan(&stability); err != nil || stability == 0 {
 		t.Errorf("FSRS stability didn't travel: %v %v", stability, err)
+	}
+}
+
+// An import keeps a copy of what it replaces, even when the day's backup
+// was made before today's progress.
+func TestImportBacksUpWhatItReplaces(t *testing.T) {
+	s := NewStore(t.TempDir())
+	s.Progress = t.TempDir()
+	defer s.Close() //nolint:errcheck // test
+	db, err := s.progress()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.backupDaily(db, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	in := t.TempDir()
+	if err := os.WriteFile(filepath.Join(in, "k.yaml"), []byte("v: import\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.writeDoc("k.yaml", []byte("v: today\n")); err != nil {
+		t.Fatal(err)
+	}
+	for range keepBackups + 2 {
+		if err := s.Import(in); err != nil {
+			t.Fatal(err)
+		}
+		copies, err := filepath.Glob(filepath.Join(s.Progress, backupsDir, importBackup+"*.db"))
+		if err != nil || len(copies) == 0 || len(copies) > keepBackups {
+			t.Fatalf("copies = %v, %v", copies, err)
+		}
+	}
+	daily, err := filepath.Glob(filepath.Join(s.Progress, backupsDir, dailyBackup+"*.db"))
+	if err != nil || len(daily) != 1 {
+		t.Errorf("the day's backup should stay: %v, %v", daily, err)
+	}
+}
+
+func TestImportBackupHoldsTodaysProgress(t *testing.T) {
+	s := NewStore(t.TempDir())
+	s.Progress = t.TempDir()
+	defer s.Close() //nolint:errcheck // test
+	db, err := s.progress()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if err := s.backupDaily(db, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.writeDoc("k.yaml", []byte("v: today\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Import(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	copies, err := filepath.Glob(filepath.Join(s.Progress, backupsDir, importBackup+"*.db"))
+	if err != nil || len(copies) != 1 {
+		t.Fatalf("copies = %v, %v", copies, err)
+	}
+	kept, err := sql.Open("sqlite", copies[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer kept.Close() //nolint:errcheck // test
+	var body string
+	if err := kept.QueryRow(`SELECT body FROM docs WHERE name = 'k.yaml'`).Scan(&body); err != nil || body != "v: today\n" {
+		t.Errorf("the copy holds %q, %v", body, err)
+	}
+}
+
+// A copy cut short by a crash doesn't count as the day's backup.
+func TestPartBackupIsWrittenAgain(t *testing.T) {
+	s := NewStore(t.TempDir())
+	s.Progress = t.TempDir()
+	defer s.Close() //nolint:errcheck // test
+	db, err := s.progress()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	path := filepath.Join(s.Progress, backupsDir, dailyBackup+now.Format(dateFmt)+".db")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path+".part", []byte("half"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.backupDaily(db, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Error("no backup was made:", err)
+	}
+	if _, err := os.Stat(path + ".part"); !os.IsNotExist(err) {
+		t.Error("the part copy is still there:", err)
 	}
 }

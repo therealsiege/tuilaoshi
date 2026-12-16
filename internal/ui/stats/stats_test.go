@@ -176,7 +176,7 @@ func TestTheWeekIsLabelledByWeekday(t *testing.T) {
 	for i := range m.week {
 		m.week[i] = wiki.DailyStats{Date: time.Date(2026, 11, 28+i, 0, 0, 0, 0, time.UTC).Format(time.DateOnly), CardsReviewed: i}
 	}
-	if out := m.renderWeekActivity(); !strings.Contains(out, "Sa Su Mo Tu We Th Fr") {
+	if out := m.renderWeekActivity(); !strings.Contains(out, "Sa  Su  Mo  Tu  We  Th  Fr") {
 		t.Errorf("week activity:\n%s", out)
 	}
 }
@@ -226,6 +226,25 @@ func TestLearnedVocabularyWordsCountInProgress(t *testing.T) {
 	}
 	if out := uitest.Plain(strings.Join(m.renderKnownByLevel(), "\n")); !strings.Contains(out, "2/3") {
 		t.Errorf("known by level:\n%s", out)
+	}
+}
+
+// A day of 100 or more reviews keeps a space before the next day's count,
+// and each count starts under its own bar.
+func TestAWeekOfThreeDigitCountsStaysInColumns(t *testing.T) {
+	var m Model
+	for i := range m.week {
+		m.week[i] = wiki.DailyStats{Date: time.Date(2026, 11, 28+i, 0, 0, 0, 0, time.UTC).Format(time.DateOnly), CardsReviewed: 120 - i*10}
+	}
+	lines := strings.Split(m.renderWeekActivity(), "\n")
+	counts, top := lines[len(lines)-1], lines[2]
+	if !strings.Contains(counts, "120 110 100 90  80  70  60") {
+		t.Errorf("counts run together: %q", counts)
+	}
+	for i, r := range []rune(top) {
+		if r == '█' && []rune(counts)[i] == ' ' {
+			t.Errorf("a bar at column %d has no count under it:\n%s\n%s", i, top, counts)
+		}
 	}
 }
 

@@ -11,8 +11,12 @@ import (
 func TestTheSettingHoldsTheDifficulty(t *testing.T) {
 	store := testWiki(t, 0, 0)
 	for setting, want := range map[string]rpg.Difficulty{"adaptive": rpg.Normal, "gentler": rpg.Easier, "sterner": rpg.Harder} {
-		if d, _ := Difficulty(store, setting); d != want {
+		d, pct := Difficulty(store, setting)
+		if d != want {
 			t.Errorf("%s: %v, want %v", setting, d, want)
+		}
+		if pct != -1 { // no answers yet: no percentage to quote in the intro
+			t.Errorf("%s with no answers: %d%%, want none", setting, pct)
 		}
 	}
 	if g := Gauntlet(30, rpg.Harder, seeded()); len(g) != len(Gauntlet(30, rpg.Normal, seeded()))+1 {

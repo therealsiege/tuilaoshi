@@ -47,8 +47,14 @@ func (s *Store) WriteSession(sess model.Session) error {
 		return fmt.Errorf("create sessions dir: %w", err)
 	}
 
-	// Sessions started in the same second get their own files.
-	base := sess.StartedAt.Format("2006-01-02-150405")
+	// The file's name dates the session, and it counts on the day it ended,
+	// as its coins do: a screen left open overnight began the day before.
+	// Sessions ended in the same second get their own files.
+	at := sess.EndedAt
+	if at.IsZero() {
+		at = sess.StartedAt
+	}
+	base := at.Format("2006-01-02-150405")
 	path := filepath.Join(sessDir, base+".md")
 	for n := 2; ; n++ {
 		if _, err := os.Stat(path); os.IsNotExist(err) {
@@ -93,6 +99,7 @@ func (s *Store) WriteSession(sess model.Session) error {
 	if err := os.WriteFile(path, []byte(b.String()), 0644); err != nil {
 		return err
 	}
+	s.PagesChanged()
 	return s.payForSession(sess)
 }
 
@@ -193,15 +200,21 @@ func (s *Store) TodayStats() DailyStats {
 
 // Streak counts consecutive days (ending today or yesterday) with at least one session.
 func (s *Store) Streak() int {
+	j, err := s.readStudy()
+	if err != nil {
+		return s.streak(nil) // unreadable shields cover no days
+	}
+	return s.streak(j.Shielded)
+}
+
+// streak counts the streak with the days these shields cover as studied.
+func (s *Store) streak(shielded []string) int {
 	dates := make(map[string]bool)
 	for _, rec := range s.readSessions() {
 		dates[rec.Date] = true
 	}
-	// Days covered by a streak shield count as studied.
-	if j, err := s.readStudy(); err == nil {
-		for _, d := range j.Shielded {
-			dates[d] = true
-		}
+	for _, d := range shielded {
+		dates[d] = true
 	}
 
 	day := time.Now()
@@ -245,30 +258,36 @@ func (s *Store) TotalXP() int {
 	return total
 }
 
-// RecentAccuracy is the share of right answers, in percent, over about the
-// last n answers (whole sessions, newest first), and how many that was.
-func (s *Store) RecentAccuracy(n int) (pct, answered int) {
+// RecentAnswers counts the right answers over about the last n answers
+// (whole sessions, newest first), and how many that was.
+func (s *Store) RecentAnswers(n int) (right, answered int) {
 	recs := s.readSessions() // in file-name order, oldest first
 	correct := 0
 	for i := len(recs) - 1; i >= 0 && answered < n; i-- {
 		answered += recs[i].Answers
 		correct += recs[i].Correct
 	}
-	if answered == 0 {
-		return 0, 0
-	}
-	return correct * 100 / answered, answered
+	return correct, answered
 }
 
 // MissedSince lists the cards answered wrong on or after day from (each
 // once, most recent sessions last), for a boss made of the learner's own
 // mistakes.
 func (s *Store) MissedSince(from time.Time) []string {
-	start := from.Format(dateFmt)
+	return s.MissedBetween(from, time.Time{})
+}
+
+// MissedBetween is MissedSince up to, not including, day to; a zero to has
+// no end.
+func (s *Store) MissedBetween(from, to time.Time) []string {
+	start, end := from.Format(dateFmt), ""
+	if !to.IsZero() {
+		end = to.Format(dateFmt)
+	}
 	seen := map[string]bool{}
 	var out []string
 	for _, rec := range s.readSessions() {
-		if rec.Date < start {
+		if rec.Date < start || end != "" && rec.Date >= end {
 			continue
 		}
 		for _, id := range rec.Missed {

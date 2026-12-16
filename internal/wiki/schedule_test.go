@@ -193,7 +193,7 @@ func TestTotalXPSumsBattleSessions(t *testing.T) {
 		t.Errorf("TotalXP() = %d, want 65", got)
 	}
 
-	data, err := os.ReadFile(filepath.Join(store.Dir, "sessions", "2026-11-18-090000.md"))
+	data, err := os.ReadFile(filepath.Join(store.Dir, "sessions", "2026-11-18-090030.md")) // named by its end
 	if err != nil {
 		t.Fatal(err)
 	}

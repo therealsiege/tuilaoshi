@@ -70,8 +70,14 @@ func toForge(r *forge.Round, note string) (string, error) {
 }
 
 // newRound starts a round, asking Claude for missing parts, and says why
-// any characters were left out.
+// any characters were left out. The caller holds c.mu, which is let go
+// while Claude thinks, so leaving the forge and the rest of the game don't
+// wait; a second start waits its turn, and a round answered after the
+// forge was left doesn't open (its parts are kept for the next).
 func (c *Core) newRound(server, token string) (string, error) {
+	if c.forgeWaits != nil {
+		return "", errForgeWaits
+	}
 	var keep func(model.Card) bool
 	if c.forgeSample {
 		if err := c.store.SaveComponents(forgeSample); err != nil {
@@ -87,12 +93,26 @@ func (c *Core) newRound(server, token string) (string, error) {
 	if len(r.Missing) > 0 {
 		cl, err := viaServer(server, token)
 		if err == nil {
+			missing := append([]string(nil), r.Missing...)
+			c.forgeWaits = &r
+			c.mu.Unlock()
 			ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 			var parts map[string][]string
-			parts, err = cl.DecomposeCharacters(ctx, r.Missing)
+			parts, err = cl.DecomposeCharacters(ctx, missing)
 			cancel()
+			c.mu.Lock()
+			left := c.forgeWaits != &r
+			if !left {
+				c.forgeWaits = nil
+			}
 			if err == nil {
 				err = r.AddParts(c.store, parts)
+			}
+			if left {
+				if err != nil {
+					return "", err
+				}
+				return "", errForgeLeft
 			}
 		}
 		if err != nil {
@@ -104,14 +124,23 @@ func (c *Core) newRound(server, token string) (string, error) {
 	return toForge(c.forge, note)
 }
 
+var (
+	errForgeWaits = errors.New("wait for the round being made")
+	errForgeLeft  = errors.New("the forge was left while Claude thought")
+)
+
 // StartForge starts a round of the forge and returns it as JSON.
 func (c *Core) StartForge(server, token string) (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.forgeWaits != nil {
+		return "", errForgeWaits
+	}
 	if c.forge != nil {
 		if err := c.forge.End(c.store, time.Now()); err != nil {
 			return "", err
 		}
+		c.forge = nil
 	}
 	return c.newRound(server, token)
 }
@@ -153,6 +182,7 @@ func (c *Core) ForgeNext(server, token string) (string, error) {
 	if err := c.forge.End(c.store, time.Now()); err != nil {
 		return "", err
 	}
+	c.forge = nil
 	return c.newRound(server, token)
 }
 
@@ -162,7 +192,7 @@ func (c *Core) EndForge() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	r := c.forge
-	c.forge = nil
+	c.forge, c.forgeWaits = nil, nil // a round being made doesn't open
 	if r == nil {
 		return nil
 	}

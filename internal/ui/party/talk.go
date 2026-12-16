@@ -125,8 +125,13 @@ func (m Model) onReply(msg talkReplyMsg) Model {
 func (m Model) updateTalk(k tea.KeyMsg) (Model, tea.Cmd) {
 	switch {
 	case k.Type == tea.KeyEsc && !m.input.Composing():
+		err := m.talk.End(m.store, time.Now())
 		m.talk = nil
-		return m.Refresh(), nil
+		m = m.Refresh()
+		if err != nil {
+			m.note = "Could not save the bond: " + err.Error()
+		}
+		return m, nil
 	case k.Type == tea.KeyEnter && !m.input.Composing():
 		text := strings.TrimSpace(m.input.Value())
 		if text == "" || m.talk.waiting {

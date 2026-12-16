@@ -44,6 +44,7 @@ type Model struct {
 	keys   ui.GlobalKeys
 
 	currentView ui.View
+	spoken      error // a read-aloud (ctrl+r) that failed, said until the next key
 	showHelp    bool
 	width       int
 	height      int
@@ -99,7 +100,7 @@ func New(wikiDir string) (Model, error) {
 	if ui.Prefs, err = store.Settings(); err != nil {
 		return Model{}, err
 	}
-	store.Scheduler = ui.Prefs.Scheduler
+	store.SetScheduler(ui.Prefs.Scheduler)
 	// Build pinyin/character dictionary from wiki pages
 	dict := buildDict(pages)
 
@@ -139,6 +140,12 @@ func (m Model) Init() tea.Cmd {
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if s, ok := msg.(ui.SpeechDoneMsg); ok && readsAloud(m.currentView) {
+		m.spoken = s.Err // the screen gets it too (the road's overheard demons)
+	}
+	if _, ok := msg.(tea.KeyMsg); ok {
+		m.spoken = nil
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		return m.resize(msg.Width, msg.Height), nil
@@ -408,6 +415,9 @@ func (m Model) View() string {
 		content = m.assess.View()
 	default:
 		content = m.dashboard.View()
+	}
+	if m.spoken != nil {
+		content += "\n" + ui.WarningStyle.Render(ui.WrapIndent("Couldn't read it aloud: "+m.spoken.Error(), m.width))
 	}
 	content = fitToWindow(content, m.height)
 

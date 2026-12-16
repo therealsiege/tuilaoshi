@@ -28,7 +28,6 @@ func All() map[string]Decomposition {
 // decompositions maps single characters to their component breakdowns and
 // mnemonic stories. Entries are ordered roughly by frequency / HSK level.
 var decompositions = map[string]Decomposition{
-
 	// ── Semantic combinations ────────────────────────────────────────
 
 	"好": {
@@ -245,11 +244,11 @@ var decompositions = map[string]Decomposition{
 	"骂": {
 		Character: "骂",
 		Components: []Component{
-			{Part: "马", Meaning: "horse / ma", Position: "top"},
-			{Part: "马", Meaning: "horse / ma", Position: "top"},
-			{Part: "口", Meaning: "mouth", Position: "bottom"},
+			{Part: "口", Meaning: "mouth", Position: "top"},
+			{Part: "口", Meaning: "mouth", Position: "top"},
+			{Part: "马", Meaning: "horse / ma", Position: "bottom"},
 		},
-		Story: "Two horses above a mouth — imagine two horses screaming at each other: to SCOLD (ma).",
+		Story: "Two mouths shouting down at a horse — to SCOLD (ma). 马 gives the sound.",
 	},
 
 	// ── Body / nature / common objects ────────────────────────────────
@@ -833,9 +832,10 @@ var decompositions = map[string]Decomposition{
 		Character: "经",
 		Components: []Component{
 			{Part: "纟", Meaning: "silk/thread", Position: "left"},
-			{Part: "圣", Meaning: "holy", Position: "right"},
+			{Part: "又", Meaning: "hand", Position: "right"},
+			{Part: "工", Meaning: "work", Position: "right"},
 		},
-		Story: "The holy threads running through a loom — to PASS THROUGH, scripture, already (jing).",
+		Story: "A hand at work on the threads of a loom, the warp running all the way through — to PASS THROUGH, scripture, already (jing).",
 	},
 
 	// ── Movement / walking ───────────────────────────────────────────

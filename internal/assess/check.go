@@ -131,12 +131,16 @@ func (c *Check) Answer(i int) bool {
 }
 
 // Save writes a finished check's results to the assessment table in
-// overview.md and records that the check was taken.
+// overview.md and then records that the check was taken: results that
+// couldn't be written leave it untaken, so it's still suggested.
 func (c *Check) Save(store *wiki.Store, now time.Time) error {
 	date := now.Format("2006-01-02")
-	return errors.Join(store.UpdateSection(OverviewPage, OverviewSection, func(old string) string {
+	if err := store.UpdateSection(OverviewPage, OverviewSection, func(old string) string {
 		return UpdateSection(old, c.Results, date)
-	}), store.MarkAssessed(now))
+	}); err != nil {
+		return err
+	}
+	return store.MarkAssessed(now)
 }
 
 // Known are the character and vocabulary cards at or below the level each
@@ -157,11 +161,11 @@ func (c *Check) Known() []model.Card {
 }
 
 // SavedEstimate is the level check's estimate as saved in overview.md, for
-// a mock test sat on a later day; 0 with none.
+// a mock test sat on a later day; NoEstimate with none.
 func SavedEstimate(store *wiki.Store) int {
 	p, err := store.ReadPage(OverviewPage)
 	if err != nil {
-		return 0
+		return NoEstimate
 	}
 	return EstimateFromSection(PageSection(p.Body, OverviewSection))
 }

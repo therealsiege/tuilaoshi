@@ -244,8 +244,11 @@ func (s *Store) KeepPageReviews(now time.Time) (int, error) {
 		if introduced.IsZero() {
 			introduced = c.LastReviewed
 		}
+		// A page with no interval keeps one day, so its first review in the
+		// game logs a studied card's interval, not a new word's 0 (#889).
+		c.ReviewInterval = max(c.ReviewInterval, 1)
 		if c.NextReview.IsZero() {
-			c.NextReview = c.LastReviewed.AddDate(0, 0, max(c.ReviewInterval, 1))
+			c.NextReview = c.LastReviewed.AddDate(0, 0, c.ReviewInterval)
 		}
 		next := c.NextReview
 		if c.IsDue(now) { // by calendar day, as DueItems reads it

@@ -22,26 +22,46 @@ const (
 	harderAbove = 90
 )
 
-// DifficultyFor picks the difficulty for a recent accuracy.
-func DifficultyFor(pct, answered int) Difficulty {
+// DifficultyFor picks the difficulty for right answers out of the recent
+// answered, on the counts themselves: 29 of 32 is over 90%.
+func DifficultyFor(right, answered int) Difficulty {
 	switch {
 	case answered < minAnswers:
 		return Normal
-	case pct < easierBelow:
+	case right*100 < easierBelow*answered:
 		return Easier
-	case pct > harderAbove:
+	case right*100 > harderAbove*answered:
 		return Harder
 	}
 	return Normal
 }
 
+// Adapts reports whether that many recent answers are enough to set the
+// difficulty by.
+func Adapts(answered int) bool { return answered >= minAnswers }
+
+// Percent is right out of answered in whole percent, rounded down, or 0
+// when nothing was answered.
+func Percent(right, answered int) int {
+	if answered == 0 {
+		return 0
+	}
+	return right * 100 / answered
+}
+
 // Says describes the difficulty for the battle intro, or "" when normal.
+// pct is the recent percent right it was adapted to, or below 0 when the
+// learner's setting chose it.
 func (d Difficulty) Says(pct int) string {
+	why := fmt.Sprintf("Recent answers %d%% right", pct)
+	if pct < 0 {
+		why = map[Difficulty]string{Easier: "Gentler battles, as set", Harder: "Sterner battles, as set"}[d]
+	}
 	switch d {
 	case Easier:
-		return fmt.Sprintf("Recent answers %d%% right: recognition questions and an extra reveal (w)", pct)
+		return why + ": recognition questions and an extra reveal (w)"
 	case Harder:
-		return fmt.Sprintf("Recent answers %d%% right: more writing, listening and sentences, and a stronger gauntlet", pct)
+		return why + ": more writing, listening and sentences, and a stronger gauntlet"
 	}
 	return ""
 }

@@ -33,3 +33,19 @@ func TestRiddleForIsStableAndVaries(t *testing.T) {
 		t.Error("Solves")
 	}
 }
+
+// The 。 or ！ an input method adds after a character doesn't make a right
+// guess wrong (#883).
+func TestARiddleIgnoresTheInputMethodsFullStop(t *testing.T) {
+	r := Riddle{Answer: "告"}
+	for _, guess := range []string{"告。", "告！", "告!", " 告 。", "告　"} {
+		if !r.Solves(guess) {
+			t.Errorf("%q does not solve 告", guess)
+		}
+	}
+	for _, guess := range []string{"。", "吉。", "告诉"} {
+		if r.Solves(guess) {
+			t.Errorf("%q solves 告", guess)
+		}
+	}
+}

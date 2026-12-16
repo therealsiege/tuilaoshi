@@ -308,3 +308,34 @@ func TestASyncIntoAnotherRegionForgetsItsCrossingAndGate(t *testing.T) {
 		t.Errorf("gates passed after the sync: %v %v", gates, err)
 	}
 }
+
+// A rest, pace or rations change that couldn't be saved is forgotten, as an
+// unsaved step is: trying it again used to apply it twice (two days rested,
+// two days' food and water spent, the pace jumping steady to forced).
+func TestATrailChangeNotSavedIsForgotten(t *testing.T) {
+	c, _ := openRoad(t)
+	restore := failSaves(t, c)
+	if _, err := c.Rest(); err == nil {
+		t.Fatal("a rest that couldn't be saved said it was")
+	}
+	if _, err := c.NextPace(); err == nil {
+		t.Fatal("a pace that couldn't be saved said it was")
+	}
+	if _, err := c.NextRations(); err == nil {
+		t.Fatal("rations that couldn't be saved said they were")
+	}
+	if tr := must[trailState](t)(c.Trail()); tr.Day != 1 || tr.Food != journey.StartFood || tr.Pace != "steady" || tr.Rations != "filling" {
+		t.Errorf("the trail after changes not saved: %+v", tr)
+	}
+	restore()
+	tr := must[trailState](t)(c.Rest())
+	if tr.Day != 2 {
+		t.Errorf("rested again: day %d, want 2", tr.Day)
+	}
+	if tr = must[trailState](t)(c.NextPace()); tr.Pace != "brisk" {
+		t.Errorf("pace again: %q, want brisk", tr.Pace)
+	}
+	if tr = must[trailState](t)(c.NextRations()); tr.Rations != "meager" {
+		t.Errorf("rations again: %q, want meager", tr.Rations)
+	}
+}

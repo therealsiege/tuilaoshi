@@ -144,8 +144,8 @@ func TestAnIdiomDuelThroughTheServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	w, err := c.store.Wallet()
-	if err != nil || w.Tongqian != 20+1 {
-		t.Errorf("the win's copper and the fresh idiom's: %+v %v", w, err)
+	if err != nil || w.Tongqian != 20 {
+		t.Errorf("the win's copper alone, the hinted idiom none: %+v %v", w, err)
 	}
 }
 

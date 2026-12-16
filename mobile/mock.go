@@ -222,7 +222,7 @@ func (c *Core) mockAfter() (string, error) {
 		if ch := c.tests.check; ch != nil && ch.Done() {
 			estimate = assess.Estimate(ch.Results)
 		}
-		if estimate == 0 {
+		if estimate == assess.NoEstimate {
 			estimate = assess.SavedEstimate(c.store)
 		}
 		if rec, ok := s.Finish(estimate, time.Now()); ok {

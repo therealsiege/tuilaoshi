@@ -113,3 +113,30 @@ func TestALongHelpWrapsUnderItsIndent(t *testing.T) {
 		}
 	}
 }
+
+// A word the list doesn't offer (an old or hand-edited settings file) steps
+// to the first choice with → and the last with ←, as it would from either
+// end, instead of both landing on the first.
+func TestAnUnknownWordStepsToEitherEnd(t *testing.T) {
+	defer func(p wiki.Settings) { ui.Prefs = p }(ui.Prefs)
+	store := uitest.Wiki(t, nil)
+	for _, tt := range []struct {
+		key  tea.KeyType
+		want string
+	}{{tea.KeyRight, "adaptive"}, {tea.KeyLeft, "sterner"}} {
+		set, err := store.Settings()
+		if err != nil {
+			t.Fatal(err)
+		}
+		set.Difficulty = "brutal"
+		if err := store.SaveSettings(set); err != nil {
+			t.Fatal(err)
+		}
+		m := New(store).Refresh()
+		m.cursor = row(t, "Battles")
+		m, _ = m.Update(tea.KeyMsg{Type: tt.key})
+		if got, err := store.Settings(); err != nil || got.Difficulty != tt.want {
+			t.Errorf("brutal then %v saved %q (%v), want %q", tt.key, got.Difficulty, err, tt.want)
+		}
+	}
+}
