@@ -3,6 +3,8 @@ package forgeview
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -121,5 +123,34 @@ func TestALateLookupDoesntRestartTheRound(t *testing.T) {
 	m, _ = m.Update(first())
 	if m.round.Cur != 1 || m.state != stateForging {
 		t.Errorf("the late lookup restarted the round: cur %d, state %d", m.round.Cur, m.state)
+	}
+}
+
+// A round finished whose save fails stays on screen saying why, and enter
+// tries the save again, instead of a new round dropping it unsaved.
+func TestARoundWhoseSaveFailsIsKeptToTryAgain(t *testing.T) {
+	m := forgeWith(t)
+	sessions := filepath.Join(m.store.Dir, "sessions")
+	if err := os.WriteFile(sessions, []byte("not a folder"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for range m.round.Queue {
+		m = pickParts(m, parts[m.round.Card().Chinese])
+		m, _ = m.Update(enter) // forge
+		m, _ = m.Update(enter) // next, or the round's end
+	}
+	if m.SaveErr() == nil || !strings.Contains(m.View(), "Could not save the forge") {
+		t.Fatalf("the failed save isn't shown: err %v\n%s", m.SaveErr(), m.View())
+	}
+	if err := os.Remove(sessions); err != nil {
+		t.Fatal(err)
+	}
+	m, _ = m.Update(enter)
+	files, err := filepath.Glob(filepath.Join(sessions, "*.md"))
+	if err != nil || len(files) != 1 || m.SaveErr() != nil {
+		t.Errorf("tried again: %d sessions (%v), err %v", len(files), err, m.SaveErr())
+	}
+	if w, err := m.store.Wallet(); err != nil || w.Tongqian != 3 {
+		t.Errorf("purse %+v (%v); want the round's 3 paid", w, err)
 	}
 }

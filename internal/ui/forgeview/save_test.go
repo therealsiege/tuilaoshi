@@ -6,6 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/therealsiege/tuilaoshi/internal/ui"
 	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
 
@@ -43,15 +46,46 @@ func TestARoundThatCantBeSavedIsTriedAgain(t *testing.T) {
 	}
 	restore := failSaves(t, m.store)
 	m, _ = m.Update(enter)
-	if m.loadErr == nil || !strings.Contains(m.View(), "disk full") || len(m.round.Loot) != 3 {
-		t.Fatalf("a round that wasn't saved: err %v, loot %v\n%s", m.loadErr, m.round.Loot, m.View())
+	if m.saveErr == nil || !strings.Contains(m.View(), "disk full") || len(m.round.Loot) != 3 {
+		t.Fatalf("a round that wasn't saved: err %v, loot %v\n%s", m.saveErr, m.round.Loot, m.View())
 	}
 	restore()
 	m, _ = m.Update(enter)
-	if m.loadErr != nil {
-		t.Fatalf("tried again: %v", m.loadErr)
+	if m.saveErr != nil {
+		t.Fatalf("tried again: %v", m.saveErr)
 	}
 	if mats, err := m.store.Materials(); err != nil || len(mats) != 3 {
+		t.Errorf("materials after the retry: %v %v", mats, err)
+	}
+}
+
+// Leaving with esc when the save fails keeps the forge on screen saying why,
+// instead of going to camp with the characters struck unsaved; esc again
+// saves them and goes.
+func TestEscWhoseSaveFailsStaysToTryAgain(t *testing.T) {
+	m := forgeWith(t)
+	m = pickParts(m, parts[m.round.Card().Chinese])
+	m, _ = m.Update(enter) // forge the first character
+	restore := failSaves(t, m.store)
+	esc := tea.KeyMsg{Type: tea.KeyEsc}
+	m, cmd := m.Update(esc)
+	if cmd != nil {
+		if _, left := cmd().(ui.SwitchViewMsg); left {
+			t.Fatal("esc left the forge though its save failed")
+		}
+	}
+	if m.SaveErr() == nil || !strings.Contains(m.View(), "Could not save the forge") {
+		t.Fatalf("the failed save isn't shown: err %v\n%s", m.SaveErr(), m.View())
+	}
+	restore()
+	m, cmd = m.Update(esc)
+	if m.SaveErr() != nil || cmd == nil {
+		t.Fatalf("esc again: err %v, cmd %v", m.SaveErr(), cmd)
+	}
+	if msg, ok := cmd().(ui.SwitchViewMsg); !ok || msg.Target != ui.ViewDashboard {
+		t.Errorf("esc again went to %v, want camp", msg)
+	}
+	if mats, err := m.store.Materials(); err != nil || len(mats) != 1 {
 		t.Errorf("materials after the retry: %v %v", mats, err)
 	}
 }
