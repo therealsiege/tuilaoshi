@@ -33,6 +33,7 @@ func (s *Store) AddSentenceCard(w Word, sentence string, now time.Time) (bool, e
 	if err != nil {
 		return false, err
 	}
+	defer s.PagesChanged()
 	return true, os.WriteFile(path, []byte(page), 0644)
 }
 

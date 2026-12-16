@@ -117,6 +117,7 @@ struct ErrandState: Decodable, Sendable {
     let turnsLeft, reward: Int?
     let lines: [TalkLine]?
     let finished, over: Bool?
+    let unsaved: String? // what of the finished errand couldn't be saved
 }
 
 struct RumourState: Decodable, Sendable {

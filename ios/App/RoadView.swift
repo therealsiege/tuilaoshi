@@ -1,3 +1,4 @@
+import SpriteKit
 import SwiftUI
 import UIKit
 
@@ -58,8 +59,9 @@ extension StepOutcome {
 }
 
 /// The road: the region's tile map over its painting, where there is one,
-/// walked a cell at a time by tapping a neighbouring tile, swiping, or the
-/// direction pad. The camera keeps on the pilgrim. The trail's day and
+/// drawn by SpriteKit (RoadScene) and walked a cell at a time by tapping a
+/// neighbouring tile, swiping, or the direction pad. The camera keeps on
+/// the pilgrim. The trail's day and
 /// supplies run under the region's name; the day's events, demons
 /// overheard, the region's crossing and the grammar gate before its lair
 /// play as sheets (RoadSheets.swift). A soldier met on wild ground, or the
@@ -78,6 +80,7 @@ struct RoadView: View {
     @State private var sheet: RoadSheet?
     @State private var fighting: BattleStart?
     @State private var error: String?
+    @State private var scene = RoadScene(size: CGSize(width: 390, height: 400))
 
     /// Columns across the screen; the rest of the region scrolls in.
     private let across: CGFloat = 13
@@ -217,46 +220,24 @@ struct RoadView: View {
 
     // MARK: The map
 
-    /// The region's tiles over its painting, offset so the pilgrim stays in view.
+    /// The region drawn by SpriteKit, the camera on the pilgrim.
     private func board(_ map: RoadMap, cell: CGFloat, width: CGFloat) -> some View {
-        let full = CGFloat(map.width) * cell
-        let camera = min(0, max(width - full, width / 2 - (CGFloat(pos.x) + 0.5) * cell))
-        return ZStack(alignment: .topLeading) {
-            if let painting = UIImage(named: "map-\(map.region.id)") {
-                Image(uiImage: painting).resizable().opacity(0.8)
+        SpriteView(scene: scene, options: [.allowsTransparency])
+            .frame(width: width, height: CGFloat(map.height) * cell)
+            .onChange(of: Board(map: map, cell: cell, pos: pos), initial: true) { _, b in
+                scene.onStep = { walk($0, $1) }
+                scene.show(b.map, cell: b.cell, pos: b.pos)
             }
-            TileGrid(map: map, painted: UIImage(named: "map-\(map.region.id)") != nil)
-            pilgrim(cell)
-                .offset(x: CGFloat(pos.x) * cell, y: CGFloat(pos.y) * cell)
-        }
-        .frame(width: full, height: CGFloat(map.height) * cell)
-        .contentShape(Rectangle())
-        .onTapGesture(coordinateSpace: .local) { at in
-            let dx = Int(at.x / cell) - pos.x, dy = Int(at.y / cell) - pos.y
-            if abs(dx) + abs(dy) == 1 { walk(dx, dy) }
-        }
-        .offset(x: camera)
-        .animation(.easeOut(duration: 0.2), value: pos)
-        .frame(width: width, alignment: .leading)
-        .clipped()
-        .gesture(DragGesture(minimumDistance: 24).onEnded { g in
-            let t = g.translation
-            if abs(t.width) > abs(t.height) { walk(t.width > 0 ? 1 : -1, 0) } else { walk(0, t.height > 0 ? 1 : -1) }
-        })
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Map of \(map.region.english). Use the direction buttons to walk.")
-        .accessibilityIdentifier("road.map")
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Map of \(map.region.english). Use the direction buttons to walk.")
+            .accessibilityIdentifier("road.map")
     }
 
-    private func pilgrim(_ cell: CGFloat) -> some View {
-        Text("僧")
-            .font(.system(size: cell * 0.55, weight: .bold))
-            .foregroundStyle(.white)
-            .frame(width: cell * 0.86, height: cell * 0.86)
-            .background(Theme.jade, in: .circle)
-            .overlay(Circle().stroke(.white, lineWidth: 2))
-            .shadow(radius: 2)
-            .frame(width: cell, height: cell)
+    /// What the scene shows.
+    private struct Board: Equatable {
+        let map: RoadMap
+        let cell: CGFloat
+        let pos: RoadPoint
     }
 
     // MARK: Walking
@@ -291,7 +272,10 @@ struct RoadView: View {
             }
             if o.collapsed == true, let day = o.day { banner = StepOutcome(blocked: day, at: o.pos) }
             if o.kind == "encounter", let s = o.soldier {
+                Cue.encounter.play()
+                scene.ambush()
                 queued.removeAll()
+                try? await Task.sleep(for: .milliseconds(400)) // the ambush shows before the fight
                 fighting = .encounter(s.name)
             } else if o.kind == "tribulation", o.fight == true {
                 queued.removeAll()
@@ -388,8 +372,8 @@ struct RoadView: View {
 }
 
 /// The region's tiles in the app's colours, drawn faint over a painting
-/// where the region has one.
-private struct TileGrid: View {
+/// where the region has one; RoadScene draws it once into a texture.
+struct TileGrid: View {
     let map: RoadMap
     let painted: Bool
 

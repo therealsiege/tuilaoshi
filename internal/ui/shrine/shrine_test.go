@@ -1,6 +1,8 @@
 package shrine
 
 import (
+	"database/sql"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -8,6 +10,8 @@ import (
 
 	"github.com/therealsiege/tuilaoshi/internal/ui/uitest"
 	"github.com/therealsiege/tuilaoshi/internal/wiki"
+
+	_ "modernc.org/sqlite"
 )
 
 func shrineWith(t *testing.T, copper int) Model {
@@ -76,5 +80,29 @@ func TestCraftFromMaterials(t *testing.T) {
 	m, _ = m.Update(enter)
 	if m.noteErr || m.shelf.Kit.Worn["robe"] != "hide-vest" || m.shelf.Wallet.Tongqian != 80 {
 		t.Errorf("crafted: %q, worn %v, purse %+v", m.note, m.shelf.Kit.Worn, m.shelf.Wallet)
+	}
+}
+
+// Bought but not put on (the second save failed): the screen shows what
+// was spent and that the item is owned, not the old purse and its price,
+// as well as why it isn't worn (#744).
+func TestPaidButNotPutOnShowsThePurchase(t *testing.T) {
+	m := shrineWith(t, 100)
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(m.store.Dir, "progress.db")+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })                  //nolint:errcheck // test
+	for _, op := range []string{"INSERT", "UPDATE"} { // putting it on can't be saved
+		if _, err := db.Exec(`CREATE TRIGGER full_` + op + ` BEFORE ` + op + ` ON docs WHEN NEW.body LIKE '%weapon: peach-staff%' BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m, _ = pick(t, m, "peach-staff").Update(enter)
+	if !m.noteErr || !strings.Contains(m.note, "disk full") {
+		t.Errorf("note %q (err %v), want the failed save", m.note, m.noteErr)
+	}
+	if m.shelf.Wallet.Tongqian != 20 || !m.shelf.Owns("peach-staff") {
+		t.Errorf("the screen shows %d 铜钱, owns the staff %v; want 20 and owned", m.shelf.Wallet.Tongqian, m.shelf.Owns("peach-staff"))
 	}
 }

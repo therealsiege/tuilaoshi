@@ -9,6 +9,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/therealsiege/tuilaoshi/internal/journey"
+	"github.com/therealsiege/tuilaoshi/internal/ui/uitest"
 )
 
 // failSaves makes every save of the progress fail until the returned
@@ -43,8 +44,11 @@ func TestAGradedEntryThatCantBeSavedIsSavedOnEnter(t *testing.T) {
 	}
 	restore := failSaves(t, m.store.Dir)
 	m = write(t, m, "今天我们走了很远的路。")
-	if m.written || m.loadErr == nil || !strings.Contains(m.View(), "enter saves it again") {
-		t.Fatalf("an entry that wasn't saved: written %v, err %v\n%s", m.written, m.loadErr, m.View())
+	if m.written || m.saveErr == nil || !strings.Contains(m.View(), "enter saves it again") {
+		t.Fatalf("an entry that wasn't saved: written %v, err %v\n%s", m.written, m.saveErr, m.View())
+	}
+	if v := uitest.Plain(m.View()); !strings.Contains(v, "Could not save the entry: ") || strings.Contains(v, "Could not read") {
+		t.Errorf("a failed save reads as a failed read:\n%s", v)
 	}
 	if entries, err := m.store.Diary(); err != nil || len(entries) != 0 {
 		t.Fatalf("entries %+v %v", entries, err)
@@ -52,8 +56,8 @@ func TestAGradedEntryThatCantBeSavedIsSavedOnEnter(t *testing.T) {
 	restore()
 	m.grader = nil // no second grade
 	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	if cmd != nil || !m.written || m.loadErr != nil {
-		t.Fatalf("enter didn't save the graded entry: written %v, err %v, cmd %v", m.written, m.loadErr, cmd != nil)
+	if cmd != nil || !m.written || m.saveErr != nil {
+		t.Fatalf("enter didn't save the graded entry: written %v, err %v, cmd %v", m.written, m.saveErr, cmd != nil)
 	}
 	entries, err := m.store.Diary()
 	if err != nil || len(entries) != 1 || entries[0].Score != 2 || entries[0].Text != "今天我们走了很远的路。" {

@@ -97,7 +97,7 @@ func (m Model) baiguLines(gaps, both bool) string {
 	if gaps {
 		sep = "\n\n"
 	}
-	return strings.Join(parts, sep) + "\n" + ui.HelpStyle.Render(m.baiguHelp(both)) // the help's margin is its gap
+	return strings.Join(parts, sep) + "\n" + m.help(m.baiguHelp(both)) // the help's margin is its gap
 }
 
 // baiguQuestion is the round's question with its English, on one line
@@ -200,7 +200,7 @@ func (m Model) viewBaiguWon() string {
 	if m.saveErr != nil {
 		b.WriteString(ui.ErrorStyle.Render(ui.WrapIndent("Could not save: "+m.saveErr.Error(), m.width)) + "\n")
 	}
-	b.WriteString(ui.HelpStyle.Render("  enter/space continue"))
+	b.WriteString(m.help("  enter/space continue"))
 	return b.String()
 }
 

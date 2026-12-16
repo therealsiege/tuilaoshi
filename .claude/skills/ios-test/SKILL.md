@@ -59,8 +59,17 @@ UI tests set `app.launchArguments`; every test starts with
 | `-open-tribulation` | opens the tribulation at camp (BaiguView.swift) |
 | `-forge-sample` | the forge with sample items (Party.swift) |
 | `-signed-out` | starts signed out of the server (Account) |
+| `-cut-off-sample` | a fixture screen for the cut-off check (CutOffSample.swift) |
 
 `grep -rn 'arguments.contains' ios/App` lists the current set.
+
+## Cut-off buttons (large text)
+
+`isHittable` passes a button whose label reads "A…" or that hangs off a
+sheet or the screen. Assert `XCTAssertNil(button.cutOff(in: app))`
+(ios/UITests/CutOff.swift): the frame must lie inside the window, and the
+text Vision reads in it must spell the whole label. Large text:
+`-UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL`.
 
 ## Time zones
 

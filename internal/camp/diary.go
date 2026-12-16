@@ -32,7 +32,7 @@ func DiaryTask(day int) string {
 type Grader func(ctx context.Context, task, criteria, answer string) (int, string, error)
 
 // ErrDiaryWritten is returned when today's entry is already in the diary.
-var ErrDiaryWritten = errors.New("today's diary entry is written; write the next one tomorrow")
+var ErrDiaryWritten = wiki.ErrDiaryWritten
 
 // DiaryDay is the day on the trail, and whether today's entry is written.
 func DiaryDay(store *wiki.Store, now time.Time) (day int, written bool, err error) {

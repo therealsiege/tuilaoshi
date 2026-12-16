@@ -40,12 +40,12 @@ func (m Model) updateStone(k tea.KeyMsg) (Model, tea.Cmd) {
 			return m.Refresh(), nil
 		}
 		return m, nil
-	case k.Type == tea.KeyCtrlH:
+	case k.Type == tea.KeyTab: // not ctrl+h: some terminals send it for backspace
 		m.hinted = true
 		return m, nil
 	case k.Type == tea.KeyEnter && !m.input.Composing():
 		if !t.Stone.Opens(m.input.Value()) {
-			m.note = "The stone stays shut. (ctrl+h shows the pinyin.)"
+			m.note = "The stone stays shut. (tab shows the pinyin.)"
 			return m, nil
 		}
 		if err := town.OpenStone(m.store, t, m.hinted); err != nil {
@@ -83,7 +83,7 @@ func (m Model) stoneView() string {
 		b.WriteString("\n" + ui.HelpStyle.Render("  enter back to town"))
 		return b.String()
 	}
-	help := "  type the whole idiom · enter try · ctrl+h pinyin (pays copper instead of an ingot) · esc leave"
+	help := "  type the whole idiom · enter try · tab pinyin (pays copper instead of an ingot) · esc leave"
 	b.WriteString(ui.HelpStyle.Render(help))
 	return b.String()
 }

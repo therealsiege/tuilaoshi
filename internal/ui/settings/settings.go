@@ -161,6 +161,9 @@ func (m Model) step(by int) Model {
 	o := options[m.cursor]
 	choices := o.shown(m.set)
 	i := slices.Index(choices, o.get(m.set))
+	if i < 0 && by < 0 { // a value the list lacks: ← goes to the last choice, → to the first
+		i = len(choices)
+	}
 	next := m.set
 	o.set(&next, choices[(i+by+len(choices))%len(choices)])
 	if err := m.store.SaveSettings(next); err != nil {
@@ -169,7 +172,7 @@ func (m Model) step(by int) Model {
 	}
 	m.set, m.saveErr = next, nil
 	ui.Prefs, m.saved = m.set, true
-	m.store.Scheduler = m.set.Scheduler
+	m.store.SetScheduler(m.set.Scheduler)
 	return m
 }
 
@@ -193,7 +196,7 @@ func (m Model) View() string {
 		}
 		fmt.Fprintf(&b, "  %s%-16s %s\n", marker, o.label, strings.Join(choices, ""))
 	}
-	b.WriteString("\n  " + ui.MutedStyle.Render(ui.WrapText(options[m.cursor].help, 72)) + "\n")
+	b.WriteString("\n" + ui.MutedStyle.Render(ui.WrapIndent(options[m.cursor].help, m.width)) + "\n")
 	if m.saveErr != nil {
 		b.WriteString(ui.ErrorStyle.Render(ui.WrapIndent("Could not save the change: "+m.saveErr.Error(), m.width)) + "\n")
 	}

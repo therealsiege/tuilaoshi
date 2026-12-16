@@ -61,7 +61,7 @@ func (m Model) buyView() string {
 	p := m.buying
 	var b strings.Builder
 	b.WriteString(ui.TitleStyle.MarginBottom(0).Render("杂货铺 The store in "+m.towns[m.town].Name) + "\n\n")
-	b.WriteString(ui.MutedStyle.Render("  The shopkeeper looks up: 要什么？ Say it with the right measure word.") + "\n\n")
+	b.WriteString(ui.MutedStyle.Render(ui.WrapIndent("The shopkeeper looks up: 要什么？ Say it with the right measure word.", m.width)) + "\n\n")
 	b.WriteString("  " + ui.ChineseStyle.Render(p.Asked("___")) + "\n\n")
 	for i, c := range p.Choices {
 		line := fmt.Sprintf("  %d  %s", i+1, c)

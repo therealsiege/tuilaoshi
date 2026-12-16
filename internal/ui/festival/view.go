@@ -44,6 +44,19 @@ func (m Model) View() string {
 		b.WriteString(m.questionView())
 		return b.String()
 	}
+	day := b.String()
+	if v := m.dayView(day, true); m.height <= 0 || lipgloss.Height(v) <= m.height {
+		return v
+	}
+	return m.dayView(day, false) // the words are in the reviews already
+}
+
+// dayView writes the festival day under head: its story, the English when
+// shown, the questions, its words if words is set, the note and the help.
+func (m Model) dayView(head string, words bool) string {
+	o := m.occ
+	var b strings.Builder
+	b.WriteString(head)
 	for _, line := range strings.Split(strings.TrimSpace(o.Text), "\n") {
 		m.para(&b, ui.ChineseStyle, line)
 	}
@@ -63,12 +76,14 @@ func (m Model) View() string {
 		}
 		m.hang(&b, fmt.Sprintf("%d  ", i+1), plain, q.Question+status)
 	}
-	var words []string
-	for _, w := range o.Words {
-		words = append(words, w.Chinese+" "+ui.MutedStyle.Render(w.Pinyin))
+	if words {
+		var ws []string
+		for _, w := range o.Words {
+			ws = append(ws, w.Chinese+" "+ui.MutedStyle.Render(w.Pinyin))
+		}
+		b.WriteString("\n")
+		m.para(&b, plain, ui.MutedStyle.Render("Words:")+" "+strings.Join(ws, " · "))
 	}
-	b.WriteString("\n")
-	m.para(&b, plain, ui.MutedStyle.Render("Words:")+" "+strings.Join(words, " · "))
 	if m.note != "" {
 		b.WriteString("\n")
 		m.para(&b, m.noteStyle(), m.note)

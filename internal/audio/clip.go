@@ -9,7 +9,8 @@ import (
 	"time"
 )
 
-// One clip plays at a time: a new one stops the one before, as speech does.
+// One clip plays at a time: a new one stops the one before, as speech does,
+// and a clip and speech stop each other.
 var clip struct {
 	mu   sync.Mutex
 	stop context.CancelFunc
@@ -32,6 +33,7 @@ func PlayClip(path string, start, end time.Duration) error {
 		stop()
 		<-before
 	}
+	stopSpeech() // nor does a clip play over speech
 	cmd, err := clipCommand(ctx, path, start, end)
 	if err != nil {
 		return err

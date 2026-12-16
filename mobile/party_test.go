@@ -8,6 +8,7 @@ import (
 
 	"github.com/therealsiege/tuilaoshi/internal/claude/claudetest"
 	"github.com/therealsiege/tuilaoshi/internal/journey"
+	"github.com/therealsiege/tuilaoshi/internal/model"
 )
 
 type partyJSON struct {
@@ -143,8 +144,8 @@ func TestAnIdiomDuelThroughTheServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	w, err := c.store.Wallet()
-	if err != nil || w.Tongqian != 20+1 {
-		t.Errorf("the win's copper and the fresh idiom's: %+v %v", w, err)
+	if err != nil || w.Tongqian != 20 {
+		t.Errorf("the win's copper alone, the hinted idiom none: %+v %v", w, err)
 	}
 }
 
@@ -196,5 +197,36 @@ func TestTheForgeThroughTheServer(t *testing.T) {
 	}
 	if len(srv.Requests()) != 1 {
 		t.Errorf("parts are asked once: %d calls", len(srv.Requests()))
+	}
+}
+
+// A talk is built around the words being reviewed, not cards that only
+// have an interval in their page's frontmatter (#633).
+func TestATalkPractisesTheWordsBeingStudied(t *testing.T) {
+	c := partyCore(t, 20)
+	now := time.Now()
+	deck, err := c.store.Deck(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	studied := map[string]bool{}
+	for _, card := range deck {
+		if !card.New || len(studied) == 3 {
+			continue // the stages reached marked the rest known, well spaced
+		}
+		if err := c.store.RecordReview(&card, model.DiffGood, now); err != nil {
+			t.Fatal(err)
+		}
+		studied[card.Chinese] = true
+	}
+	for range 5 {
+		srv := claudetest.New(t, "小兄弟，今天走了多少路？\nBOND: 0")
+		tk := must[talkView](t)(c.StartTalk(srv.URL, "tok", "孙悟空"))
+		c.EndTalk()
+		for _, w := range tk.Words {
+			if !studied[w.Chinese] {
+				t.Fatalf("talk words %+v, want only the studied %v", tk.Words, studied)
+			}
+		}
 	}
 }

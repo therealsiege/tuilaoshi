@@ -160,9 +160,30 @@ func TestEstimateAndVerdict(t *testing.T) {
 		passed   bool
 		estimate int
 		want     string
-	}{{true, 4, "bears it out"}, {true, 3, "looks low"}, {false, 4, "looks high"}, {false, 3, "agrees"}, {true, 0, "No level check"}} {
+	}{{true, 4, "bears it out"}, {true, 3, "looks low"}, {false, 4, "looks high"}, {false, 3, "agrees"}, {true, NoEstimate, "No level check"}} {
 		if got := Verdict(4, c.passed, c.estimate); !strings.Contains(got, c.want) {
 			t.Errorf("verdict %v %d: %q", c.passed, c.estimate, got)
 		}
+	}
+}
+
+// A check that finds the learner below HSK1 is an estimate, not "no check".
+func TestAnEstimateBelowHSK1IsKept(t *testing.T) {
+	results := []Result{{Level: 0, Levels: []int{1, 2, 3}, Asked: 3}}
+	if got := Estimate(results); got == NoEstimate {
+		t.Fatalf("below HSK1 read as no estimate")
+	}
+	if got := Verdict(1, false, Estimate(results)); strings.Contains(got, "No level check") || !strings.Contains(got, "below HSK1") {
+		t.Errorf("verdict %q", got)
+	}
+	if got := Verdict(1, true, Estimate(results)); !strings.Contains(got, "looks low") {
+		t.Errorf("passing HSK1 after a check below it: %q", got)
+	}
+	section := "| Skill | Estimated Level | Confidence | Last Assessed |\n|---|---|---|---|\n| Grammar | below HSK1 | 0/3 | x |\n"
+	if got := EstimateFromSection(section); got != Estimate(results) {
+		t.Errorf("from overview %d, want %d", got, Estimate(results))
+	}
+	if got := Estimate(nil); got != NoEstimate {
+		t.Errorf("no results: %d", got)
 	}
 }

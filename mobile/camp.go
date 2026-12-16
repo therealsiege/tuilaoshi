@@ -129,7 +129,7 @@ func (c *Core) SaveSettings(settingsJSON string) error {
 		return err
 	}
 	saved, err := c.store.Settings() // normalised
-	c.store.Scheduler = saved.Scheduler
+	c.store.SetScheduler(saved.Scheduler)
 	return err
 }
 

@@ -76,14 +76,14 @@ func TestTheCollectionIsClaimedOnThePhone(t *testing.T) {
 	if out := must[collectionOut](t)(c.ClaimSet(1, "radical-氵")); !out.NoteErr || !strings.Contains(out.Note, "1 more") {
 		t.Errorf("an incomplete set: %+v", out.Note)
 	}
-	out := must[collectionOut](t)(c.ClaimSet(1, "radical-火"))
+	out := must[collectionOut](t)(c.ClaimSet(1, "radical-灬"))
 	if !out.Paid || !out.Tabs[1].Sets[1].Claimed {
 		t.Errorf("claiming fire: %q", out.Note)
 	}
-	if out := must[collectionOut](t)(c.ClaimSet(1, "radical-火")); out.Paid || out.Note != "Already claimed." {
+	if out := must[collectionOut](t)(c.ClaimSet(1, "radical-灬")); out.Paid || out.Note != "Already claimed." {
 		t.Errorf("claimed twice: %q", out.Note)
 	}
-	if _, err := c.ClaimSet(2, "radical-火"); err == nil {
+	if _, err := c.ClaimSet(2, "radical-灬"); err == nil {
 		t.Error("no third tab")
 	}
 }
@@ -108,6 +108,28 @@ func TestASetIsClaimedByWhatWasTappedNotWhereItWas(t *testing.T) {
 	}
 	if out := must[collectionOut](t)(c.ClaimSet(1, "radical-none")); !out.NoteErr || out.Paid {
 		t.Errorf("a set that isn't there: %q", out.Note)
+	}
+}
+
+// A claim paid whose collection can't be read again still says it paid,
+// rather than showing only the error (#635).
+func TestAClaimPaidSaysSoWhenTheCollectionCantBeReadAgain(t *testing.T) {
+	c := openWiki(t, map[string]string{"characters/huo3.md": charPage("火", "huǒ", "火 fire", "7")})
+	fire := must[collectionOut](t)(c.Collection()).Tabs[1].Sets[0]
+	run := onProgress(t, c)
+	for _, on := range []string{"INSERT", "UPDATE"} { // the claim saves; a schedule it can't read follows it
+		run(`CREATE TRIGGER spoil_` + on + ` AFTER ` + on + ` ON docs WHEN NEW.name LIKE '%journey%' BEGIN
+			INSERT INTO schedules (card_id, review_interval) VALUES ('spoilt', 'not a number'); END`)
+	}
+	out := must[collectionOut](t)(c.ClaimSet(1, fire.ID))
+	run(`DROP TRIGGER spoil_INSERT`)
+	run(`DROP TRIGGER spoil_UPDATE`)
+	run(`DELETE FROM schedules WHERE card_id = 'spoilt'`)
+	if !out.Paid || !out.NoteErr || !strings.Contains(out.Note, "Earth God pays") || !strings.Contains(out.Note, "shown again") || out.Tabs == nil {
+		t.Fatalf("a paid claim whose reload failed: %+v", out)
+	}
+	if w, err := c.store.Wallet(); err != nil || w.Tongqian == 0 {
+		t.Errorf("purse %+v (%v), want the reward paid", w, err)
 	}
 }
 
@@ -308,5 +330,38 @@ func TestALevelCheckThatFailedToSaveIsSavedAgain(t *testing.T) {
 	}
 	if p, err := c.store.ReadPage("overview.md"); err != nil || !strings.Contains(p.Body, "| Vocabulary (passive) | HSK4+") {
 		t.Errorf("overview.md %v:\n%s", err, p.Body)
+	}
+}
+
+// Check again on a finished check whose save failed saves it first; while
+// it still can't be saved the results stay, with why, rather than being
+// thrown away for a fresh check (#829).
+func TestCheckAgainSavesAnUnsavedCheckFirst(t *testing.T) {
+	c := openWiki(t, uitest.MockTestPages())
+	page := filepath.Join(c.store.Dir, "overview.md")
+	if err := os.RemoveAll(page); err != nil {
+		t.Fatal(err)
+	}
+	q := must[checkOut](t)(c.StartCheck())
+	for i := 0; !q.Finished && i < 50; i++ {
+		q = must[checkOut](t)(c.CheckAnswer(c.tests.check.Question.Correct))
+	}
+	if !q.Finished || q.SaveError == "" {
+		t.Fatalf("a check that can't be saved says so: %+v", q)
+	}
+	if _, err := c.StartCheck(); err == nil {
+		t.Error("check again threw away results that weren't saved")
+	}
+	if ch := c.tests.check; ch == nil || !ch.Done() {
+		t.Fatal("the unsaved results are gone")
+	}
+	if err := os.WriteFile(page, []byte("# Overview\n\n## Current Level Assessment\n\n## Roadmap\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if q = must[checkOut](t)(c.StartCheck()); q.Finished || len(q.Choices) == 0 {
+		t.Errorf("a fresh check once the old one saved: %+v", q)
+	}
+	if p, err := c.store.ReadPage("overview.md"); err != nil || !strings.Contains(p.Body, "| Vocabulary (passive) | HSK4+") {
+		t.Errorf("the old results saved first: %v\n%s", err, p.Body)
 	}
 }

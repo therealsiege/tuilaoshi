@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/therealsiege/tuilaoshi/internal/journey"
+	"github.com/therealsiege/tuilaoshi/internal/road"
+	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
 
 func always() int { return 0 }
@@ -236,5 +238,104 @@ func TestACrossingThatCantBePaidForIsChosenAgain(t *testing.T) {
 	must[roadEvent](t)(c.Choose(2)) // wait a day
 	if on := must[stepOutcome](t)(c.WalkOn()); !c.walk.HasCrossed() {
 		t.Errorf("waiting a day should cross: %+v", on)
+	}
+}
+
+// The app syncs on going to the background: an event or plot open then is
+// still there to answer on coming back.
+func TestASyncKeepsTheEventOrPlotOpen(t *testing.T) {
+	fixRolls(t, always, never)
+	c, _ := openRoad(t)
+	nightfall(t, c)
+	if err := c.Sync(t.TempDir(), "iphone"); err != nil {
+		t.Fatal(err)
+	}
+	if e := must[roadEvent](t)(c.Choose(0)); e.Chose != 0 || e.Day != 2 {
+		t.Errorf("the event after a sync: %+v", e)
+	}
+	must[stepOutcome](t)(c.WalkOn())
+
+	fixRolls(t, never, always)
+	c, _ = openRoad(t)
+	nightfall(t, c)
+	if err := c.Sync(t.TempDir(), "iphone"); err != nil {
+		t.Fatal(err)
+	}
+	must[roadPlot](t)(c.Answer(slices.Index(c.plot.order, 0)))
+	must[stepOutcome](t)(c.WalkOn())
+}
+
+// A crossing or gate open when a sync puts the pilgrim in another region is
+// forgotten: walking on would cross, or pass, the new region's instead.
+func TestASyncIntoAnotherRegionForgetsItsCrossingAndGate(t *testing.T) {
+	moveOn := func(t *testing.T, c *Core) {
+		t.Helper()
+		next := journey.BuildMap(journey.RegionByID(c.walk.Region.Region.ID) + 1)
+		if err := c.store.SetPlace(wiki.Place{Region: next.Region.ID, X: next.Start.X, Y: next.Start.Y}); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.Sync(t.TempDir(), "iphone"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fixRolls(t, never, never)
+	c, rm := openRoad(t)
+	cr := rm.Crossing
+	c.walk.Pos.X, c.walk.Pos.Y = cr.X+1, cr.Y
+	step(t, c, -1, 0)
+	moveOn(t, c)
+	if _, err := c.Choose(2); err == nil { // wait a day
+		t.Error("a crossing left behind in the last region was still open")
+	}
+	if _, err := c.WalkOn(); err == nil {
+		t.Error("walked on from a crossing left behind")
+	}
+	if w := must[roadMap](t)(c.Road()); w.Crossing != nil && w.Crossing.Crossed {
+		t.Errorf("the new region's crossing was crossed: %+v", w.Crossing)
+	}
+
+	c = beforeTheLair(t)
+	if o := step(t, c, -1, 0); o.Gate == nil {
+		t.Fatalf("no gate west of the lair: %+v", o)
+	}
+	c.gate.Round = road.GateRounds // through, as if the pass failed to save
+	moveOn(t, c)
+	if c.gate != nil {
+		t.Error("a gate left behind in the last region was still open")
+	}
+	c.WalkOn() //nolint:errcheck // nothing should be open
+	if gates, err := c.store.GrammarGates(); err != nil || len(gates) != 0 {
+		t.Errorf("gates passed after the sync: %v %v", gates, err)
+	}
+}
+
+// A rest, pace or rations change that couldn't be saved is forgotten, as an
+// unsaved step is: trying it again used to apply it twice (two days rested,
+// two days' food and water spent, the pace jumping steady to forced).
+func TestATrailChangeNotSavedIsForgotten(t *testing.T) {
+	c, _ := openRoad(t)
+	restore := failSaves(t, c)
+	if _, err := c.Rest(); err == nil {
+		t.Fatal("a rest that couldn't be saved said it was")
+	}
+	if _, err := c.NextPace(); err == nil {
+		t.Fatal("a pace that couldn't be saved said it was")
+	}
+	if _, err := c.NextRations(); err == nil {
+		t.Fatal("rations that couldn't be saved said they were")
+	}
+	if tr := must[trailState](t)(c.Trail()); tr.Day != 1 || tr.Food != journey.StartFood || tr.Pace != "steady" || tr.Rations != "filling" {
+		t.Errorf("the trail after changes not saved: %+v", tr)
+	}
+	restore()
+	tr := must[trailState](t)(c.Rest())
+	if tr.Day != 2 {
+		t.Errorf("rested again: day %d, want 2", tr.Day)
+	}
+	if tr = must[trailState](t)(c.NextPace()); tr.Pace != "brisk" {
+		t.Errorf("pace again: %q, want brisk", tr.Pace)
+	}
+	if tr = must[trailState](t)(c.NextRations()); tr.Rations != "meager" {
+		t.Errorf("rations again: %q, want meager", tr.Rations)
 	}
 }

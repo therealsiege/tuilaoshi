@@ -62,8 +62,11 @@ elif [ ! -d ios/build/TuiLaoShiCore.xcframework ]; then
   echo "sim-test: --no-core but ios/build/TuiLaoShiCore.xcframework is missing" >&2; exit 1
 fi
 
-runtime=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable)] | last | .identifier // empty')
 dtype=$(xcrun simctl list devicetypes -j | jq -r --arg n "$device" '.devicetypes[] | select(.name == $n) | .identifier' | head -1)
+# The newest runtime that runs this device: a device-specific runtime
+# (e.g. one for a single new iPhone) refuses the others.
+runtime=$(xcrun simctl list runtimes -j | jq -r --arg t "$dtype" '[.runtimes[] | select(.platform == "iOS" and .isAvailable
+  and (.supportedDeviceTypes | any(.identifier == $t)))] | last | .identifier // empty')
 if [ -z "$runtime" ] || [ -z "$dtype" ]; then
   echo "sim-test: no iOS runtime or no device type named \"$device\"" >&2; exit 1
 fi

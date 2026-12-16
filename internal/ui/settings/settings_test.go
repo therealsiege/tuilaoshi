@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"github.com/therealsiege/tuilaoshi/internal/ui"
 	"github.com/therealsiege/tuilaoshi/internal/ui/uitest"
@@ -81,6 +82,61 @@ func TestANumberFromThePhoneStepsToItsNeighbours(t *testing.T) {
 		m, _ = m.Update(tea.KeyMsg{Type: tt.key})
 		if got, err := store.Settings(); err != nil || got.NewWords != tt.want {
 			t.Errorf("15 then %v saved %d (%v), want %d", tt.key, got.NewWords, err, tt.want)
+		}
+	}
+}
+
+// A long help wraps inside the window, every line two spaces in.
+func TestALongHelpWrapsUnderItsIndent(t *testing.T) {
+	defer func(p wiki.Settings) { ui.Prefs = p }(ui.Prefs)
+	m := New(uitest.Wiki(t, nil)).Refresh()
+	m.width = 60
+	for i := range options {
+		m.cursor = i
+		help := options[i].help
+		if len(help) < 60 {
+			continue
+		}
+		out := uitest.Plain(m.View())
+		first := strings.Fields(help)[0]
+		at := strings.Index(out, "  "+first)
+		if at < 0 {
+			t.Fatalf("no help for %s:\n%s", options[i].label, out)
+		}
+		for _, l := range strings.Split(strings.TrimRight(out[at:], "\n"), "\n") {
+			if l == "" {
+				break // the help's end
+			}
+			if !strings.HasPrefix(l, "  ") || lipgloss.Width(l) > 60 {
+				t.Errorf("%s's help line %q isn't two spaces in, inside 60 columns", options[i].label, l)
+			}
+		}
+	}
+}
+
+// A word the list doesn't offer (an old or hand-edited settings file) steps
+// to the first choice with → and the last with ←, as it would from either
+// end, instead of both landing on the first.
+func TestAnUnknownWordStepsToEitherEnd(t *testing.T) {
+	defer func(p wiki.Settings) { ui.Prefs = p }(ui.Prefs)
+	store := uitest.Wiki(t, nil)
+	for _, tt := range []struct {
+		key  tea.KeyType
+		want string
+	}{{tea.KeyRight, "adaptive"}, {tea.KeyLeft, "sterner"}} {
+		set, err := store.Settings()
+		if err != nil {
+			t.Fatal(err)
+		}
+		set.Difficulty = "brutal"
+		if err := store.SaveSettings(set); err != nil {
+			t.Fatal(err)
+		}
+		m := New(store).Refresh()
+		m.cursor = row(t, "Battles")
+		m, _ = m.Update(tea.KeyMsg{Type: tt.key})
+		if got, err := store.Settings(); err != nil || got.Difficulty != tt.want {
+			t.Errorf("brutal then %v saved %q (%v), want %q", tt.key, got.Difficulty, err, tt.want)
 		}
 	}
 }

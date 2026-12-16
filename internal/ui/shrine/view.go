@@ -22,28 +22,44 @@ func (m Model) View() string {
 	b.WriteString(ui.MutedStyle.Render(ui.WrapIndent("The Earth God trades gear for the coins your study earns. Gear helps in battle; it never changes your reviews.", m.width)) + "\n\n")
 	b.WriteString(ui.LoadError(m.loadErr))
 
-	shelf, sheet := m.shelfView(), m.sheetView()
-	if m.width == 0 || m.width >= listWidth+46 {
-		b.WriteString(lipgloss.JoinHorizontal(lipgloss.Top, shelf, "    ", sheet))
-	} else {
-		b.WriteString(shelf + "\n\n" + sheet)
-	}
-	b.WriteString("\n\n")
+	var tail strings.Builder
+	tail.WriteString("\n\n")
 	if m.note != "" {
 		style := ui.SuccessStyle
 		if m.noteErr {
 			style = ui.WarningStyle
 		}
-		b.WriteString(style.Render("  "+m.note) + "\n")
+		tail.WriteString(style.Render("  "+m.note) + "\n")
 	}
-	b.WriteString(ui.HelpStyle.Render("  ↑↓ choose · enter buy / put on / take off · esc back"))
+	tail.WriteString(ui.HelpStyle.Render("  ↑↓ choose · enter buy / put on / take off · esc back"))
+
+	// The shelf gets the rows the lines above and below leave, and the
+	// sheet's too when the two stack (#839).
+	sheet := m.sheetView()
+	room := 0
+	if m.height > 0 {
+		room = m.height - (lipgloss.Height(b.String()) - 1) - (lipgloss.Height(tail.String()) - 1)
+	}
+	sideBySide := m.width == 0 || m.width >= listWidth+46
+	if !sideBySide && room > 0 {
+		room -= lipgloss.Height(sheet) + 1
+	}
+	shelf := m.shelfView(room)
+	if sideBySide {
+		b.WriteString(lipgloss.JoinHorizontal(lipgloss.Top, shelf, "    ", sheet))
+	} else {
+		b.WriteString(shelf + "\n\n" + sheet)
+	}
+	b.WriteString(tail.String())
 	return b.String()
 }
 
-// shelfView lists every item by slot: worn, owned, for sale, or still to come.
-func (m Model) shelfView() string {
+// shelfView lists every item by slot: worn, owned, for sale, or still to
+// come. Given room (rows; 0 for no limit) it shows the part around the
+// cursor, with a line saying there's more above or below.
+func (m Model) shelfView(room int) string {
 	var rows []string
-	slot := ""
+	slot, sel := "", 0
 	for i, g := range m.items {
 		if g.Slot != slot {
 			slot = g.Slot
@@ -73,10 +89,22 @@ func (m Model) shelfView() string {
 		gap := strings.Repeat(" ", max(listWidth-2-lipgloss.Width(label)-lipgloss.Width(status), 1))
 		row := label + gap + status
 		if i == m.cursor {
+			sel = len(rows)
 			rows = append(rows, ui.SelectedStyle.UnsetPadding().UnsetMargins().Render("▸ ")+row)
 		} else {
 			rows = append(rows, "  "+row)
 		}
+	}
+	if room > 0 && len(rows) > room {
+		show := max(room-2, 3) // the rest are the two "…" lines
+		first := min(max(sel-show/2, 0), len(rows)-show)
+		more := func(n int, where string) string {
+			if n == 0 {
+				return ""
+			}
+			return ui.MutedStyle.Render(fmt.Sprintf("  … %d rows %s", n, where))
+		}
+		rows = append(append([]string{more(first, "above")}, rows[first:first+show]...), more(len(rows)-first-show, "below"))
 	}
 	return lipgloss.NewStyle().MarginLeft(2).Render(strings.Join(rows, "\n"))
 }

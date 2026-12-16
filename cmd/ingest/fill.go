@@ -60,6 +60,7 @@ var punctPinyin = strings.NewReplacer("，", ",", "。", ".", "？", "?", "！",
 // it returns "" when a character's reading is unknown.
 func dictPinyin(d *pinyin.Dict, chinese string) string {
 	var b strings.Builder
+	afterHan := false
 	for _, r := range chinese {
 		switch {
 		case isHan(r):
@@ -67,12 +68,23 @@ func dictPinyin(d *pinyin.Dict, chinese string) string {
 			if s == "" {
 				return ""
 			}
+			if s == "r" { // erhua: written on the syllable before it, else ér
+				if afterHan {
+					b.WriteString(s)
+					continue
+				}
+				s = "ér"
+			}
 			if b.Len() > 0 {
 				b.WriteByte(' ')
 			}
 			b.WriteString(s)
+			afterHan = true
 		case strings.ContainsRune("，。？！、：；", r):
 			b.WriteString(punctPinyin.Replace(string(r)))
+			afterHan = false
+		default:
+			afterHan = false
 		}
 	}
 	return b.String()

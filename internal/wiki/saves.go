@@ -71,9 +71,14 @@ func (s *Store) NewSave(name string, now time.Time) (string, error) {
 	if taken {
 		id += fmt.Sprintf("-%d", now.Nanosecond())
 	}
+	was := s.Save
 	s.Save = id
 	stamp := now.Format(time.RFC3339)
-	return id, s.writeJourney(journeyRecord{Name: name, Created: stamp, Played: stamp, Cleared: map[int]string{}})
+	if err := s.writeJourney(journeyRecord{Name: name, Created: stamp, Played: stamp, Cleared: map[int]string{}}); err != nil {
+		s.Save = was // the journey never started; the one before is still in play
+		return "", err
+	}
+	return id, nil
 }
 
 // UseSave makes a saved journey the one being played, marking it played now.
@@ -88,13 +93,17 @@ func (s *Store) UseSave(id string, now time.Time) error {
 	if !ok {
 		return fmt.Errorf("no saved journey %s", id)
 	}
+	was := s.Save
 	s.Save = id
 	rec, err := s.readJourney()
-	if err != nil {
-		return err
+	if err == nil {
+		rec.Played = now.Format(time.RFC3339)
+		err = s.writeJourney(rec)
 	}
-	rec.Played = now.Format(time.RFC3339)
-	return s.writeJourney(rec)
+	if err != nil {
+		s.Save = was // not opened; the one before is still in play
+	}
+	return err
 }
 
 // DeleteSave removes a saved journey. Study progress is untouched.
@@ -102,10 +111,13 @@ func (s *Store) DeleteSave(id string) error {
 	if id == "" || strings.ContainsAny(id, `/\`) {
 		return errors.New("bad save id")
 	}
+	if err := s.deleteSaveDoc(savesDir+"/"+id+".yaml", time.Now()); err != nil {
+		return err // still there, and still in play if it was
+	}
 	if s.Save == id {
 		s.Save = ""
 	}
-	return s.deleteSaveDoc(savesDir+"/"+id+".yaml", time.Now())
+	return nil
 }
 
 // adoptOldJourney moves a journey kept as journey.yaml into the saves,
@@ -130,15 +142,35 @@ func (s *Store) adoptOldJourney() error {
 	if err := yaml.Unmarshal(data, &rec); err != nil {
 		return fmt.Errorf("parse %s: %w", journeyFile, err)
 	}
-	if rec.Name == "" {
-		rec.Name = "西行之路 The Road West"
-	}
 	when, err := s.docUpdated(journeyFile)
 	if err != nil {
 		return err
 	}
 	stamp := when.Format(time.RFC3339)
 	rec.Created, rec.Played = stamp, stamp
+	// A journey.yaml can arrive again from the iPhone's sync. It takes the
+	// first save's place only when that save is missing or older by its
+	// updated stamp, keeping the save's name and start; an older one is
+	// dropped (#573). Merging the two is #133's.
+	first := savesDir + "/journey-1.yaml"
+	if body, has, err := s.readDoc(first); err != nil {
+		return err
+	} else if has {
+		mine, err := s.docUpdated(first)
+		if err != nil {
+			return err
+		}
+		if !when.After(mine) {
+			return s.deleteDoc(journeyFile)
+		}
+		var kept journeyRecord
+		if err := yaml.Unmarshal(body, &kept); err == nil {
+			rec.Name, rec.Created = kept.Name, kept.Created
+		}
+	}
+	if rec.Name == "" {
+		rec.Name = "西行之路 The Road West"
+	}
 	saved := s.Save
 	s.Save = "journey-1"
 	err = s.writeJourney(rec)

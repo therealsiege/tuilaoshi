@@ -176,7 +176,7 @@ func TestTheWeekIsLabelledByWeekday(t *testing.T) {
 	for i := range m.week {
 		m.week[i] = wiki.DailyStats{Date: time.Date(2026, 11, 28+i, 0, 0, 0, 0, time.UTC).Format(time.DateOnly), CardsReviewed: i}
 	}
-	if out := m.renderWeekActivity(); !strings.Contains(out, "Sa Su Mo Tu We Th Fr") {
+	if out := m.renderWeekActivity(); !strings.Contains(out, "Sa  Su  Mo  Tu  We  Th  Fr") {
 		t.Errorf("week activity:\n%s", out)
 	}
 }
@@ -226,5 +226,61 @@ func TestLearnedVocabularyWordsCountInProgress(t *testing.T) {
 	}
 	if out := uitest.Plain(strings.Join(m.renderKnownByLevel(), "\n")); !strings.Contains(out, "2/3") {
 		t.Errorf("known by level:\n%s", out)
+	}
+}
+
+// A day of 100 or more reviews keeps a space before the next day's count,
+// and each count starts under its own bar.
+func TestAWeekOfThreeDigitCountsStaysInColumns(t *testing.T) {
+	var m Model
+	for i := range m.week {
+		m.week[i] = wiki.DailyStats{Date: time.Date(2026, 11, 28+i, 0, 0, 0, 0, time.UTC).Format(time.DateOnly), CardsReviewed: 120 - i*10}
+	}
+	lines := strings.Split(m.renderWeekActivity(), "\n")
+	counts, top := lines[len(lines)-1], lines[2]
+	if !strings.Contains(counts, "120 110 100 90  80  70  60") {
+		t.Errorf("counts run together: %q", counts)
+	}
+	for i, r := range []rune(top) {
+		if r == '█' && []rune(counts)[i] == ' ' {
+			t.Errorf("a bar at column %d has no count under it:\n%s\n%s", i, top, counts)
+		}
+	}
+}
+
+// The SRS and mastery bars are drawn against the biggest bucket, so 12
+// cards and 900 don't both fill the bar, and a bucket of 1 still shows.
+func TestTheIntervalBarsAreScaledToTheBiggestBucket(t *testing.T) {
+	var m Model
+	for range 900 {
+		m.cards = append(m.cards, cardStat{interval: 40})
+	}
+	for range 12 {
+		m.cards = append(m.cards, cardStat{interval: 2})
+	}
+	m.cards = append(m.cards, cardStat{interval: 10})
+	count := regexp.MustCompile(`[█░]+ (\d+)`)
+	for _, out := range []string{m.renderSRSDistribution(), m.renderMasteryLevels()} {
+		for line := range strings.SplitSeq(out, "\n") {
+			c := count.FindStringSubmatch(line)
+			if c == nil || strings.Contains(line, "/") { // known by level
+				continue
+			}
+			full := strings.Count(line, "█")
+			switch c[1] {
+			case "900":
+				if full != 12 {
+					t.Errorf("the biggest bucket draws %d of 12: %q", full, line)
+				}
+			case "12":
+				if full > 1 {
+					t.Errorf("12 cards beside 900 draw %d of 12: %q", full, line)
+				}
+			case "1":
+				if full != 1 {
+					t.Errorf("a bucket of 1 draws %d: %q", full, line)
+				}
+			}
+		}
 	}
 }

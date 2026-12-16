@@ -126,6 +126,7 @@ struct ErrandScreen: View {
                     Section {
                         if e.finished == true {
                             Text("任务完成！\(name) thanks you: +\(e.reward ?? 0) 铜钱, and the party's spirits lift.").foregroundStyle(Theme.jade)
+                            if let unsaved = e.unsaved { Text(unsaved).foregroundStyle(Theme.cinnabar) }
                         } else if e.over == true {
                             Text("\(name) has someone else to see to. The errand is left undone; try another tomorrow.").foregroundStyle(Theme.ochre)
                         } else {

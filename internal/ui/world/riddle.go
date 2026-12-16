@@ -83,9 +83,13 @@ func (m Model) updateRiddle(k tea.KeyMsg) (Model, tea.Cmd) {
 
 // finishRiddle ends the riddle: solved (1) pays, given up (0) doesn't.
 func (m Model) finishRiddle(solved int) Model {
-	if err := town.FinishRiddle(m.store, m.towns[m.town], m.now(), solved > 0); err != nil {
+	ok, err := town.FinishRiddle(m.store, m.towns[m.town], m.now(), solved > 0)
+	if err != nil {
 		m.loadErr = err // not saved: guess again
 		return m
+	}
+	if !ok {
+		solved = 0 // out of tries: it ends unpaid
 	}
 	m.answered, m.note, m.loadErr = solved, "", nil
 	m.input.Blur()

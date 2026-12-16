@@ -27,6 +27,7 @@ struct DiaryGrade: Decodable, Equatable, Sendable {
     let score: Int
     let feedback: String
     let kept: Bool
+    let unsaved: String? // it passed, but couldn't be kept
 }
 
 /// The storyteller's shelf, as the engine's Storyteller() reports it.

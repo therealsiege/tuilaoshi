@@ -111,3 +111,32 @@ func TestASavedSentenceCardClearsAnEarlierSaveError(t *testing.T) {
 		t.Errorf("saved card: status %q, still shows %v", m.status, m.saveErr)
 	}
 }
+
+// A mark that fails to save doesn't keep the last word's success line
+// under its error, as if it had worked (#654).
+func TestAFailedMarkDropsTheLastWordsSuccess(t *testing.T) {
+	store := uitest.Wiki(t, map[string]string{"readings/restaurant.md": restaurant, "vocabulary/food.md": food, "vocabulary/people.md": "---\ntype: vocabulary\nlevel: HSK2\n---\n\n# People\n\n| Word | Pinyin | English |\n|------|--------|---------|\n| 服务员 | fúwùyuán | waiter |\n| 小张 | Xiǎo Zhāng | Little Zhang |\n"})
+	m := New(store).SetSize(80, 30).Refresh()
+	m = press(m, tea.KeyEnter)
+	first := m.current()
+	if m = press(m, tea.KeyEnter); !m.marked[first] || !strings.Contains(m.status, "will come back") {
+		t.Fatalf("marking %s: status %q, err %v", first, m.status, m.saveErr)
+	}
+	if m = press(m, tea.KeyDown); m.current() != "小张" {
+		t.Fatalf("down went to %q, want 小张", m.current())
+	}
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(store.Dir, "progress.db")+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close() //nolint:errcheck // test
+	if _, err := db.Exec(`CREATE TRIGGER fail_all BEFORE INSERT ON reviews BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if m = press(m, tea.KeyEnter); m.saveErr == nil {
+		t.Fatal("the failed mark wasn't shown")
+	}
+	if strings.Contains(m.status, "will come back") {
+		t.Errorf("a failed mark of 小张 still says %q", m.status)
+	}
+}

@@ -156,7 +156,7 @@ func TestStoneOpensToTheIdiomTypedFromMemory(t *testing.T) {
 func TestStoneHintPaysCopper(t *testing.T) {
 	m := worldAt(t, 11)
 	m, _ = m.Update(press("s"))
-	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlH})
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyTab})
 	if !strings.Contains(m.View(), "yī lù píng ān") {
 		t.Fatalf("hint not shown:\n%s", m.View())
 	}

@@ -170,8 +170,9 @@ func (c *Core) Step(dx, dy int) (_ string, err error) {
 	if err != nil {
 		return "", err
 	}
+	moved := false
 	defer func() {
-		if err != nil {
+		if err != nil && !moved {
 			c.walk = nil // a step not saved is forgotten: the next reads the road as saved
 		}
 	}()
@@ -179,6 +180,9 @@ func (c *Core) Step(dx, dy int) (_ string, err error) {
 	if err != nil {
 		return "", err
 	}
+	// The place is saved: a trail not saved after it is kept in hand, as
+	// on the Mac, for the next save to carry, so the step still counts.
+	moved = true
 	out := toStep(*w, o)
 	switch {
 	case o.Kind == road.Crossing:
@@ -230,6 +234,39 @@ func (c *Core) forgetRoad() {
 	c.mu.Lock()
 	c.walk, c.event, c.plot, c.gate = nil, nil, nil, nil
 	c.mu.Unlock()
+}
+
+// reloadRoad reads the road afresh after a sync merged in another device's,
+// keeping an open event, plot or gate to answer: the app syncs on going to
+// the background, sheet open or not. It forgets them only when the road
+// can't be read again. A crossing or gate belongs to its region, so it is
+// forgotten when the merge put the pilgrim in another: walking on would
+// cross or pass the new region's instead.
+func (c *Core) reloadRoad() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var region string
+	if c.walk != nil {
+		region = c.walk.Region.Region.ID
+	}
+	c.walk = nil
+	if c.event == nil && c.plot == nil && c.gate == nil {
+		return
+	}
+	w, err := road.Load(c.store)
+	if err != nil {
+		c.event, c.plot, c.gate = nil, nil, nil
+		return
+	}
+	if w.Region.Region.ID != region {
+		if c.event != nil && c.event.cross {
+			c.event = nil
+		}
+		c.gate = nil
+	}
+	if c.event != nil || c.plot != nil || c.gate != nil {
+		c.walk = &w
+	}
 }
 
 // toStep says an outcome in the phone's words: the Mac's where it has

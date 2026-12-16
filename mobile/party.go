@@ -247,7 +247,7 @@ func (c *Core) StartTalk(server, token, name string) (string, error) {
 	if err != nil {
 		return "", errors.New(plainly(err))
 	}
-	cards, err := c.store.DrillableCards()
+	cards, err := c.store.StudyCards(time.Now()) // the words on their saved schedules, and today's new ones
 	if err != nil {
 		return "", err
 	}

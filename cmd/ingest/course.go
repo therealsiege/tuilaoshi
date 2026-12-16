@@ -1,6 +1,9 @@
 package main
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // The shape of a course once read: lessons of texts (dialogues and
 // narratives) with their vocabulary, and grammar points. A source reads a
@@ -46,10 +49,34 @@ type Word struct {
 type GrammarPoint struct {
 	Number      int
 	Title       string // e.g. "The Verb 是 (shì)"
+	Pattern     string // what it teaches, "" to take the Chinese in its title
+	NoPattern   bool   // the book names none, and the title isn't one
 	Explanation string
 	Examples    []Example
 	Link        string // an existing wiki grammar page it matches, once linked
 	Page        string // the course's own page for it, when there is none
+}
+
+// keys are the Chinese words of a point's pattern, if it has one.
+func (g *GrammarPoint) keys() []string {
+	if g.NoPattern {
+		return nil
+	}
+	if g.Pattern != "" {
+		return hanKeys(g.Pattern)
+	}
+	return hanKeys(g.Title)
+}
+
+// pattern is what a point's page shows as its pattern, "" for none.
+func (g *GrammarPoint) pattern() string {
+	switch p := strings.Join(g.keys(), " / "); {
+	case g.NoPattern || g.Pattern != "":
+		return g.Pattern
+	case p != "":
+		return p
+	}
+	return g.Title
 }
 
 // Example is an example sentence.

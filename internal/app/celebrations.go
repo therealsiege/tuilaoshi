@@ -35,7 +35,8 @@ func (m *Model) checkCelebrations() {
 		}
 	}
 
-	// Boss defeat takes priority (more dramatic).
+	// Boss defeat takes priority (more dramatic), then rank, then level.
+	fired := false
 	if bossCount > m.prevBossCount {
 		// Find the most recently defeated boss (highest-index defeated one).
 		for i := len(state.Bosses) - 1; i >= 0; i-- {
@@ -44,34 +45,31 @@ func (m *Model) checkCelebrations() {
 				m.celebration = &c
 				ui.Cue(audio.LevelUp)
 				m.celebrationTTL = 3
+				fired = true
 				break
 			}
 		}
-		m.prevBossCount = bossCount
-		m.prevRank = state.Rank.Level
-		return
 	}
 
 	// Rank gained; one lost (a mastered word failed) is no breakthrough.
-	if state.Rank.Level > m.prevRank {
+	if !fired && state.Rank.Level > m.prevRank {
 		c := celebrate.RankUpCelebration(state.Rank.Name, state.Rank.English)
 		m.celebration = &c
 		ui.Cue(audio.LevelUp)
 		m.celebrationTTL = 3
-		m.prevRank = state.Rank.Level
-		m.prevBossCount = bossCount
-		return
+		fired = true
 	}
 
 	// Level-up, saying what it brought.
-	if state.Level.N > m.prevLevel {
+	if !fired && state.Level.N > m.prevLevel {
 		c := celebrate.LevelUpCelebration(state.Level.N, levelGains(state, m.prevLevel, m.prevOpenStage))
 		m.celebration = &c
 		ui.Cue(audio.LevelUp)
 		m.celebrationTTL = 3
 	}
 
-	// Keep snapshots current even when no celebration fires.
+	// Keep every snapshot current whichever celebration fires, so a level
+	// gained with a rank or a boss isn't celebrated a visit late (#658).
 	m.prevRank = state.Rank.Level
 	m.prevBossCount = bossCount
 	m.prevLevel = state.Level.N

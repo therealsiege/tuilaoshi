@@ -20,6 +20,8 @@ type Talk struct {
 	History []claude.ChatMessage // what Claude has seen, including the hidden opener
 	Words   []model.Card
 	Gained  int // bond points earned in this conversation
+
+	unsaved int // bond points graded but not yet saved
 }
 
 // NewTalk opens a conversation with a member on a system prompt (see
@@ -57,10 +59,11 @@ func (t *Talk) Heard(store *wiki.Store, reply string, now time.Time) (string, er
 	if len(t.History) <= 2 { // the opener
 		return "", nil
 	}
-	added, err := store.AddTalkBond(t.With.Name, grade, now)
+	t.unsaved += grade
+	added, err := t.saveBond(store, now)
 	switch {
 	case err != nil:
-		return err.Error(), err
+		return "The bond couldn't be saved; it's kept for your next reply: " + err.Error(), err
 	case added > 0:
 		t.Gained += added
 		return fmt.Sprintf("Bond +%d with %s", added, t.With.Name), nil
@@ -68,6 +71,26 @@ func (t *Talk) Heard(store *wiki.Store, reply string, now time.Time) (string, er
 		return fmt.Sprintf("You've talked enough with %s today to raise the bond; keep chatting for practice.", t.With.Name), nil
 	}
 	return "Answer in Chinese, using one of the words, to raise the bond.", nil
+}
+
+// End saves bond points still unsaved when the conversation is left.
+func (t *Talk) End(store *wiki.Store, now time.Time) error {
+	_, err := t.saveBond(store, now)
+	return err
+}
+
+// saveBond saves the bond points graded and not yet saved, returning how
+// many were added (the day's cap may take some); on a failure they're kept.
+func (t *Talk) saveBond(store *wiki.Store, now time.Time) (int, error) {
+	if t.unsaved == 0 {
+		return 0, nil
+	}
+	added, err := store.AddTalkBond(t.With.Name, t.unsaved, now)
+	if err != nil {
+		return 0, err
+	}
+	t.unsaved = 0
+	return added, nil
 }
 
 // Shown is the conversation as the learner sees it: without the hidden

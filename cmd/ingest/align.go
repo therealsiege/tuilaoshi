@@ -9,7 +9,8 @@ import (
 // alignEnglish gives each Chinese line its English. When the book breaks
 // the two into the same number of units they pair one to one; otherwise
 // they are aligned by length (as sentence aligners do), joining two or
-// three units on either side, so that every line has English. Lines joined
+// three units on either side (more when one side has over three times the
+// other's), so that every line has English. Lines joined
 // are spoken by one speaker.
 func alignEnglish(lines []Line, en []string) []Line {
 	if len(en) == 0 || len(lines) == 0 {
@@ -29,8 +30,16 @@ func alignEnglish(lines []Line, en []string) []Line {
 		totE += float64(max(latinOf(e), 1))
 	}
 	share := func(n int, tot float64) float64 { return float64(max(n, 1)) / tot }
-	moves := [][2]int{{1, 1}, {1, 2}, {2, 1}, {1, 3}, {3, 1}, {2, 2}}
 	n, m := len(lines), len(en)
+	moves := [][2]int{{1, 1}, {1, 2}, {2, 1}, {1, 3}, {3, 1}, {2, 2}}
+	// Past three to one, joins as wide as the counts need, so there is
+	// always a path and no text is left without English.
+	for k := 4; k <= (m+n-1)/n; k++ {
+		moves = append(moves, [2]int{1, k})
+	}
+	for k := 4; k <= (n+m-1)/m; k++ {
+		moves = append(moves, [2]int{k, 1})
+	}
 	inf := math.Inf(1)
 	cost := make([][]float64, n+1)
 	back := make([][][2]int, n+1)

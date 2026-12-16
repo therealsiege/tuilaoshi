@@ -45,6 +45,7 @@ type Model struct {
 	note          string
 	width, height int
 	loadErr       error
+	leftErr       error // what the duel last left (Leave) couldn't save
 }
 
 // New creates a party model; with no Claude client, talking is off.
@@ -64,6 +65,10 @@ func (m Model) Init() tea.Cmd { return nil }
 // SetSize updates the terminal dimensions.
 func (m Model) SetSize(w, h int) Model {
 	m.width, m.height = w, h
+	m.scene = m.scene.SetSize(w, h)
+	// On the real input, not a copy at draw time: its scrolling is kept as
+	// keys are typed, so a long line stays inside the window.
+	m.input.SetWidth(max(m.talkWidth()-4, 10))
 	return m
 }
 
@@ -133,7 +138,7 @@ func (m Model) openScene(n int) Model {
 	}
 	sc := b.Bond.Scenes[n]
 	m.sceneOf, m.showEnglish, m.reading = sc, false, true
-	m.scene = reader.New(m.store).Refresh().OpenText(sc.Title+"  "+sc.EnglishTitle,
+	m.scene = reader.New(m.store).SetSize(m.width, m.height).Refresh().OpenText(sc.Title+"  "+sc.EnglishTitle,
 		strings.Split(strings.TrimSpace(sc.Text), "\n"), journey.StoryGlossary())
 	return m
 }

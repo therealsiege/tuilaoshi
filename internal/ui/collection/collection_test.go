@@ -10,6 +10,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/therealsiege/tuilaoshi/internal/ui/uitest"
+	"github.com/therealsiege/tuilaoshi/internal/wiki"
 )
 
 func collectionWiki(t *testing.T) Model {
@@ -58,16 +59,23 @@ func TestClaimACompleteSetOnce(t *testing.T) {
 	}
 }
 
-// A list that shrinks while scrolled down (pages removed, older progress
-// imported) draws from the top again instead of panicking.
-func TestAShrunkenListDraws(t *testing.T) {
+var rads = []string{"氵", "火", "木", "口", "人", "女", "心", "手", "日", "月", "土", "金"}
+
+// radicalWiki is a wiki with one mastered character, so one set, per radical in rads.
+func radicalWiki(t *testing.T) *wiki.Store {
+	t.Helper()
 	files := map[string]string{"journey.yaml": "cleared: {}\n"}
-	rads := []string{"氵", "火", "木", "口", "人", "女", "心", "手", "日", "月", "土", "金"}
 	for i, r := range rads {
 		files[fmt.Sprintf("characters/c%d.md", i)] = "---\ntype: character\nreview_interval: 7\n---\n\n# " + r +
 			"\n\n- **Character**: " + r + "\n- **Radical**: " + r + " r\n"
 	}
-	store := uitest.Wiki(t, files)
+	return uitest.Wiki(t, files)
+}
+
+// A list that shrinks while scrolled down (pages removed, older progress
+// imported) draws from the top again instead of panicking.
+func TestAShrunkenListDraws(t *testing.T) {
+	store := radicalWiki(t)
 	m := New(store).SetSize(100, chromeRows+5).Refresh()
 	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyTab})
 	if len(m.book.Sets[m.tab]) != len(rads) {
@@ -84,5 +92,19 @@ func TestAShrunkenListDraws(t *testing.T) {
 	m = m.Refresh()
 	if v := m.View(); !strings.Contains(v, "▸") {
 		t.Errorf("the one set left isn't shown selected:\n%s", v)
+	}
+}
+
+// A window made shorter keeps the selected set in the list (#590).
+func TestAShorterWindowKeepsTheSelectedSet(t *testing.T) {
+	m := New(radicalWiki(t)).SetSize(100, chromeRows+len(rads)).Refresh()
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyTab})
+	for range rads {
+		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	}
+	last := m.book.Sets[m.tab][len(rads)-1].Name
+	m = m.SetSize(100, chromeRows+5)
+	if v := m.View(); !strings.Contains(v, "▸ "+last) {
+		t.Errorf("after the window shrank, the selected set %s isn't shown selected:\n%s", last, v)
 	}
 }

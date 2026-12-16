@@ -19,6 +19,7 @@ struct ForgeView: View {
                 Text("Forge a character you're learning from its written parts.").font(.subheadline).foregroundStyle(.secondary)
                 if let forge {
                     if forge.state == "empty" { empty } else { puzzle(forge) }
+                    if let error { Text(error).font(.footnote).foregroundStyle(Theme.cinnabar).accessibilityIdentifier("forge.failed") }
                 } else if let error {
                     Text(error).foregroundStyle(Theme.cinnabar)
                 } else {
@@ -72,17 +73,23 @@ struct ForgeView: View {
         }
     }
 
+    /// The parts picked, one box per part. Picks past the character's parts
+    /// are allowed (striking them cracks), so the row wraps to stay on the
+    /// screen (#888); a "+" travels with the box after it.
     private func slots(_ f: Forge) -> some View {
-        HStack(spacing: 8) {
+        FlowLayout(spacing: 8, lineSpacing: 6) {
             ForEach(0..<max(f.slots, f.picked.count), id: \.self) { i in
-                if i > 0 { Text("+").foregroundStyle(.secondary) }
-                Text(i < f.picked.count ? f.picked[i] : "□")
-                    .font(.system(size: 34))
-                    .foregroundStyle(i >= f.slots ? Theme.cinnabar : i < f.picked.count ? .primary : .secondary)
-                    .frame(minWidth: 48)
+                HStack(spacing: 8) {
+                    if i > 0 { Text("+").foregroundStyle(.secondary) }
+                    Text(i < f.picked.count ? f.picked[i] : "□")
+                        .font(.system(size: 34))
+                        .foregroundStyle(i >= f.slots ? Theme.cinnabar : i < f.picked.count ? .primary : .secondary)
+                        .frame(minWidth: 48)
+                }
             }
             if f.picked.count > f.slots {
                 Text("+\(f.picked.count - f.slots) too many").font(.caption).foregroundStyle(Theme.cinnabar)
+                    .frame(minHeight: 41)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -131,6 +138,7 @@ struct ForgeView: View {
             do {
                 let f = try await engine.forge(m)
                 forge = f
+                error = nil
                 if case .next = m { note = f.note }
             } catch { self.error = error.localizedDescription }
             busy = false

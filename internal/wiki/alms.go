@@ -1,6 +1,7 @@
 package wiki
 
 import (
+	"errors"
 	"fmt"
 	"time"
 )
@@ -8,6 +9,13 @@ import (
 // AskAlms records asking for alms in a town today; it reports false when
 // alms were already asked there today (a town gives once a day).
 func (s *Store) AskAlms(town string, now time.Time) (bool, error) {
+	return s.AskAlmsWithTrail(town, now, nil)
+}
+
+// AskAlmsWithTrail is AskAlms that also stores the trail (the food the
+// alms gave) in the same write, so neither is saved without the other.
+// A nil trail leaves it as it is.
+func (s *Store) AskAlmsWithTrail(town string, now time.Time, trail any) (bool, error) {
 	rec, err := s.readJourney()
 	if err != nil {
 		return false, err
@@ -20,6 +28,11 @@ func (s *Store) AskAlms(town string, now time.Time) (bool, error) {
 		rec.Alms = map[string]string{}
 	}
 	rec.Alms[town] = day
+	if trail != nil {
+		if err := rec.Trail.Encode(trail); err != nil {
+			return false, fmt.Errorf("encode trail: %w", err)
+		}
+	}
 	return true, s.writeJourney(rec)
 }
 
@@ -84,12 +97,24 @@ func (s *Store) WriteDiary(e DiaryEntry) error {
 	return s.writeJourney(rec)
 }
 
+// ErrDiaryWritten is returned when the entry's day is already in the diary.
+var ErrDiaryWritten = errors.New("today's diary entry is written; write the next one tomorrow")
+
 // WriteDiaryWithTrail adds an entry to the travel diary and stores the
 // journey's trail state in one write, so neither is kept without the other.
+// An entry whose day is already in the diary (kept by another send while
+// this one was graded) is refused with ErrDiaryWritten, and nothing is saved.
 func (s *Store) WriteDiaryWithTrail(e DiaryEntry, trail any) error {
+	day, err := time.ParseInLocation(dateFmt, e.Date, time.Local)
+	if err != nil {
+		return fmt.Errorf("diary entry date %q: %w", e.Date, err)
+	}
 	rec, err := s.readJourney()
 	if err != nil {
 		return err
+	}
+	if DiaryWritten(rec.Diary, day) {
+		return ErrDiaryWritten
 	}
 	rec.Diary = append(rec.Diary, e)
 	if err := rec.Trail.Encode(trail); err != nil {
