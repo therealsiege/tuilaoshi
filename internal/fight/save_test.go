@@ -3,6 +3,7 @@ package fight
 import (
 	"database/sql"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/therealsiege/tuilaoshi/internal/journey"
@@ -67,5 +68,68 @@ func TestAWinWhoseDefeatFailsPaysOnceOnTheRetry(t *testing.T) {
 	once, retried := wonStage(t, false), wonStage(t, true)
 	if retried != once {
 		t.Errorf("purse after a failed save and a retry %+v; one save pays %+v", retried, once)
+	}
+}
+
+// failDefeats makes saving a beaten enemy to the collection fail, as a
+// full disk would, until the returned func is called. The other journey
+// writes (the purse, the wounds) still go through.
+func failDefeats(t *testing.T, store *wiki.Store) (restore func()) {
+	t.Helper()
+	if _, err := store.Wallet(); err != nil { // opens the progress
+		t.Fatal(err)
+	}
+	dir := store.Progress
+	if dir == "" {
+		dir = store.Dir
+	}
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "progress.db")+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() }) //nolint:errcheck // a test's own handle
+	for _, op := range []string{"INSERT", "UPDATE"} {
+		if _, err := db.Exec(`CREATE TRIGGER fail_` + op + ` BEFORE ` + op + ` ON docs WHEN new.body LIKE '%defeated:%'
+			BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return func() {
+		for _, op := range []string{"INSERT", "UPDATE"} {
+			if _, err := db.Exec("DROP TRIGGER fail_" + op); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+// A run whose save fails partway is saved again when tried again, and the
+// session is logged and paid once (#614).
+func TestASaveTriedAgainWritesTheSessionOnce(t *testing.T) {
+	store := testWiki(t, 0, 0)
+	foe := journey.SoldiersAt(1)[0]
+	r, err := Encounter(store, foe, "adaptive", seeded())
+	if err != nil {
+		t.Fatal(err)
+	}
+	restore := failDefeats(t, store)
+	fightOut(t, r, true)
+	if !r.Result.Won || r.Result.Err == nil || r.saved {
+		t.Fatalf("a win whose defeat can't be saved: %+v, saved %v", r.Result, r.saved)
+	}
+	restore()
+	var paid Paid
+	if err := r.save(&paid); err != nil || !r.saved {
+		t.Fatalf("saving again: %v, saved %v", err, r.saved)
+	}
+	if got, want := store.TotalXP(), r.Battle.XPEarned; got != want || want == 0 {
+		t.Errorf("lifetime XP %d after saving again, want the battle's %d once", got, want)
+	}
+	if paid.Earned == (wiki.Wallet{}) {
+		t.Error("saving again reports nothing earned for the win")
+	}
+	c, err := store.Collection()
+	if err != nil || !slices.Contains(c.Defeated, foe.Name) {
+		t.Errorf("collection %v (%v), want %s beaten", c.Defeated, err, foe.Name)
 	}
 }
