@@ -6,6 +6,19 @@ import { checkDeviceRoom, checkFiles, countSync } from "@/lib/sync";
 
 export const runtime = "nodejs";
 
+export const dynamic = "force-dynamic";
+
+// GET (Bearer) -> {device, updated, files}: the device's own last export.
+export const GET = route(async (req: Request, ctx: { params: Promise<{ device: string }> }) => {
+  const session = await authenticate(req);
+  const device = checkDevice((await ctx.params).device);
+  if (device !== session.device) throw new HttpError(403, "a device may only read its own export here");
+  await countSync(session.user);
+  const mine = (await getStore().listExports(session.user)).find((e) => e.device === device);
+  if (!mine) throw new HttpError(404, "this device has no export");
+  return Response.json(mine);
+});
+
 // PUT (Bearer) {files: {path: contents}} -> {device, updated, files: count}
 export const PUT = route(async (req: Request, ctx: { params: Promise<{ device: string }> }) => {
   const session = await authenticate(req);

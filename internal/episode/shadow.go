@@ -26,26 +26,122 @@ type Shadowing struct {
 var numerals = []rune("〇一二三四五六七八九")
 
 // spoken keeps the characters a speaker says: no punctuation or spaces,
-// and digits as Chinese numerals (subtitles write 第1集, whisper 第一集).
-func spoken(s string) []rune {
-	var out []rune
+// and numbers in Chinese numerals as they are read (subtitles write 第10集,
+// whisper 第十集). read marks the characters that were Arabic digits.
+func spoken(s string) (out []rune, read []bool) {
+	var digits []rune
+	flush := func(next rune) {
+		if len(digits) > 0 {
+			n := readNumber(digits, next == '年')
+			out = append(out, n...)
+			read = append(read, make([]bool, len(n))...)
+			for i := len(read) - len(n); i < len(read); i++ {
+				read[i] = true
+			}
+			digits = digits[:0]
+		}
+	}
 	for _, r := range s {
 		switch {
 		case r >= '0' && r <= '9':
-			out = append(out, numerals[r-'0'])
+			digits = append(digits, r-'0')
+			continue
 		case r >= '０' && r <= '９':
-			out = append(out, numerals[r-'０'])
-		case unicode.Is(unicode.Han, r) || unicode.IsLetter(r) || unicode.IsDigit(r):
+			digits = append(digits, r-'０')
+			continue
+		}
+		flush(r)
+		if unicode.Is(unicode.Han, r) || unicode.IsLetter(r) || unicode.IsDigit(r) {
 			out = append(out, r)
+			read = append(read, false)
+		}
+	}
+	flush(0)
+	return out, read
+}
+
+// readNumber reads digits (their values) as they are said: 10 as 十, 108 as
+// 一百零八. A year (before 年), a number with a leading zero (007) and
+// one too long to say as an amount are read digit by digit.
+func readNumber(digits []rune, year bool) []rune {
+	if year || len(digits) > 8 || (len(digits) > 1 && digits[0] == 0) {
+		out := make([]rune, len(digits))
+		for i, d := range digits {
+			out[i] = numerals[d]
+		}
+		return out
+	}
+	n := 0
+	for _, d := range digits {
+		n = n*10 + int(d)
+	}
+	if n == 0 {
+		return []rune{'零'}
+	}
+	var out []rune
+	if hi := n / 10000; hi > 0 {
+		out = append(section(hi), '万')
+		if lo := n % 10000; lo > 0 {
+			if lo < 1000 {
+				out = append(out, '零')
+			}
+			out = append(out, section(lo)...)
+		}
+	} else {
+		out = section(n)
+	}
+	if len(out) >= 2 && out[0] == '一' && out[1] == '十' {
+		out = out[1:] // 十二, not 一十二
+	}
+	return out
+}
+
+// section reads 1 to 9999: 一千零五, 二百三十.
+func section(n int) []rune {
+	var out []rune
+	zero := false
+	for _, p := range []struct {
+		div  int
+		unit rune
+	}{{1000, '千'}, {100, '百'}, {10, '十'}, {1, 0}} {
+		d := n / p.div % 10
+		if d == 0 {
+			zero = len(out) > 0
+			continue
+		}
+		if zero {
+			out = append(out, '零')
+			zero = false
+		}
+		out = append(out, numerals[d])
+		if p.unit != 0 {
+			out = append(out, p.unit)
 		}
 	}
 	return out
 }
 
+// same reports whether a character of the line and one heard match: 零
+// and 〇 are one zero, and a 2 written as a digit may be said 两.
+func same(a, b rune, aRead, bRead bool) bool {
+	switch {
+	case a == b:
+		return true
+	case (a == '零' || a == '〇') && (b == '零' || b == '〇'):
+		return true
+	case a == '二' && b == '两':
+		return aRead
+	case a == '两' && b == '二':
+		return bRead
+	}
+	return false
+}
+
 // CompareShadow lines up the line and what was heard by their longest
 // common sequence of characters.
 func CompareShadow(line, heard string) Shadowing {
-	a, b := spoken(line), spoken(heard)
+	a, aRead := spoken(line)
+	b, bRead := spoken(heard)
 	// lcs[i][j]: the longest common sequence of a[i:] and b[j:].
 	lcs := make([][]int, len(a)+1)
 	for i := range lcs {
@@ -53,7 +149,7 @@ func CompareShadow(line, heard string) Shadowing {
 	}
 	for i := len(a) - 1; i >= 0; i-- {
 		for j := len(b) - 1; j >= 0; j-- {
-			if a[i] == b[j] {
+			if same(a[i], b[j], aRead[i], bRead[j]) {
 				lcs[i][j] = lcs[i+1][j+1] + 1
 			} else {
 				lcs[i][j] = max(lcs[i+1][j], lcs[i][j+1])
@@ -63,7 +159,7 @@ func CompareShadow(line, heard string) Shadowing {
 	s := Shadowing{Chars: make([]ShadowChar, len(a))}
 	for i, j := 0, 0; i < len(a); {
 		switch {
-		case j < len(b) && a[i] == b[j]:
+		case j < len(b) && same(a[i], b[j], aRead[i], bRead[j]):
 			s.Chars[i] = ShadowChar{a[i], true}
 			i, j = i+1, j+1
 		case j < len(b) && lcs[i][j+1] >= lcs[i+1][j]:

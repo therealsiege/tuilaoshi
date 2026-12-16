@@ -215,6 +215,26 @@ final class StudyUITests: XCTestCase {
         return next(sentence[...], [])
     }
 
+    /// My progress leads to the achievements, counted and grouped.
+    func testTheAchievementsOpenFromMyProgress() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-fresh-progress", "-quiet"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["camp.due"].waitForExistence(timeout: 30))
+        let paper = app.buttons["paper.progress"]
+        for _ in 0..<6 where !paper.isHittable { app.swipeUp() }
+        paper.tap()
+        let link = app.buttons["progress.achievements"]
+        for _ in 0..<6 where !link.isHittable { app.swipeUp() }
+        link.tap()
+        let count = app.staticTexts["achievements.count"]
+        XCTAssertTrue(count.waitForExistence(timeout: 10), "the achievements should open")
+        XCTAssertTrue(count.label.hasSuffix("earned"), count.label)
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH[c] %@", "Literacy")).firstMatch.exists, "grouped by category")
+        shot(app, "achievements")
+    }
+
     /// The road opens on a fresh journey and is walked by the direction
     /// pad: west along the road and back east, which changes where the
     /// pilgrim stands, then east once more into the first region's edge,

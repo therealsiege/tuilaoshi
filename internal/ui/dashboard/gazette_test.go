@@ -233,3 +233,21 @@ func TestTheGazetteScrollsBackFromTheEnd(t *testing.T) {
 		t.Fatal("the issue doesn't scroll at all")
 	}
 }
+
+// Scrolled to the end, then the window grows: the first ↑ scrolls back a
+// line, not a line of the old, smaller window's end.
+func TestUpScrollsAtOnceAfterTheGazetteWindowGrows(t *testing.T) {
+	m := longGazette(busyWeek(t).SetSize(80, 24))
+	for range 100 {
+		m, _ = m.Update(press("j"))
+	}
+	m = m.SetSize(80, 28)
+	if _, _, last, _ := m.gazettePage(); last == 0 {
+		t.Fatal("the issue fits a 28-line window: make it longer")
+	}
+	end := m.View()
+	m, _ = m.Update(press("k"))
+	if m.View() == end {
+		t.Errorf("↑ after the window grew doesn't scroll:\n%s", end)
+	}
+}

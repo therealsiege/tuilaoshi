@@ -44,9 +44,14 @@ func MockPassed(total, most int) bool {
 	return most > 0 && total*100 >= MockPassPercent*most
 }
 
+// NoEstimate is the estimate when there is no level check to go by; 0 is
+// an estimate, below HSK1.
+const NoEstimate = -1
+
 // Estimate is the level check's overall estimate: the middle of the skill
-// levels it found (the lower middle for an even count), or 0 with none.
-// A skill found below its lowest tested level counts as the level under it.
+// levels it found (the lower middle for an even count), or NoEstimate
+// with none. A skill found below its lowest tested level counts as the
+// level under it.
 func Estimate(results []Result) int {
 	var levels []int
 	for _, r := range results {
@@ -90,7 +95,7 @@ func EstimateFromSection(section string) int {
 
 func middle(levels []int) int {
 	if len(levels) == 0 {
-		return 0
+		return NoEstimate
 	}
 	sort.Ints(levels)
 	return levels[(len(levels)-1)/2]
@@ -98,15 +103,21 @@ func middle(levels []int) int {
 
 // Verdict compares a sitting with the level check's estimate.
 func Verdict(level int, passed bool, estimate int) string {
+	put := fmt.Sprintf("The level check put you at HSK%d", estimate)
+	if estimate == 0 {
+		put = "The level check put you below HSK1"
+	}
 	switch {
-	case estimate == 0:
+	case estimate == NoEstimate:
 		return "No level check to compare with yet: run it from the intro."
 	case passed && estimate >= level:
-		return fmt.Sprintf("The level check put you at HSK%d; passing HSK%d bears it out.", estimate, level)
+		return fmt.Sprintf("%s; passing HSK%d bears it out.", put, level)
 	case passed:
-		return fmt.Sprintf("The level check put you at HSK%d, yet you passed HSK%d: it looks low.", estimate, level)
+		return fmt.Sprintf("%s, yet you passed HSK%d: it looks low.", put, level)
 	case estimate >= level:
-		return fmt.Sprintf("The level check put you at HSK%d, but HSK%d fell short: it looks high.", estimate, level)
+		return fmt.Sprintf("%s, but HSK%d fell short: it looks high.", put, level)
+	case estimate == 0:
+		return put + ", and this sitting agrees."
 	}
-	return fmt.Sprintf("The level check put you at HSK%d, below HSK%d, and this sitting agrees.", estimate, level)
+	return fmt.Sprintf("%s, below HSK%d, and this sitting agrees.", put, level)
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/therealsiege/tuilaoshi/internal/episode"
 	"github.com/therealsiege/tuilaoshi/internal/model"
+	"github.com/therealsiege/tuilaoshi/internal/ui/uitest"
 )
 
 const (
@@ -54,4 +55,21 @@ func TestListeningIsWrappedToTheWindow(t *testing.T) {
 	fitsWithin(t, m.View(), 60, "1  Sun Wukong", "2  Short.")
 	m.listen.answered, m.listen.picked = true, 1
 	fitsWithin(t, m.View(), 60, "放出来", "once!")
+}
+
+// The list's empty hint, the episode screen's word line and help line, and a
+// note all wrap to the window instead of running past it (#696).
+func TestTheListAndEpisodeScreensFitTheWindow(t *testing.T) {
+	for _, w := range []int{80, 60} {
+		empty := New(nil, nil).SetSize(w, 24)
+		fitsWithin(t, uitest.Plain(empty.View()), w, "wiki/private/episodes")
+
+		m := theatreWith(t, 0).SetSize(w, 24)
+		m, _ = m.Update(enter)
+		if m.screen != screenEpisode {
+			t.Fatalf("enter didn't open the episode: screen %d", m.screen)
+		}
+		m.note = longEN
+		fitsWithin(t, uitest.Plain(m.View()), w, "esc back", "once!")
+	}
 }

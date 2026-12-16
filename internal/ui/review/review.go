@@ -1,6 +1,7 @@
 package review
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -9,7 +10,6 @@ import (
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 	"github.com/therealsiege/tuilaoshi/internal/audio"
 	"github.com/therealsiege/tuilaoshi/internal/claude"
 	"github.com/therealsiege/tuilaoshi/internal/episode"
@@ -56,6 +56,7 @@ type Model struct {
 	// Session tracking
 	session model.Session
 	saveErr error // first failed save this visit, shown until the queue reloads
+	unsaved error // the card's rating couldn't be saved; it waits to be rated again
 	loadErr error // why the review queue could not be read
 	ttsErr  error // why the last speech failed
 
@@ -97,7 +98,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		m.items = m.episodeWordsFirst(m.items)
 		m.cursor = 0
 		m.state = stateList
-		m.saveErr = nil
+		m.saveErr, m.unsaved = nil, nil
 		m.session = model.Session{
 			StartedAt: time.Now(),
 			Type:      "review",
@@ -201,15 +202,20 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			case "4":
 				diff = model.DiffEasy
 			case "enter", " ":
-				diff = model.DiffGood
+				diff = m.result.EnterRating()
 			default:
 				return m, nil
 			}
 
-			// Update SRS with difficulty
+			// Rate a copy: RecordReview reschedules it before saving, so a
+			// rating that fails to save leaves the card here to rate again.
 			if m.cursor < len(m.items) {
-				card := &m.items[m.cursor]
-				m.noteSaveErr(m.store.RecordReview(card, diff, time.Now()))
+				card := m.items[m.cursor]
+				if err := m.store.RecordReview(&card, diff, time.Now()); err != nil {
+					m.unsaved = err
+					return m, nil
+				}
+				m.items[m.cursor], m.unsaved = card, nil
 				m.session.Items = append(m.session.Items, model.SessionItem{
 					CardID:     card.ID,
 					UserAnswer: m.input.Value(),
@@ -244,8 +250,9 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// SaveErr is the first save that failed since the queue loaded, nil when all were kept.
-func (m Model) SaveErr() error { return m.saveErr }
+// SaveErr is the first save that failed since the queue loaded, or else a
+// rating not saved yet; nil when all were kept.
+func (m Model) SaveErr() error { return cmp.Or(m.saveErr, m.unsaved) }
 
 // noteSaveErr keeps the first failed save so the player sees it.
 func (m *Model) noteSaveErr(err error) {
@@ -266,6 +273,10 @@ func (m Model) View() string {
 		b.WriteString(ui.ErrorStyle.Render(fmt.Sprintf("  Could not save progress: %v", m.saveErr)))
 		b.WriteString("\n\n")
 	}
+	if m.unsaved != nil {
+		b.WriteString(ui.ErrorStyle.Render(fmt.Sprintf("  Not saved: %v. Rate it again.", m.unsaved)))
+		b.WriteString("\n\n")
+	}
 
 	switch m.state {
 	case stateList:
@@ -276,43 +287,7 @@ func (m Model) View() string {
 			return b.String()
 		}
 
-		b.WriteString(ui.SubtitleStyle.Render(fmt.Sprintf("  %d items due for review", len(m.items))))
-		b.WriteString("\n\n")
-
-		first, last := 0, len(m.items)
-		if room := m.height - 10; m.height > 0 && room < len(m.items) {
-			room = min(max(room, 3), len(m.items))
-			first = min(max(m.cursor-room/2, 0), len(m.items)-room)
-			last = first + room
-		}
-		if first > 0 {
-			b.WriteString(ui.MutedStyle.Render(fmt.Sprintf("    … %d above", first)) + "\n")
-		}
-		for i := first; i < last; i++ {
-			card := m.items[i]
-			line := fmt.Sprintf("  %s  %s",
-				card.Chinese,
-				ui.MutedStyle.Render(fmt.Sprintf("[%s]", card.Type)),
-			)
-			if en := card.English; en != "" {
-				if m.width > 0 {
-					if room := m.width - lipgloss.Width(line) - 6; room > 3 && lipgloss.Width(en) > room {
-						en = ui.WrapDisplay(en, room-1)[0] + "…"
-					}
-				}
-				line += "  " + ui.MutedStyle.Render(en)
-			}
-			if i == m.cursor {
-				b.WriteString(ui.SelectedStyle.Render("▸ " + line))
-			} else {
-				b.WriteString("  " + line)
-			}
-			b.WriteString("\n")
-		}
-		if last < len(m.items) {
-			b.WriteString(ui.MutedStyle.Render(fmt.Sprintf("    … %d below", len(m.items)-last)) + "\n")
-		}
-		b.WriteString(ui.HelpStyle.Render("  ↑↓ navigate · enter start drill · esc back"))
+		b.WriteString(m.listView(b.String()))
 
 	case stateDrill:
 		if m.cursor < len(m.items) {
@@ -333,7 +308,7 @@ func (m Model) View() string {
 			b.WriteString("  " + m.input.View())
 			b.WriteString("\n\n")
 			b.WriteString(ui.GradeError(m.gradeErr, m.width))
-			b.WriteString(ui.HelpStyle.Render("  enter submit · ctrl+space toggle input · ctrl+r replay · esc back"))
+			b.WriteString(ui.HelpStyle.Render(ui.WrapIndent("enter submit · ctrl+space toggle input · ctrl+r replay · esc back", m.width)))
 		}
 
 	case stateEval:
@@ -383,7 +358,7 @@ func (m Model) View() string {
 			b.WriteString(ui.MutedStyle.Render(fmt.Sprintf("  %d items remaining", remaining)))
 			b.WriteString("\n")
 		}
-		b.WriteString(ui.HelpStyle.Render("  1-4 rate · enter default (Good) · esc back"))
+		b.WriteString(ui.HelpStyle.Render(m.result.EnterHelp()))
 	}
 
 	// Progress

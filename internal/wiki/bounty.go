@@ -80,10 +80,7 @@ func (s *Store) Tally(id string, n int) error {
 		return err
 	}
 	tally(&study, &rec, time.Now().Format(dateFmt), id, n)
-	if err := s.writeStudy(study); err != nil {
-		return err
-	}
-	return s.writeJourney(rec)
+	return s.writeYAMLs(map[string]any{studyFile: study, s.journeyDoc(): rec})
 }
 
 // tally adds n to a counter in the study record and pays bounties it

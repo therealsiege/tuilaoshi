@@ -10,9 +10,11 @@ import (
 // Pressing n on a practice battle's intro starts one; the first nightmare
 // win against each boss pays a silver ingot.
 
-// nightmareBoss is the boss a nightmare would bring back (fight.NightmareBoss).
+// nightmareBoss is the boss a nightmare would bring back (fight.NightmareBoss),
+// nil unless this is practice at camp: not the road (whose wounds it would
+// leave behind), nor the Inner Demon (whose weekly pay it would claim).
 func (m Model) nightmareBoss() *journey.Boss {
-	if m.store == nil || m.stage != nil || m.spirit != nil {
+	if m.store == nil || m.stage != nil || m.spirit != nil || m.road || m.inner {
 		return nil
 	}
 	return fight.NightmareBoss(m.store, m.counts, m.cleared)

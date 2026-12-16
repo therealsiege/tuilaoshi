@@ -18,7 +18,8 @@ func (m Model) updateGazette(k tea.KeyMsg) Model {
 	case k.String() == "e":
 		m.gazetteEN, m.gazetteTop = !m.gazetteEN, 0
 	case key.Matches(k, m.gkeys.Up):
-		m.gazetteTop = max(m.gazetteTop-1, 0)
+		_, _, last, _ := m.gazettePage() // a window grown since keeps a smaller end
+		m.gazetteTop = max(min(m.gazetteTop, last)-1, 0)
 	case key.Matches(k, m.gkeys.Down):
 		if _, _, last, _ := m.gazettePage(); m.gazetteTop < last {
 			m.gazetteTop++

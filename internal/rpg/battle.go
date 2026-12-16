@@ -189,15 +189,13 @@ func (b *Battle) resolve(right bool) (correct bool, dmg int) {
 		}
 		b.struck = true
 
-		b.Enemy.HP -= actualDmg
-		if b.Enemy.HP < 0 {
-			b.Enemy.HP = 0
-		}
+		taken := min(actualDmg, b.Enemy.HP) // a finishing blow earns only the HP it takes
+		b.Enemy.HP -= taken
 
 		b.DamageDealt = actualDmg
 		b.DamageTaken = 0
-		b.TotalDealt += actualDmg
-		b.XPEarned += actualDmg
+		b.TotalDealt += taken
+		b.XPEarned += taken
 		b.Turn++
 		b.State = BattlePlayerAttack
 

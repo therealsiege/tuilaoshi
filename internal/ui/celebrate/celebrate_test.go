@@ -15,6 +15,7 @@ func TestEveryLineOfTheBoxIsAsWideAsItsBorder(t *testing.T) {
 	for _, c := range []Celebration{
 		LevelUpCelebration(4, []string{"新的字"}),
 		RankUpCelebration("举人", "Provincial graduate"),
+		RankUpCelebration("斗战胜佛", "Victorious Fighting Buddha"), // the top rank's line is the longest (#665)
 		BossDefeatCelebration("混世魔王", "Havoc Monster"),
 		StreakCelebration(7),
 		CompanionCelebration("猪八戒", "Zhu Bajie"),

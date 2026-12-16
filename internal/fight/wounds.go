@@ -27,23 +27,23 @@ func KeepWounds(store *wiki.Store, b *rpg.Battle) error {
 }
 
 // Fall ends a lost road battle: the companions carry the pilgrim back to
-// the last town passed in the region (or its start) to wake with half HP.
+// the last town passed in the region (or its start) to wake with half HP,
+// both saved in one write.
 func Fall(store *wiki.Store, b *rpg.Battle) error {
 	place, err := store.Place()
-	if err == nil {
-		if i := journey.RegionByID(place.Region); i >= 0 {
-			rm := journey.BuildMap(i)
-			wake := rm.Start
-			for p := range rm.Towns {
-				if p.X >= place.X && (wake == rm.Start || p.X < wake.X) {
-					wake = p // the nearest town back east
-				}
+	if err != nil {
+		return err
+	}
+	place.Wounds = b.Player.MaxHP / 2
+	if i := journey.RegionByID(place.Region); i >= 0 {
+		rm := journey.BuildMap(i)
+		wake := rm.Start
+		for p := range rm.Towns {
+			if p.X >= place.X && (wake == rm.Start || p.X < wake.X) {
+				wake = p // the nearest town back east
 			}
-			err = store.SetPlace(wiki.Place{Region: place.Region, X: wake.X, Y: wake.Y})
 		}
+		place.X, place.Y = wake.X, wake.Y
 	}
-	if err == nil {
-		err = store.SetWounds(b.Player.MaxHP / 2)
-	}
-	return err
+	return store.SetPlaceAndWounds(place)
 }

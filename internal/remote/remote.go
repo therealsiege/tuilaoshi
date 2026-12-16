@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -36,11 +37,15 @@ type Session struct {
 	Claude    bool   `json:"claude"`
 }
 
+// callTimeout is how long a call may take, and how long a download may
+// wait for its reply to begin.
+var callTimeout = time.Minute
+
 func (c Client) http() *http.Client {
 	if c.HTTP != nil {
 		return c.HTTP
 	}
-	return &http.Client{Timeout: time.Minute}
+	return &http.Client{Timeout: callTimeout}
 }
 
 // call sends a JSON request and decodes a JSON reply, turning the server's
@@ -72,6 +77,35 @@ func (e *StatusError) Error() string { return "server: " + e.Message }
 // send makes one request and returns the reply's body and headers,
 // turning the server's {error} replies into a *StatusError.
 func (c Client) send(ctx context.Context, method, path string, body []byte, headers map[string]string) ([]byte, http.Header, error) {
+	return c.sendWith(ctx, c.http(), 0, method, path, body, headers)
+}
+
+// downloads fetches course files. It has no overall timeout: a big audio
+// file over a slow phone link can take longer than callTimeout to arrive,
+// so a download waits callTimeout only for its reply to begin, and its
+// context bounds the rest.
+var downloads = &http.Client{}
+
+// download fetches one course file, as send does.
+func (c Client) download(ctx context.Context, path string) ([]byte, error) {
+	hc := c.HTTP
+	if hc == nil {
+		hc = downloads
+	}
+	data, _, err := c.sendWith(ctx, hc, callTimeout, "GET", path, nil, nil)
+	return data, err
+}
+
+// sendWith is send over hc; replyWithin, when not 0, is how long to wait
+// for the reply to begin.
+func (c Client) sendWith(ctx context.Context, hc *http.Client, replyWithin time.Duration, method, path string, body []byte, headers map[string]string) ([]byte, http.Header, error) {
+	var waiting *time.Timer
+	if replyWithin > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithCancel(ctx)
+		defer cancel()
+		waiting = time.AfterFunc(replyWithin, cancel)
+	}
 	var r io.Reader
 	if body != nil {
 		r = bytes.NewReader(body)
@@ -86,7 +120,10 @@ func (c Client) send(ctx context.Context, method, path string, body []byte, head
 	if c.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.Token)
 	}
-	resp, err := c.http().Do(req)
+	resp, err := hc.Do(req)
+	if waiting != nil && !waiting.Stop() && err != nil {
+		return nil, nil, fmt.Errorf("server: no reply in %v", replyWithin)
+	}
 	if err != nil {
 		return nil, nil, fmt.Errorf("server: %w", err)
 	}
@@ -147,14 +184,38 @@ func exportFile(rel string) bool {
 		(rel == "reviews.csv" || strings.HasSuffix(rel, ".yaml"))
 }
 
+// export is one device's progress as the server keeps it.
+type export struct {
+	Device string            `json:"device"`
+	Files  map[string]string `json:"files"`
+}
+
+// write puts an export's files in root/folder, for the store's merge.
+func (e export) write(root, folder string) error {
+	for rel, body := range e.Files {
+		if !exportFile(rel) {
+			return fmt.Errorf("sync: %s sent a file it shouldn't: %q", e.Device, rel)
+		}
+		path := filepath.Join(root, folder, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			return err
+		}
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Sync merges every other device's progress from the server into store,
-// then uploads this device's, as device.
+// then uploads this device's, as device. Every iPhone syncs under one name,
+// so the export there may be another install's (this phone before a
+// reinstall, or a second phone); then that is merged in too, before the
+// upload replaces it.
 func (c Client) Sync(ctx context.Context, store *wiki.Store, device string) error {
 	var others struct {
-		Devices []struct {
-			Device string            `json:"device"`
-			Files  map[string]string `json:"files"`
-		} `json:"devices"`
+		Devices []export `json:"devices"`
+		Mine    string   `json:"mine"` // when device's export was last written; "" if never
 	}
 	if err := c.call(ctx, "GET", "/api/sync", nil, &others); err != nil {
 		return err
@@ -163,26 +224,39 @@ func (c Client) Sync(ctx context.Context, store *wiki.Store, device string) erro
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(root) //nolint:errcheck // a temp folder
+	defer os.RemoveAll(root)      //nolint:errcheck // a temp folder
+	failed := wiki.FolderErrors{} // other devices' exports not merged in; reported after the upload
 	for _, d := range others.Devices {
 		if d.Device == device || !filepath.IsLocal(d.Device) || strings.ContainsAny(d.Device, `/\`) {
 			continue
 		}
-		for rel, body := range d.Files {
-			if !exportFile(rel) {
-				return fmt.Errorf("sync: %s sent a file it shouldn't: %q", d.Device, rel)
-			}
-			path := filepath.Join(root, d.Device, filepath.FromSlash(rel))
-			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-				return err
-			}
-			if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
-				return err
-			}
+		if err := d.write(root, d.Device); err != nil {
+			failed[d.Device] = err
+		}
+	}
+	earlier := device + "+earlier" // this device's export from the server, another install's
+	last, err := store.Uploaded(device)
+	if err != nil {
+		return err
+	}
+	if others.Mine != "" && others.Mine != last {
+		var own export
+		if err := c.call(ctx, "GET", "/api/sync/"+device, nil, &own); err != nil {
+			return err // uploading now would lose it
+		}
+		// No device's name may hold a "+" (web/lib/config.ts).
+		if err := own.write(root, earlier); err != nil {
+			return err
 		}
 	}
 	if err := store.Sync(root, device); err != nil {
-		return err
+		var skipped wiki.FolderErrors
+		if !errors.As(err, &skipped) || skipped[earlier] != nil {
+			return err // uploading now would lose what this device's earlier export holds
+		}
+		for name, e := range skipped {
+			failed[name] = e
+		}
 	}
 	mine := filepath.Join(root, device)
 	files := map[string]string{}
@@ -201,5 +275,17 @@ func (c Client) Sync(ctx context.Context, store *wiki.Store, device string) erro
 	if err != nil {
 		return err
 	}
-	return c.call(ctx, "PUT", "/api/sync/"+device, map[string]any{"files": files}, nil)
+	var done struct {
+		Updated string `json:"updated"`
+	}
+	if err := c.call(ctx, "PUT", "/api/sync/"+device, map[string]any{"files": files}, &done); err != nil {
+		return err
+	}
+	if err := store.SetUploaded(device, done.Updated); err != nil {
+		return err
+	}
+	if len(failed) > 0 {
+		return failed
+	}
+	return nil
 }

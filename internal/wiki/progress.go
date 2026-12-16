@@ -27,6 +27,10 @@ CREATE TABLE IF NOT EXISTS docs (
 	body    TEXT NOT NULL,    -- its YAML
 	updated TEXT NOT NULL     -- RFC 3339
 );
+CREATE TABLE IF NOT EXISTS deletions (
+	name TEXT PRIMARY KEY, -- a deleted save's doc (deletions.go)
+	at   TEXT NOT NULL     -- RFC 3339
+);
 CREATE TABLE IF NOT EXISTS schedules (
 	card_id         TEXT PRIMARY KEY, -- a page path, or path#word for a vocabulary row
 	introduced      TEXT NOT NULL DEFAULT '',
@@ -53,6 +57,10 @@ CREATE TABLE IF NOT EXISTS usage (
 	input  INTEGER NOT NULL DEFAULT 0, -- tokens
 	output INTEGER NOT NULL DEFAULT 0,
 	PRIMARY KEY (day, model)
+);
+CREATE TABLE IF NOT EXISTS uploads (
+	device  TEXT PRIMARY KEY, -- the name this install syncs under
+	updated TEXT NOT NULL     -- when the server took its last upload, as the server gave it
 );
 `
 
@@ -164,6 +172,29 @@ func (s *Store) writeDoc(name string, body []byte) error {
 		return err
 	}
 	return putDoc(db, name, body)
+}
+
+// writeYAMLs saves several records together: all of them, or none.
+func (s *Store) writeYAMLs(docs map[string]any) error {
+	db, err := s.progress()
+	if err != nil {
+		return err
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
+	for name, v := range docs {
+		data, err := yaml.Marshal(v)
+		if err != nil {
+			return fmt.Errorf("encode %s: %w", name, err)
+		}
+		if err := putDoc(tx, name, data); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // putDoc saves a doc through db or inside a transaction.
@@ -321,16 +352,29 @@ func (s *Store) moveGeneratedPages(db *sql.DB) error {
 	return nil
 }
 
-// moveCards gives the words of page old the card ids of page now, in their
+// MoveCards gives the cards of page old (the page's own, and its words')
+// the card ids of page now, for a page renamed outside the app: a course
+// rewritten under new file names, say. A card page now already schedules
+// keeps its own schedule.
+func (s *Store) MoveCards(old, now string) error {
+	db, err := s.progress()
+	if err != nil {
+		return err
+	}
+	return moveCards(db, old, now)
+}
+
+// moveCards gives the cards of page old the card ids of page now, in their
 // schedules and their answers together, so a card's history stays with it.
 func moveCards(db *sql.DB, old, now string) error {
 	tx, err := db.Begin()
 	if err != nil {
 		return err
 	}
-	for _, table := range []string{"schedules", "reviews"} {
-		if _, err := tx.Exec(`UPDATE `+table+` SET card_id = ? || substr(card_id, ?) WHERE substr(card_id, 1, ?) = ?`,
-			now, len(old)+1, len(old)+1, old+"#"); err != nil {
+	for _, update := range []string{"UPDATE OR IGNORE schedules", "UPDATE reviews"} {
+		// SQLite measures old: substr counts characters, not Go's bytes.
+		if _, err := tx.Exec(update+` SET card_id = ?1 || substr(card_id, length(?2) + 1) WHERE card_id = ?2 OR substr(card_id, 1, length(?2) + 1) = ?2 || '#'`,
+			now, old); err != nil {
 			_ = tx.Rollback() //nolint:errcheck // the update error is the one to report
 			return err
 		}

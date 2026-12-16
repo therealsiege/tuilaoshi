@@ -92,7 +92,7 @@ func (c Client) DeleteContent(ctx context.Context, rel string) error {
 
 // GetContent downloads one file, checking it against want, its hash.
 func (c Client) GetContent(ctx context.Context, rel, want string) ([]byte, error) {
-	data, _, err := c.send(ctx, "GET", contentURL(rel), nil, nil)
+	data, err := c.download(ctx, contentURL(rel))
 	if err != nil {
 		return nil, err
 	}

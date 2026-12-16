@@ -119,3 +119,15 @@ func TestAskFindsTheOneQuestionThatCanBeFormed(t *testing.T) {
 		}
 	}
 }
+
+// ü typed as u: (nu:3, the CC-CEDICT spelling) is the same as v or ü (#884).
+func TestPinyinKeyReadsUColonAsUmlaut(t *testing.T) {
+	for _, typed := range []string{"nu:3", "NU:3", "nv3"} {
+		if PinyinKey(typed) != PinyinKey("nǚ") {
+			t.Errorf("%q is not nǚ", typed)
+		}
+	}
+	if PinyinKey("lu:4") != PinyinKey("lǜ") || PinyinKey("nu:3") == PinyinKey("nǔ") {
+		t.Error("u: should be ü, not u")
+	}
+}

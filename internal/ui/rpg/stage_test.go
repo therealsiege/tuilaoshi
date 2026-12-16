@@ -204,7 +204,7 @@ func TestMasteredFamilyWakesItsSpirit(t *testing.T) {
 }
 
 func TestNightmareRematchOfABeatenBoss(t *testing.T) {
-	m := skipScene(New(stageWiki(t, 0, 8), nil, nil).RoadFight()) // boss of stage 8 beaten; practice now
+	m := skipScene(New(stageWiki(t, 0, 8), nil, nil).Spar()) // boss of stage 8 beaten; practice at camp
 	if m.stage != nil || !strings.Contains(m.View(), "n nightmare rematch") {
 		t.Fatalf("practice intro doesn't offer a nightmare:\n%s", m.View())
 	}

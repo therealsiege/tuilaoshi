@@ -22,6 +22,7 @@ type IdiomMover func(ctx context.Context, companion string, chain []string, atte
 type duel struct {
 	*bonds.Duel
 	waiting bool
+	saveErr error // the last save that failed; esc tries it again
 }
 
 type duelMsg struct {
@@ -79,30 +80,34 @@ func (m Model) onDuel(msg duelMsg) Model {
 			// The opener failed: end the duel, as a talk ends, or the
 			// learner's first idiom would be taken for the opener.
 			m.note, m.duel = d.Note, nil
+		} else if !msg.hint && m.input.Value() == "" {
+			// Give the idiom back to send again (#639).
+			m.input.SetValue(msg.attempt)
 		}
 		return m
 	}
-	if err := d.Apply(m.store, msg.turn, msg.attempt, msg.hint, time.Now()); err != nil {
-		m.loadErr = err
-	}
+	d.saveErr = d.Apply(m.store, msg.turn, msg.attempt, msg.hint, time.Now())
 	return m
 }
 
-// updateDuel types and sends idioms; h asks for a hint, esc ends the duel.
+// updateDuel types and sends idioms; tab asks for a hint, esc ends the duel.
 func (m Model) updateDuel(k tea.KeyMsg) (Model, tea.Cmd) {
 	d := m.duel
 	switch {
 	case k.Type == tea.KeyEsc && !m.input.Composing():
-		if !d.Over {
-			if err := d.Finish(m.store, time.Now()); err != nil {
-				m.loadErr = err
-			}
+		var err error
+		if !d.Over || d.saveErr != nil {
+			err = d.Finish(m.store, time.Now()) // saves only what isn't yet
 		}
 		m.duel = nil
-		return m.Refresh(), nil
+		m = m.Refresh()
+		if err != nil {
+			m.note = "Could not save the duel: " + err.Error()
+		}
+		return m, nil
 	case d.Over || d.waiting:
 		return m, nil
-	case k.Type == tea.KeyCtrlH:
+	case k.Type == tea.KeyTab: // not ctrl+h: some terminals send it for backspace
 		return m, m.move("", true)
 	case k.Type == tea.KeyEnter && !m.input.Composing():
 		attempt, why := bonds.Attempt(m.input.Value())
@@ -147,6 +152,26 @@ func (m Model) duelView() string {
 	if d.Note != "" {
 		b.WriteString(ui.MutedStyle.Render("  "+ui.WrapText(d.Note, 72)) + "\n")
 	}
-	b.WriteString("\n" + ui.HelpStyle.Render("  enter play · ctrl+h hint (no bond for that idiom) · esc end"))
+	if d.saveErr != nil {
+		b.WriteString(ui.ErrorStyle.Render(ui.WrapIndent("Could not save the duel: "+d.saveErr.Error()+" (esc tries again)", m.width)) + "\n")
+	}
+	b.WriteString("\n" + ui.HelpStyle.Render("  enter play · tab hint (no copper or bond for that idiom) · esc end"))
 	return b.String()
 }
+
+// Leave closes an open duel when the screen is left another way than esc,
+// or the game quits, saving what it hasn't yet, as esc does: its answers,
+// the idioms it taught and a win's pay, each once.
+func (m Model) Leave() Model {
+	m.leftErr = nil
+	if d := m.duel; d != nil {
+		if !d.Over || d.saveErr != nil {
+			m.leftErr = d.Finish(m.store, time.Now())
+		}
+		m.duel = nil
+	}
+	return m
+}
+
+// SaveErr is what the duel last left couldn't save, or nil.
+func (m Model) SaveErr() error { return m.leftErr }

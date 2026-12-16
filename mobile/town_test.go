@@ -416,3 +416,77 @@ func TestASackBoughtWhoseDeedFailsIsShownBought(t *testing.T) {
 		t.Errorf("the sack wasn't paid for: %+v %v", w, err)
 	}
 }
+
+// An accusation whose deed can't be saved isn't settled at all: no
+// bounty, and the accusation to make again, verdict, bounty and foe.
+func TestAnAccusationWhoseDeedFailsCanBeMadeAgain(t *testing.T) {
+	c := townCore(t, 0)
+	srv := claudetest.New(t)
+	decode[rumourView](t)(c.OpenRumour(srv.URL, "tok", "changan"))
+	run := onProgress(t, c)
+	run(`CREATE TRIGGER deeds BEFORE UPDATE ON docs WHEN NEW.name = 'journey.yaml' AND NEW.body LIKE '%deeds%' BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+	if _, err := c.Accuse("changan", c.visit.rumour.Demon); err == nil || !strings.Contains(err.Error(), "disk full") {
+		t.Fatalf("a right accusation whose deed failed: %v", err)
+	}
+	if w, err := c.store.Wallet(); err != nil || w.Tongqian != 0 {
+		t.Errorf("purse %+v (%v), want no bounty for an accusation not saved", w, err)
+	}
+	run(`DROP TRIGGER deeds`)
+	r := decode[rumourView](t)(c.Accuse("changan", c.visit.rumour.Demon))
+	if r.Verdict == nil || !r.Verdict.Right || r.Verdict.Foe == "" || r.Verdict.Unsaved != "" {
+		t.Fatalf("accused again: %+v", r.Verdict)
+	}
+	if w, err := c.store.Wallet(); err != nil || w.Tongqian != journey.MysteryBounty {
+		t.Errorf("purse %+v (%v), want the bounty paid", w, err)
+	}
+	must[battleState](t)(c.FightUnmasked("changan"))
+}
+
+// A request that isn't answered with a choice, and a negative number of
+// due cards, are refused, not a panic that closes the app (#623).
+func TestBadCallsIntoTheCoreAreRefused(t *testing.T) {
+	c := townCore(t, 0)
+	asked := 0
+	for _, q := range journey.Towns()[0].Quests {
+		if !q.Hunting() && !q.Writing() {
+			continue
+		}
+		asked++
+		if _, err := c.AnswerQuest("changan", q.ID, "包"); err == nil || !strings.Contains(err.Error(), "choice") {
+			t.Errorf("%s answered with a choice: %v", q.ID, err)
+		}
+	}
+	if asked == 0 {
+		t.Fatal("no hunt or writing request in Chang'an to ask")
+	}
+	if got := decode[[]card](t)(c.DueCards(-1)); len(got) != 0 {
+		t.Errorf("DueCards(-1) = %v, want none", got)
+	}
+}
+
+// An errand's reward and the party's spirits are one write: a save that
+// would fail after the reward has nothing left to fail, so the errand ends
+// with the last reply and the reward, and nothing unsaved (#621).
+func TestAFinishedErrandSavesItsRewardAndSpiritsTogether(t *testing.T) {
+	c := townCore(t, 0)
+	srv := claudetest.New(t)
+	e := decode[errandView](t)(c.StartErrand(srv.URL, "tok", "changan"))
+	var ids []string
+	for _, p := range e.Points {
+		ids = append(ids, p.ID)
+	}
+	run := onProgress(t, c)
+	run(`CREATE TABLE writes (n)`) // the first write goes through; any write after it fails
+	run(`CREATE TRIGGER spirits BEFORE UPDATE ON docs WHEN NEW.name LIKE '%journey%' BEGIN
+		SELECT RAISE(ABORT, 'disk full') WHERE (SELECT count(*) FROM writes) > 0;
+		INSERT INTO writes VALUES (1); END`)
+	srv = claudetest.New(t, "好的！\nEN: Fine!\nDONE: "+strings.Join(ids, ", "))
+	e = decode[errandView](t)(c.ErrandSay(srv.URL, "tok", "changan", "我们要……"))
+	run(`DROP TRIGGER spirits`)
+	if !e.Finished || len(e.Lines) != 3 || e.Unsaved != "" {
+		t.Fatalf("a finished errand: %+v", e)
+	}
+	if w, err := c.store.Wallet(); err != nil || w.Tongqian != e.Reward {
+		t.Errorf("purse %+v (%v), want the reward %d paid", w, err, e.Reward)
+	}
+}

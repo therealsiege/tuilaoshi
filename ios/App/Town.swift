@@ -117,6 +117,7 @@ struct ErrandState: Decodable, Sendable {
     let turnsLeft, reward: Int?
     let lines: [TalkLine]?
     let finished, over: Bool?
+    let unsaved: String? // what of the finished errand couldn't be saved
 }
 
 struct RumourState: Decodable, Sendable {
@@ -128,6 +129,7 @@ struct RumourState: Decodable, Sendable {
         let foe, foeEnglish: String?
         let core: Bool
         let bounty: Int
+        let unsaved: String? // what of the settled verdict couldn't be saved
     }
     let note, title, english, situation, situationEnglish: String?
     let facts, factsEnglish: [String]?

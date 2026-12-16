@@ -73,9 +73,11 @@ type ttsProsody struct {
 type Client struct {
 	apiKey     string
 	httpClient *http.Client
-	zhVoice    Voice
-	enVoice    Voice
 	sayPath    string // macOS say, the fallback when apiKey is empty
+
+	voiceMu sync.Mutex // the voices change on the game's goroutine while lines are said on another
+	zhVoice Voice
+	enVoice Voice
 
 	mu   sync.Mutex
 	stop context.CancelFunc // stops what is being said
@@ -108,16 +110,32 @@ func (c *Client) Available() bool {
 }
 
 // SetChineseVoice selects the Chinese voice to use.
-func (c *Client) SetChineseVoice(v Voice) { c.zhVoice = v }
+func (c *Client) SetChineseVoice(v Voice) {
+	c.voiceMu.Lock()
+	defer c.voiceMu.Unlock()
+	c.zhVoice = v
+}
 
 // SetEnglishVoice selects the English voice to use.
-func (c *Client) SetEnglishVoice(v Voice) { c.enVoice = v }
+func (c *Client) SetEnglishVoice(v Voice) {
+	c.voiceMu.Lock()
+	defer c.voiceMu.Unlock()
+	c.enVoice = v
+}
 
 // ChineseVoice returns the currently selected Chinese voice.
-func (c *Client) ChineseVoice() Voice { return c.zhVoice }
+func (c *Client) ChineseVoice() Voice {
+	c.voiceMu.Lock()
+	defer c.voiceMu.Unlock()
+	return c.zhVoice
+}
 
 // EnglishVoice returns the currently selected English voice.
-func (c *Client) EnglishVoice() Voice { return c.enVoice }
+func (c *Client) EnglishVoice() Voice {
+	c.voiceMu.Lock()
+	defer c.voiceMu.Unlock()
+	return c.enVoice
+}
 
 // Speak synthesizes text and plays it through the system audio.
 // lang should be "zh" or "en" to select the appropriate voice.
@@ -125,9 +143,9 @@ func (c *Client) Speak(text, lang string) error {
 	if !c.Available() {
 		return fmt.Errorf("FISH_AUDIO_API_KEY not set")
 	}
-	voice := c.zhVoice
+	voice := c.ChineseVoice()
 	if lang == "en" {
-		voice = c.enVoice
+		voice = c.EnglishVoice()
 	}
 	return c.say([]Line{{Text: text, Voice: voice}})
 }
@@ -141,12 +159,13 @@ type Line struct {
 // OtherChineseVoice is a Chinese voice other than the one chosen, for a
 // second speaker.
 func (c *Client) OtherChineseVoice() Voice {
+	chosen := c.ChineseVoice()
 	for _, v := range ChineseVoices() {
-		if v.ID != c.zhVoice.ID {
+		if v.ID != chosen.ID {
 			return v
 		}
 	}
-	return c.zhVoice
+	return chosen
 }
 
 // SpeakLines speaks lines one after another, each in its own voice: a
@@ -173,6 +192,8 @@ func (c *Client) say(lines []Line) error {
 		stop()
 		<-before
 	}
+	speaking(c)
+	StopClip() // one sound at a time: speech doesn't talk over a line's clip
 	for _, l := range lines {
 		if ctx.Err() != nil {
 			return nil
@@ -186,6 +207,26 @@ func (c *Client) say(lines []Line) error {
 		}
 	}
 	return nil
+}
+
+// speech is the client that spoke last, so a clip can stop it.
+var speech struct {
+	mu  sync.Mutex
+	who *Client
+}
+
+func speaking(c *Client) {
+	speech.mu.Lock()
+	defer speech.mu.Unlock()
+	speech.who = c
+}
+
+// stopSpeech stops what is being said, so a clip doesn't play over it.
+func stopSpeech() {
+	speech.mu.Lock()
+	c := speech.who
+	speech.mu.Unlock()
+	c.Stop()
 }
 
 // Stop stops whatever is being said, waiting a moment until it has: the
@@ -222,7 +263,7 @@ func (c *Client) speakIn(ctx context.Context, text string, v Voice) error {
 		switch {
 		case v.Lang == "en":
 			name = systemVoices["en"]
-		case v.ID != c.zhVoice.ID:
+		case v.ID != c.ChineseVoice().ID:
 			name = otherSystemVoice
 		}
 		out, err := exec.CommandContext(ctx, c.sayPath, "-v", name, text).CombinedOutput()

@@ -18,3 +18,18 @@ func TestLosingARankIsNotCelebrated(t *testing.T) {
 		t.Errorf("rank kept at %d; a rank won back should be celebrated again", m.prevRank)
 	}
 }
+
+// A level reached with a rank is in that rank's celebration; the next
+// visit, with nothing new, celebrates nothing (#658).
+func TestLevelWithARankIsNotCelebratedLater(t *testing.T) {
+	m := Model{store: uitest.Wiki(t, nil), prevRank: -1, prevLevel: 0}
+	m.checkCelebrations()
+	if m.celebration == nil {
+		t.Fatal("no celebration for the rank reached")
+	}
+	m.celebration, m.celebrationTTL = nil, 0
+	m.checkCelebrations()
+	if m.celebration != nil {
+		t.Errorf("celebrated on a visit with nothing new: %+v", m.celebration)
+	}
+}

@@ -86,7 +86,8 @@ func CurrentStage(stages []Stage) *Stage {
 }
 
 // Bosses lists the journey's bosses in story order. A boss is unlocked when
-// its stage has enough characters and defeated when its stage is cleared.
+// its stage would open (every earlier stage cleared and enough characters)
+// and defeated when its stage is cleared.
 func Bosses(counts Counts, cleared map[int]string) []Boss {
 	bosses := append([]Boss{}, content.Bosses...)
 	for i := range bosses {
@@ -94,10 +95,21 @@ func Bosses(counts Counts, cleared map[int]string) []Boss {
 			bosses[i].Required = t.Unlock
 			bosses[i].Theme = stageTheme(t.Number).Name
 		}
-		bosses[i].Unlocked = counts.Have(bosses[i].Stage) >= bosses[i].Required
+		bosses[i].Unlocked = clearedBefore(cleared, bosses[i].Stage) &&
+			counts.Have(bosses[i].Stage) >= bosses[i].Required
 		_, bosses[i].Defeated = cleared[bosses[i].Stage]
 	}
 	return bosses
+}
+
+// clearedBefore reports whether every stage before stage n is cleared.
+func clearedBefore(cleared map[int]string, n int) bool {
+	for i := 1; i < n; i++ {
+		if _, ok := cleared[i]; !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // NextBoss returns the first boss not yet beaten, or nil when all are.

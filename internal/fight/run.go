@@ -45,8 +45,7 @@ type Run struct {
 	session    model.Session
 	reviewed   Reviewed
 	saved      bool
-	saving     Saving // how far saving the session got
-	err        error  // the last error saving an answer
+	err        error // the last error saving an answer
 
 	Asked int // questions asked so far: one word may be asked twice running
 }
@@ -150,7 +149,7 @@ func (r *Run) begin() error {
 		err = last(err, ApplyWounds(r.Store, b))
 	}
 	r.session = model.Session{StartedAt: time.Now(), Type: "battle"}
-	r.reviewed, r.saved, r.saving, r.Last, r.Result, r.Gate = Reviewed{}, false, Saving{}, nil, nil, nil
+	r.reviewed, r.saved, r.Last, r.Result, r.Gate = Reviewed{}, false, nil, nil, nil
 	r.Phase = ""
 	if r.phased() {
 		r.Phase = PhaseVocabulary
@@ -344,7 +343,7 @@ func (r *Run) save(paid *Paid) error {
 	if r.saved || len(r.session.Items) == 0 {
 		return nil
 	}
-	saved, p, err := Save(r.Store, r.Battle, r.For, &r.session, &r.saving)
+	saved, p, err := Save(r.Store, r.Battle, r.For, &r.session)
 	r.saved, *paid = saved, p
 	return err
 }
@@ -379,15 +378,28 @@ func (r *Run) NextFoe() error {
 	return err
 }
 
-// Leave flees the battle: the wounds and the answers so far are kept.
+// Leave flees the battle: the wounds and the answers so far are kept. One
+// that fails can be called again. The wounds go first, and the answers
+// only after them: saving the answers heals, which wounds kept later
+// would undo.
 func (r *Run) Leave() error {
+	if r.Result != nil || r.saved {
+		return nil
+	}
+	if r.For.Road {
+		if err := KeepWounds(r.Store, r.Battle); err != nil {
+			return err
+		}
+	}
+	return r.SaveAnswers()
+}
+
+// SaveAnswers saves the answers of a battle that was left unsaved, without
+// its wounds: the pilgrim may have rested since.
+func (r *Run) SaveAnswers() error {
 	if r.Result != nil {
 		return nil
 	}
 	var paid Paid
-	var wounds error
-	if r.For.Road {
-		wounds = KeepWounds(r.Store, r.Battle)
-	}
-	return errors.Join(wounds, r.save(&paid))
+	return r.save(&paid)
 }

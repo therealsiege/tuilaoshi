@@ -3,6 +3,7 @@ package main
 import (
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/therealsiege/tuilaoshi/internal/pinyin"
 )
@@ -51,7 +52,7 @@ func readUnits(lines []string, split func(string) []string) unitBlock {
 			b.units[len(b.units)-1] = cleanEnglish(b.units[len(b.units)-1] + " " + t)
 			continue
 		}
-		if len(t) < 30 && !strings.ContainsAny(t, ".!?") && (prose == "" || strings.ContainsAny(prose[len(prose)-1:], ".!?\"”")) {
+		if len(t) < 30 && !strings.ContainsAny(t, ".!?") && (prose == "" || englishEnds(prose)) {
 			flush()
 			b.units = append(b.units, cleanEnglish(t))
 			continue
@@ -173,4 +174,11 @@ func abs(n int) int {
 
 func isEnglishLine(t string) bool {
 	return t != "" && hanOf(t) == 0 && !pinyin.HasToneMark(t) && latinOf(t) > 0
+}
+
+// englishEnds reports whether English prose ends with a sentence's last mark,
+// a closing curly quote included (#641).
+func englishEnds(prose string) bool {
+	r, _ := utf8.DecodeLastRuneInString(prose)
+	return strings.ContainsRune(".!?\"”", r)
 }

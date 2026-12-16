@@ -49,6 +49,24 @@ final class ChecksUITests: XCTestCase {
         shot(app, "shrine")
     }
 
+    func testAShrinePurchaseThatFailsSaysWhy() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        // The shrine opens, then every later read of it fails.
+        app.launchArguments = ["-fresh-progress", "-quiet", "-fail-load", "ShrineShelf@2"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["camp.due"].waitForExistence(timeout: 60), "camp should open")
+        open(app, "shrine")
+        XCTAssertTrue(app.staticTexts["shrine.purse"].waitForExistence(timeout: 10))
+        let mirror = app.buttons["shrine.item.demon-mirror"]
+        for _ in 0..<8 where !mirror.isHittable { app.swipeUp() }
+        mirror.tap()
+        let failed = app.staticTexts["shrine.failed"]
+        XCTAssertTrue(failed.waitForExistence(timeout: 10), "the error shows over the open shelf")
+        XCTAssertTrue(failed.label.hasPrefix("Couldn't buy or put on"), failed.label)
+        XCTAssertTrue(mirror.exists, "the shelf stays open")
+    }
+
     func testTheLevelCheckAsksAndMovesOn() throws {
         let app = camp()
         open(app, "check")

@@ -119,8 +119,12 @@ func pageToCards(p model.Page) []model.Card {
 }
 
 // extractAllVocabCards extracts one card per table row from a vocabulary page.
+// Each card gets its own ID: a row repeating an earlier word and pinyin is
+// dropped, and a second reading of the same word gets "#word#pinyin".
 func extractAllVocabCards(body string, base model.Card) []model.Card {
 	var cards []model.Card
+	seen := map[string]bool{}     // card IDs given out
+	readings := map[string]bool{} // word + "\x00" + pinyin rows kept
 	for _, line := range strings.Split(body, "\n") {
 		trimmed := strings.TrimSpace(line)
 		if !strings.HasPrefix(trimmed, "| ") {
@@ -131,7 +135,7 @@ func extractAllVocabCards(body string, base model.Card) []model.Card {
 			strings.HasPrefix(trimmed, "| --") {
 			continue
 		}
-		parts := strings.Split(trimmed, "|")
+		parts := splitTableRow(trimmed)
 		if len(parts) < 4 {
 			continue
 		}
@@ -141,9 +145,19 @@ func extractAllVocabCards(body string, base model.Card) []model.Card {
 		if chinese == "" {
 			continue
 		}
+		reading := chinese + "\x00" + pinyin
+		id := base.ID + "#" + chinese
+		if seen[id] {
+			id += "#" + pinyin
+		}
+		if readings[reading] || seen[id] {
+			continue
+		}
+		readings[reading] = true
+		seen[id] = true
 		c := base
 		c.Type = model.CardVocabulary
-		c.ID = base.ID + "#" + chinese
+		c.ID = id
 		c.Chinese = chinese
 		c.Pinyin = pinyin
 		c.English = english
@@ -163,7 +177,7 @@ func extractFirstVocabChinese(body string) string {
 	for _, line := range strings.Split(body, "\n") {
 		trimmed := strings.TrimSpace(line)
 		if strings.HasPrefix(trimmed, "| ") && !strings.HasPrefix(trimmed, "| Word") && !strings.HasPrefix(trimmed, "|---") {
-			parts := strings.Split(trimmed, "|")
+			parts := splitTableRow(trimmed)
 			if len(parts) >= 3 {
 				return strings.TrimSpace(parts[1])
 			}
@@ -182,7 +196,7 @@ func extractFirstVocabPinyin(body string) string {
 	for _, line := range strings.Split(body, "\n") {
 		trimmed := strings.TrimSpace(line)
 		if strings.HasPrefix(trimmed, "| ") && !strings.HasPrefix(trimmed, "| Word") && !strings.HasPrefix(trimmed, "|---") {
-			parts := strings.Split(trimmed, "|")
+			parts := splitTableRow(trimmed)
 			if len(parts) >= 4 {
 				return strings.TrimSpace(parts[2])
 			}
@@ -195,7 +209,7 @@ func extractFirstVocabEnglish(body string) string {
 	for _, line := range strings.Split(body, "\n") {
 		trimmed := strings.TrimSpace(line)
 		if strings.HasPrefix(trimmed, "| ") && !strings.HasPrefix(trimmed, "| Word") && !strings.HasPrefix(trimmed, "|---") {
-			parts := strings.Split(trimmed, "|")
+			parts := splitTableRow(trimmed)
 			if len(parts) >= 5 {
 				return strings.TrimSpace(parts[3])
 			}
@@ -264,4 +278,24 @@ func ParseExample(line string) (chinese, english string, ok bool) {
 	}
 	chinese, english = strings.TrimSpace(left), strings.TrimSpace(english)
 	return chinese, english, chinese != "" && english != ""
+}
+
+// splitTableRow splits a Markdown table row on its unescaped pipes, like
+// strings.Split(row, "|"), and turns each escaped \| back into a plain |.
+func splitTableRow(row string) []string {
+	var cells []string
+	var cell strings.Builder
+	for i := 0; i < len(row); i++ {
+		switch {
+		case row[i] == '\\' && i+1 < len(row) && row[i+1] == '|':
+			cell.WriteByte('|')
+			i++
+		case row[i] == '|':
+			cells = append(cells, cell.String())
+			cell.Reset()
+		default:
+			cell.WriteByte(row[i])
+		}
+	}
+	return append(cells, cell.String())
 }

@@ -19,25 +19,51 @@ import (
 
 // Backups: the first time the progress file opens each day, a copy is
 // written to wiki/backups/progress-YYYY-MM-DD.db, and the newest
-// keepBackups are kept. Export writes the progress out as readable files
+// keepBackups are kept. An import is preceded by a copy of its own,
+// wiki/backups/before-import-TIME.db, kept the same way. Export writes the progress out as readable files
 // (the docs under their old YAML names, schedules.yaml, reviews.csv), and
 // Import reads such a folder back in, e.g. on another Mac.
 const (
-	backupsDir  = "backups"
-	keepBackups = 7
+	backupsDir   = "backups"
+	keepBackups  = 7
+	dailyBackup  = "progress-"
+	importBackup = "before-import-"
 )
 
 // backupDaily copies the progress file once a day and prunes old copies.
 func (s *Store) backupDaily(db *sql.DB, now time.Time) error {
-	dir := filepath.Join(s.progressDir(), backupsDir)
-	path := filepath.Join(dir, "progress-"+now.Format(dateFmt)+".db")
+	path := filepath.Join(s.progressDir(), backupsDir, dailyBackup+now.Format(dateFmt)+".db")
 	if _, err := os.Stat(path); err == nil {
 		return nil
 	}
+	return s.backup(db, path, dailyBackup)
+}
+
+// backupBeforeImport copies the progress file as it is now, however
+// recently the day's copy was made.
+func (s *Store) backupBeforeImport(db *sql.DB, now time.Time) error {
+	name := importBackup + now.UTC().Format("20060102T150405.000000000") + ".db"
+	return s.backup(db, filepath.Join(s.progressDir(), backupsDir, name), importBackup)
+}
+
+// backup copies the progress file to path, whole or not at all, and prunes
+// the oldest copies whose names start with prefix.
+func (s *Store) backup(db *sql.DB, path, prefix string) error {
+	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return fmt.Errorf("backup: %w", err)
 	}
-	if _, err := db.Exec(`VACUUM INTO ?`, path); err != nil {
+	// A copy cut short must not pass for a good one, so it gets its name
+	// only once it is whole. One left by a crash is written over.
+	part := path + ".part"
+	if err := os.Remove(part); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("backup: %w", err)
+	}
+	if _, err := db.Exec(`VACUUM INTO ?`, part); err != nil {
+		_ = os.Remove(part) //nolint:errcheck // the copy's error is the one to report
+		return fmt.Errorf("backup: %w", err)
+	}
+	if err := os.Rename(part, path); err != nil {
 		return fmt.Errorf("backup: %w", err)
 	}
 	entries, err := os.ReadDir(dir)
@@ -46,7 +72,7 @@ func (s *Store) backupDaily(db *sql.DB, now time.Time) error {
 	}
 	var copies []string
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), "progress-") && strings.HasSuffix(e.Name(), ".db") {
+		if strings.HasPrefix(e.Name(), prefix) && strings.HasSuffix(e.Name(), ".db") {
 			copies = append(copies, e.Name())
 		}
 	}
@@ -134,6 +160,18 @@ func (s *Store) Export(dir string) error {
 	if err := writeExport(dir, exportUpdated, data); err != nil {
 		return err
 	}
+	deleted, err := s.deletions()
+	if err != nil {
+		return err
+	}
+	if len(deleted) > 0 {
+		if data, err = yaml.Marshal(deleted); err != nil {
+			return err
+		}
+		if err := writeExport(dir, exportDeleted, data); err != nil {
+			return err
+		}
+	}
 	return s.exportReviews(db, filepath.Join(dir, exportReviews))
 }
 
@@ -205,7 +243,7 @@ func (s *Store) exportReviews(db *sql.DB, path string) (err error) {
 
 // Import reads an exported folder into the progress file, replacing the
 // docs and schedules it holds and adding reviews not already logged. The
-// day's backup is made first.
+// progress file is copied first, as it is then.
 func (s *Store) Import(dir string) error { return s.importFolder(dir, false) }
 
 // importFolder reads an exported folder in. Merging (sync.go) keeps
@@ -216,7 +254,11 @@ func (s *Store) importFolder(dir string, merge bool) error {
 	if err != nil {
 		return err
 	}
-	if err := s.backupDaily(db, time.Now()); err != nil {
+	backup := s.backupDaily
+	if !merge {
+		backup = s.backupBeforeImport
+	}
+	if err := backup(db, time.Now()); err != nil {
 		return err
 	}
 	tx, err := db.Begin()
@@ -230,27 +272,51 @@ func (s *Store) importFolder(dir string, merge bool) error {
 			return fmt.Errorf("import %s: %w", exportUpdated, err)
 		}
 	}
-	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+	if merge {
+		if err := mergeDeletions(tx, dir); err != nil {
 			return err
+		}
+	}
+	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		// The export writes no dot-files; a copy may add some beside it
+		// (AppleDouble "._x.yaml" on a FAT stick, .Trashes, .git).
+		if path != dir && strings.HasPrefix(d.Name(), ".") {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if d.IsDir() {
+			return nil
 		}
 		rel, err := filepath.Rel(dir, path)
 		if err != nil {
 			return err
 		}
 		name := filepath.ToSlash(rel)
-		if name == exportSchedules || name == exportUpdated || name == exportReviews || !strings.HasSuffix(name, ".yaml") {
+		if name == exportSchedules || name == exportUpdated || name == exportReviews || name == exportDeleted || !strings.HasSuffix(name, ".yaml") {
 			return nil
 		}
 		body, err := os.ReadFile(path)
 		if err != nil {
 			return err
 		}
+		// A doc that doesn't parse, or not into what reads it, would break
+		// that reader (one bad save hides every journey; bad settings stop
+		// the game starting), so it stops the import instead.
+		if err := checkShape(name, body); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
 		stamp := time.Now().Format(time.RFC3339)
 		if merge {
-			if stamp = updated[name]; stamp == "" || !newerDoc(tx, name, stamp) {
-				return nil
+			b, at, take, err := mergedDoc(tx, name, body, updated[name])
+			if err != nil || !take {
+				return err
 			}
+			body, stamp = b, at
 		}
 		_, err = tx.Exec(`INSERT INTO docs (name, body, updated) VALUES (?, ?, ?)
 			ON CONFLICT(name) DO UPDATE SET body = excluded.body, updated = excluded.updated`,
@@ -319,4 +385,25 @@ func importReviews(tx *sql.Tx, path string) error {
 		}
 	}
 	return nil
+}
+
+// checkShape parses a doc into the type the game reads it as, when it is
+// one the game reads typed, and as plain YAML otherwise.
+func checkShape(name string, body []byte) error {
+	var into any
+	switch {
+	case name == journeyFile || strings.HasPrefix(name, savesDir+"/"):
+		into = &journeyRecord{}
+	case name == studyFile:
+		into = &studyRecord{}
+	case name == settingsFile:
+		into = &Settings{}
+	case name == forgeFile:
+		into = &map[string][]string{}
+	case name == storytellerFile:
+		into = &storyteller{}
+	default:
+		into = new(any)
+	}
+	return yaml.Unmarshal(body, into)
 }

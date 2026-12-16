@@ -190,7 +190,7 @@ func (m Model) graphRows(links []int, rows, width int) []string {
 			branch = "─"
 		}
 		if k == shown {
-			out = append(out, lead+ui.MutedStyle.Render(fmt.Sprintf("%s─ … %d more", branch, len(links)-shown)))
+			out = append(out, lead+ui.MutedStyle.Render(branch+"─ "+hiddenStrands(off, len(links)-off-shown)))
 			continue
 		}
 		j := links[off+k]
@@ -288,4 +288,16 @@ func holdText(w camp.WebWord) string {
 // fit cuts a line to the screen width.
 func fit(s string, width int) string {
 	return ansi.Truncate(s, width-1, "…")
+}
+
+// hiddenStrands says how many strands are scrolled off above the list and
+// how many wait below it.
+func hiddenStrands(above, below int) string {
+	switch {
+	case above == 0:
+		return fmt.Sprintf("… %d more", below)
+	case below == 0:
+		return fmt.Sprintf("… %d above", above)
+	}
+	return fmt.Sprintf("… %d above, %d more", above, below)
 }

@@ -59,6 +59,7 @@ targets:
     sources:
       - path: Tests
         excludes: ["Fixture/**"]
+      - path: TestSupport
       - path: Tests/Fixture
         type: folder
         buildPhase: resources
@@ -73,7 +74,7 @@ targets:
   TuiLaoShiUITests:
     type: bundle.ui-testing
     platform: iOS
-    sources: [UITests]
+    sources: [UITests, TestSupport]
     dependencies:
       - target: TuiLaoShi
     settings:

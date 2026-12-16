@@ -71,7 +71,6 @@ type Model struct {
 	session  model.Session
 	reviewed fight.Reviewed // cards this battle has rescheduled
 	saved    bool
-	saving   fight.Saving // how far saving the session got
 	saveErr  error
 	loadErr  error // why the wiki could not be read for this battle
 	totalXP  int   // lifetime XP, read back after saving
@@ -159,6 +158,7 @@ func (m Model) Init() tea.Cmd {
 func (m Model) SetSize(w, h int) Model {
 	m.width = w
 	m.height = h
+	m.scene = m.scene.SetSize(w, h) // the story scene, open or not
 	return m
 }
 

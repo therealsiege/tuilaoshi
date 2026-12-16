@@ -26,6 +26,9 @@ type clipDoneMsg struct{ err error }
 // playClip plays part of an episode's audio; tests replace it.
 var playClip = audio.PlayClip
 
+// stopClip stops the clip playing, if any; tests replace it.
+var stopClip = audio.StopClip
+
 type listenState struct {
 	drill    episode.Drill
 	typing   bool // a typed answer has the keyboard
@@ -114,21 +117,21 @@ func (m Model) record(right bool, answer string) Model {
 	return m
 }
 
-// endListen saves the drill's answers and returns to the episode.
+// endListen saves the drill's answers and returns to the episode. A save
+// that fails stays on the drill, so esc can save it again.
 func (m Model) endListen() Model {
-	m.screen = screenEpisode
 	s := m.listen.session
 	if len(s.Items) > 0 {
 		s.EndedAt = m.now()
 		if s.EndedAt.Equal(s.StartedAt) {
 			s.EndedAt = s.EndedAt.Add(time.Second)
 		}
-		if err := m.store.WriteSession(s); err != nil {
-			m.loadErr = err
-		} else {
-			m.note = "Listening saved: each line you caught pays a coin once today."
+		if m.saveErr = m.store.WriteSession(s); m.saveErr != nil {
+			return m
 		}
+		m.note = "Listening saved: each line you caught pays a coin once today."
 	}
+	m.screen = screenEpisode
 	m.listen.session = model.Session{}
 	return m.Refresh()
 }

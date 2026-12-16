@@ -37,14 +37,17 @@ func (s *Store) Claim(set string, reward Wallet) (bool, error) {
 	return true, s.writeJourney(rec)
 }
 
-// RecordNightmare records a boss beaten in a nightmare rematch, and reports
-// whether it was the first time.
-func (s *Store) RecordNightmare(boss string) (bool, error) {
+// RecordNightmare records a boss beaten in a nightmare rematch, paying
+// reward in the same save the first time, and reports whether it was the
+// first time (beating it again pays nothing).
+func (s *Store) RecordNightmare(boss string, reward Wallet) (bool, error) {
 	rec, err := s.readJourney()
 	if err != nil || slices.Contains(rec.Nightmares, boss) {
 		return false, err
 	}
 	rec.Nightmares = append(rec.Nightmares, boss)
+	rec.Coins.Tongqian += reward.Tongqian
+	rec.Coins.Yuanbao += reward.Yuanbao
 	return true, s.writeJourney(rec)
 }
 

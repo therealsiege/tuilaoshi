@@ -129,6 +129,21 @@ func CountMastered(pages []model.Page) int {
 	return count
 }
 
+// CurrentStageOf is the stage being worked on, nil once all are cleared:
+// what Calculate's Stage is, read without the rest of the state, for
+// callers that want only the stage (a town's every action on the phone).
+func CurrentStageOf(store *wiki.Store) (*Stage, error) {
+	pages, err := store.ListPages()
+	if err != nil {
+		return nil, err
+	}
+	cleared, err := store.ClearedStages()
+	if err != nil {
+		return nil, err
+	}
+	return CurrentStage(Stages(CountProgress(pages), cleared)), nil
+}
+
 // Calculate computes the complete gamification state from the wiki store.
 func Calculate(store *wiki.Store) (State, error) {
 	pages, err := store.ListPages()
@@ -190,7 +205,7 @@ func Calculate(store *wiki.Store) (State, error) {
 		Bosses:       bosses,
 		NextBoss:     nextBoss,
 		Artifacts:    buildArtifacts(mastered, streak),
-		Quests:       buildQuests(counts, streak, nextBoss),
+		Quests:       buildQuests(counts, streak, store.TodayStats().CardsReviewed, nextBoss),
 		Achievements: buildAchievements(studyStats{mastered, totalReviewed, streak, noLeech, habits, readCharSets(pages), cleared}),
 		Lore:         buildLore(progress.Tribulation),
 	}, nil
@@ -339,15 +354,16 @@ func buildArtifacts(mastered, streak int) []Artifact {
 	return artifacts
 }
 
-func buildQuests(counts Counts, streak int, nextBoss *Boss) []Quest {
+// buildQuests lists the day's quests; reviewedToday is today's answers.
+func buildQuests(counts Counts, streak, reviewedToday int, nextBoss *Boss) []Quest {
 	quests := []Quest{
 		{
 			Name:    "Diligent Scholar",
 			Chinese: "勤学者",
 			Desc:    "Complete 10 reviews today",
 			Target:  10,
-			Current: 0,
-			Done:    false,
+			Current: min(reviewedToday, 10),
+			Done:    reviewedToday >= 10,
 		},
 		{
 			Name:    "Steady Pilgrim",
@@ -371,7 +387,7 @@ func buildQuests(counts Counts, streak int, nextBoss *Boss) []Quest {
 			Desc:    fmt.Sprintf("Unlock %s %s: %s %d characters, then win the fight", nextBoss.Name, nextBoss.English, verb, nextBoss.Required),
 			Target:  nextBoss.Required,
 			Current: have,
-			Done:    have >= nextBoss.Required,
+			Done:    nextBoss.Unlocked,
 		})
 	}
 

@@ -182,3 +182,26 @@ func TestGradeAnswerAsksClaude(t *testing.T) {
 		t.Errorf("a refused token: %v", err)
 	}
 }
+
+// An entry that passes but can't be kept still shows its grade, with the
+// error beside it, and isn't kept (#628).
+func TestADiaryEntryGradedButNotKeptShowsItsGrade(t *testing.T) {
+	c := openCore(t)
+	srv := claudetest.New(t, "SCORE: 2\nFEEDBACK: 很好。")
+	run := onProgress(t, c)
+	run(`CREATE TRIGGER keep BEFORE UPDATE ON docs WHEN NEW.name = 'journey.yaml' AND NEW.body LIKE '%diary%' BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+	run(`CREATE TRIGGER keepnew BEFORE INSERT ON docs WHEN NEW.name = 'journey.yaml' AND NEW.body LIKE '%diary%' BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+	type entry struct {
+		Score    int    `json:"score"`
+		Feedback string `json:"feedback"`
+		Kept     bool   `json:"kept"`
+		Unsaved  string `json:"unsaved"`
+	}
+	e := decode[entry](t)(c.WriteDiary(srv.URL, "tok", "今天我们走了很远。我很累，可是很高兴。"))
+	if e.Kept || e.Score != 2 || e.Feedback != "很好。" || !strings.Contains(e.Unsaved, "disk full") {
+		t.Errorf("a passing entry that couldn't be kept: %+v", e)
+	}
+	if diary := decode[[]entry](t)(c.Diary()); len(diary) != 0 {
+		t.Errorf("diary %+v, want nothing kept", diary)
+	}
+}

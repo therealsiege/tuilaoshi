@@ -30,6 +30,7 @@ struct BondTalkView: View {
                     .onChange(of: talk.lines.count) { proxy.scrollTo(talk.lines.count - 1, anchor: .bottom) }
                 }
                 if let note = talk.note { Text(note).font(.footnote).foregroundStyle(Theme.ochre).padding(.horizontal).accessibilityIdentifier("talk.note") }
+                if let trouble { Text(trouble).font(.footnote).foregroundStyle(Theme.cinnabar).accessibilityIdentifier("talk.failed").padding(.horizontal) }
                 composer
             } else if let trouble {
                 ClaudeAway(message: trouble).accessibilityIdentifier("talk.trouble")
@@ -100,6 +101,7 @@ struct BondTalkView: View {
             do {
                 let t = try await engine.talkSay(said)
                 talk = t
+                trouble = nil
                 // Sent and answered; when Claude couldn't answer, the reply stays to send again.
                 if t.lines.count > before { text = "" }
             } catch { trouble = error.localizedDescription }
@@ -126,6 +128,7 @@ struct IdiomDuelView: View {
             VStack(alignment: .leading, spacing: 16) {
                 if let duel {
                     board(duel)
+                    if let trouble { Text(trouble).font(.footnote).foregroundStyle(Theme.cinnabar).accessibilityIdentifier("duel.failed") }
                 } else if let trouble {
                     ClaudeAway(message: trouble).accessibilityIdentifier("duel.trouble")
                 } else {
@@ -208,6 +211,7 @@ struct IdiomDuelView: View {
             do {
                 let d = try await engine.duel(play: typed)
                 duel = d
+                trouble = nil
                 // Judged, right or wrong: the box clears for the next idiom.
                 if typed != nil, d.links != before.0 || d.lives != before.1 { text = "" }
             } catch { trouble = error.localizedDescription }

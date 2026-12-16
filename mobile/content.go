@@ -17,9 +17,9 @@ import (
 // The course content the phone downloads from the game's server (lessons,
 // dialogues, words, grammar, audio) lives in the app's own container,
 // progressDir/content, laid out like the wiki and read over the bundle's
-// copy (wiki.Store.Content). The first download goes to content.partial
-// and becomes content only once whole, so a half-finished first download
-// never hides the bundled course.
+// copy (wiki.Store.Content); the bundle carries no course. The first
+// download goes to content.partial and becomes content only once whole,
+// so a half-finished first download is never read.
 
 func contentDir(progressDir string) string { return filepath.Join(progressDir, "content") }
 
@@ -57,6 +57,7 @@ func (c *Core) DownloadContent(server, token string, progress ContentProgress) (
 		hear = progress.Progress
 	}
 	client := remote.Client{Base: server, Token: token}
+	defer c.store.PagesChanged() // whatever arrived is listed afresh
 	r, err := client.Download(ctx, filepath.Join(root, filepath.FromSlash(wiki.PrivateCoursesDir)), hear)
 	if err != nil {
 		return "", contentError(err)
@@ -97,8 +98,13 @@ func contentError(err error) error {
 }
 
 // HasDownloadedContent reports whether the phone has a whole download of
-// the course content (else it reads the bundle's copy).
+// the course content.
 func (c *Core) HasDownloadedContent() bool {
 	info, err := os.Stat(contentDir(c.progress))
 	return err == nil && info.IsDir()
 }
+
+// PagesChanged says page files arrived by a way other than DownloadContent,
+// so the engine lists the wiki afresh: the phone's store keeps its page
+// list in memory (wiki.Store.Fixed).
+func (c *Core) PagesChanged() { c.store.PagesChanged() }

@@ -30,15 +30,21 @@ func OpenAlms(s *wiki.Store, t journey.Town, now time.Time, rng *rand.Rand) (jou
 // AskAlms asks in town today, fittingly or not; asked well, the party
 // gets 斋饭 and its spirits lift.
 func AskAlms(s *wiki.Store, t journey.Town, now time.Time, fitting bool) error {
-	if _, err := s.AskAlms(t.ID, now); err != nil {
+	if !fitting {
+		_, err := s.AskAlms(t.ID, now)
 		return err
 	}
-	if !fitting {
-		return nil
+	cleared, err := s.ClearedStages()
+	if err != nil {
+		return err
 	}
-	return WithTrail(s, func(tr *journey.Trail, members []string) {
-		tr.Apply(journey.Outcome{Food: journey.AlmsFood, Morale: journey.AlmsMorale}, members)
-	})
+	tr, members, err := journey.LoadTrail(s, cleared)
+	if err != nil {
+		return err
+	}
+	tr.Apply(journey.Outcome{Food: journey.AlmsFood, Morale: journey.AlmsMorale}, members)
+	_, err = s.AskAlmsWithTrail(t.ID, now, tr) // asked and fed in one write
+	return err
 }
 
 // Lantern riddles (灯谜): a town hangs one character riddle a day, three at
@@ -80,13 +86,22 @@ func NextRiddle(s *wiki.Store, t journey.Town, now time.Time) (journey.Riddle, s
 	return journey.RiddleFor(t.ID, Day(now), done), "", nil
 }
 
-// FinishRiddle ends the town's riddle: solved, it pays.
-func FinishRiddle(s *wiki.Store, t journey.Town, now time.Time, solved bool) error {
+// FinishRiddle ends the town's riddle: solved, it pays, unless its tries
+// were already used up (a right guess after the last miss, when ending it
+// then couldn't be saved). It reports whether it ended solved.
+func FinishRiddle(s *wiki.Store, t journey.Town, now time.Time, solved bool) (bool, error) {
+	if solved {
+		misses, err := s.RiddleMisses(t.ID, now)
+		if err != nil {
+			return false, err
+		}
+		solved = misses < journey.RiddleTries
+	}
 	pay := 0
 	if solved {
 		pay = RiddlePay(now)
 	}
-	return s.FinishRiddle(t.ID, now, wiki.Wallet{Tongqian: pay})
+	return solved, s.FinishRiddle(t.ID, now, wiki.Wallet{Tongqian: pay})
 }
 
 // The travel rescript (通关文牒): at a kingdom's gate the officer asks four

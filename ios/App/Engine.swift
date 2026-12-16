@@ -21,13 +21,23 @@ struct Camp: Decodable, Equatable {
     let yuanbao: Int
     let rank: String
     let rankEnglish: String
+    let rankLevel: Int
     let level: Int
+    let bosses: Int // defeated
     let learned: Int
     let mastered: Int
     let stage: Stage?
     let party: [String]
     let term: String
     let termEnglish: String
+}
+
+extension Camp {
+    /// A boss defeated, a rank or a level gained since camp last read, as
+    /// the Mac celebrates. A rank lost (a mastered word failed) is none.
+    func risesFrom(_ was: Camp) -> Bool {
+        bosses > was.bosses || rankLevel > was.rankLevel || level > was.level
+    }
 }
 
 /// The learner's settings as the engine's Settings() reports them.
@@ -145,7 +155,9 @@ final class Engine {
     func refresh() async {
         guard let handle else { return }
         do {
-            status = .ready(try await Self.camp(handle))
+            let camp = try await Self.camp(handle)
+            if case .ready(let was) = status, camp.risesFrom(was) { Cue.levelUp.play() }
+            status = .ready(camp)
         } catch {
             status = .failed("Couldn't read camp: \(error.localizedDescription)")
         }
@@ -322,7 +334,7 @@ final class Engine {
 
     /// Runs work against the engine off the main thread.
     func call<T: Sendable>(_ work: @Sendable @escaping (CoreHandle) throws -> T) async throws -> T {
-        guard let handle, !LoadHooks.failing.contains(String(describing: T.self)) else { throw EngineError.notOpen }
+        guard let handle, !LoadHooks.fails(String(describing: T.self)) else { throw EngineError.notOpen }
         return try await Task.detached { try work(handle) }.value
     }
 

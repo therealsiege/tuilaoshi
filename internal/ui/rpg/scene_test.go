@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"github.com/therealsiege/tuilaoshi/internal/journey"
 	"github.com/therealsiege/tuilaoshi/internal/ui/uitest"
@@ -45,5 +46,37 @@ func TestStageWithoutSceneDescribesItsTribulation(t *testing.T) {
 	}
 	if v := uitest.Plain(m.View()); !strings.Contains(strings.Join(strings.Fields(v), " "), strings.Join(strings.Fields(t9.Desc)[:6], " ")) {
 		t.Errorf("intro doesn't describe tribulation 9:\n%s", v)
+	}
+}
+
+// The scene, its translation and a stage's description fit the terminal,
+// sized before the scene opens or while it is open (#622).
+func TestTheSceneAndStageTextFitANarrowTerminal(t *testing.T) {
+	fits := func(what, view string) {
+		t.Helper()
+		for _, l := range strings.Split(view, "\n") {
+			if strings.Trim(uitest.Plain(l), " ─") == "" {
+				continue // the reader's divider is a fixed 40 columns, wherever it shows
+			}
+			if w := lipgloss.Width(l); w > 40 {
+				t.Errorf("%s: a line %d wide in 40 columns: %s", what, w, uitest.Plain(l))
+			}
+		}
+	}
+	m := New(stageWiki(t, 0, 0), nil, nil).SetSize(80, 30).RoadFight().SetSize(40, 30)
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("e")})
+	text, _, _ := strings.Cut(m.View(), "\n  "+m.sceneOf.Speaker) // the speaker's line and help are short already
+	fits("resized scene", text)
+	m = New(stageWiki(t, 0, 0), nil, nil).SetSize(40, 30).RoadFight()
+	text, _, _ = strings.Cut(m.View(), "\n  "+m.sceneOf.Speaker)
+	fits("scene", text)
+
+	t9 := journey.TribulationAt(9)
+	m = New(stageWiki(t, t9.Unlock, 8), nil, nil).SetSize(40, 30).RoadFight()
+	desc := strings.Fields(t9.Desc)
+	for _, l := range strings.Split(m.View(), "\n") {
+		if strings.Contains(l, desc[0]) {
+			fits("stage 9's description", l)
+		}
 	}
 }
