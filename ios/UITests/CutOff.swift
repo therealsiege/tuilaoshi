@@ -19,11 +19,34 @@ extension XCUIElement {
         let s = shot.scale
         let crop = CGRect(x: f.minX * s, y: f.minY * s, width: f.width * s, height: f.height * s).integral
         guard let piece = shot.cgImage?.cropping(to: crop) else { return "\(label): can't crop the screenshot to \(f)" }
-        let read = Self.text(in: piece)
+        let read = Self.text(in: Self.padded(piece, by: Int(16 * s)))
         if read.contains("…") || read.contains("...") || !Self.spells(read, label) {
             return "\(label): reads \"\(read)\" on screen"
         }
         return nil
+    }
+
+    /// image on a margin of its own corner colour. A borderless button's
+    /// frame hugs its text, and a letter on the crop's edge was misread
+    /// ("Type instead" as "Type insteaa"; #894). The margin adds no pixels
+    /// from outside the frame, so a label the frame clips still reads clipped.
+    private static func padded(_ image: CGImage, by margin: Int) -> CGImage {
+        let w = image.width + 2 * margin, h = image.height + 2 * margin
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return image }
+        // The top-left pixel, read by drawing it into a 1×1 context.
+        var px = [UInt8](repeating: 255, count: 4)
+        if let corner = image.cropping(to: CGRect(x: 0, y: 0, width: 1, height: 1)),
+           let one = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                               space: CGColorSpaceCreateDeviceRGB(),
+                               bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+            one.draw(corner, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
+        ctx.setFillColor(red: CGFloat(px[0]) / 255, green: CGFloat(px[1]) / 255, blue: CGFloat(px[2]) / 255, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        ctx.draw(image, in: CGRect(x: margin, y: margin, width: image.width, height: image.height))
+        return ctx.makeImage() ?? image
     }
 
     /// The text recognised in image, top line first.
