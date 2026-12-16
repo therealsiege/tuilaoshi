@@ -72,8 +72,9 @@ func TestASpaceGoesInAtTheCursor(t *testing.T) {
 	m.SetValue("ni3hao3")
 	m.Inner().SetCursor(3)
 	m = typeKeys(m, tea.KeyMsg{Type: tea.KeySpace})
-	if m.Value() != "nǐ hao3" || m.Cursor() != 3 {
-		t.Errorf("value %q, cursor %d; want the space after nǐ", m.Value(), m.Cursor())
+	// The box as typed; Value() would mark the last syllable too (#813).
+	if m.Inner().Value() != "nǐ hao3" || m.Cursor() != 3 {
+		t.Errorf("box %q, cursor %d; want the space after nǐ", m.Inner().Value(), m.Cursor())
 	}
 	m = typeKeys(m, tea.KeyMsg{Type: tea.KeyEnter})
 	if m.Value() != "nǐ hǎo" {
