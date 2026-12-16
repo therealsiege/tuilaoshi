@@ -1,6 +1,7 @@
 package wiki
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -100,7 +101,12 @@ func (s *Store) WriteSession(sess model.Session) error {
 		return err
 	}
 	s.PagesChanged()
-	return s.payForSession(sess)
+	// A session that can't be paid for isn't kept, so writing it again
+	// doesn't log it twice (#614).
+	if err := s.payForSession(sess); err != nil {
+		return errors.Join(err, os.Remove(path))
+	}
+	return nil
 }
 
 func difficultyLabel(d model.DrillDifficulty) string {
