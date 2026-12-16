@@ -1,6 +1,8 @@
 package wiki
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -28,7 +30,8 @@ func TestASessionsPayIsSavedWithTheCardsItPays(t *testing.T) {
 		}
 	}
 	now := time.Now()
-	sess := model.Session{StartedAt: now, EndedAt: now.Add(time.Minute), Type: "review", CardsTotal: 1, CardsCorrect: 1,
+	// It ends now, so it counts today even when run just before midnight.
+	sess := model.Session{StartedAt: now.Add(-time.Minute), EndedAt: now, Type: "review", CardsTotal: 1, CardsCorrect: 1,
 		Items: []model.SessionItem{{CardID: "characters/shu1.md", Correct: true}}}
 	if err := store.WriteSession(sess); err == nil {
 		t.Fatal("the session's pay was saved with the journey failing")
@@ -43,5 +46,14 @@ func TestASessionsPayIsSavedWithTheCardsItPays(t *testing.T) {
 	}
 	if w, err := store.Wallet(); err != nil || w.Tongqian != 1 {
 		t.Errorf("wallet %+v %v after saving again, want the card's 1 铜钱", w, err)
+	}
+	// Nor is the session kept twice: a save whose pay failed kept no file,
+	// so the day counts its one answer once (#752).
+	files, err := os.ReadDir(filepath.Join(store.pagesDir(), sessionsDir))
+	if err != nil || len(files) != 1 {
+		t.Errorf("%d session files (%v), want 1", len(files), err)
+	}
+	if got := store.TodayStats().CardsReviewed; got != 1 {
+		t.Errorf("today counts %d answers, want 1", got)
 	}
 }
