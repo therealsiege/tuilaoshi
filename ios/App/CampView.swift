@@ -17,6 +17,7 @@ struct CampView: View {
             case .ready(let camp):
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
+                        CampFire(party: camp.party, term: camp.term)
                         header(camp)
                         numbers(camp)
                         if let today { TodayPanel(today: today) }
