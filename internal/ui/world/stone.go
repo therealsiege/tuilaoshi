@@ -40,12 +40,12 @@ func (m Model) updateStone(k tea.KeyMsg) (Model, tea.Cmd) {
 			return m.Refresh(), nil
 		}
 		return m, nil
-	case k.Type == tea.KeyCtrlH:
+	case k.Type == tea.KeyTab: // not ctrl+h: some terminals send it for backspace
 		m.hinted = true
 		return m, nil
 	case k.Type == tea.KeyEnter && !m.input.Composing():
 		if !t.Stone.Opens(m.input.Value()) {
-			m.note = "The stone stays shut. (ctrl+h shows the pinyin.)"
+			m.note = "The stone stays shut. (tab shows the pinyin.)"
 			return m, nil
 		}
 		if err := town.OpenStone(m.store, t, m.hinted); err != nil {
@@ -66,10 +66,10 @@ func (m Model) stoneView() string {
 	s := t.Stone
 	var b strings.Builder
 	b.WriteString(ui.TitleStyle.MarginBottom(0).Render("石碑 A stone by the road in "+t.Name) + "\n\n")
-	b.WriteString("  " + ui.MutedStyle.Render("Moss covers most of the inscription. You can make out:") + "\n\n")
+	b.WriteString(ui.MutedStyle.Render(ui.WrapIndent("Moss covers most of the inscription. You can make out:", m.width)) + "\n\n")
 	b.WriteString("      " + ui.ChineseStyle.Render(s.Inscription()) + "\n\n")
-	b.WriteString("  " + s.Meaning + "\n")
-	b.WriteString("  " + ui.MutedStyle.Render(s.Clue) + "\n")
+	b.WriteString(ui.WrapIndent(s.Meaning, m.width) + "\n")
+	b.WriteString(ui.MutedStyle.Render(ui.WrapIndent(s.Clue, m.width)) + "\n")
 	if m.hinted || m.answered > 0 {
 		b.WriteString("  " + ui.Pinyin(s.Pinyin) + "\n")
 	}
@@ -79,12 +79,12 @@ func (m Model) stoneView() string {
 		if m.hinted {
 			reward = fmt.Sprintf("%d 铜钱", town.StoneHintPay)
 		}
-		b.WriteString(ui.SuccessStyle.Render(fmt.Sprintf("  %s! The stone slides open; behind it lies %s.", s.Idiom, reward)) + "\n")
+		b.WriteString(ui.SuccessStyle.Render(ui.WrapIndent(fmt.Sprintf("%s! The stone slides open; behind it lies %s.", s.Idiom, reward), m.width)) + "\n")
 		b.WriteString("\n" + ui.HelpStyle.Render("  enter back to town"))
 		return b.String()
 	}
-	help := "  type the whole idiom · enter try · ctrl+h pinyin (pays copper instead of an ingot) · esc leave"
-	b.WriteString(ui.HelpStyle.Render(help))
+	help := "type the whole idiom · enter try · tab pinyin (pays copper instead of an ingot) · esc leave"
+	b.WriteString(ui.HelpStyle.Render(ui.WrapIndent(help, m.width)))
 	return b.String()
 }
 

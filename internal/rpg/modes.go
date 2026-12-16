@@ -167,12 +167,12 @@ var toneMarks = func() map[rune][2]rune {
 	return m
 }()
 
-// PinyinKey makes typed pinyin comparable: its letters (ü as v) and its
-// tones in order, whether marked (shū) or numbered (shu1), ignoring case,
-// spaces and the neutral tone.
+// PinyinKey makes typed pinyin comparable: its letters (ü, u: or v as v)
+// and its tones in order, whether marked (shū) or numbered (shu1),
+// ignoring case, spaces and the neutral tone.
 func PinyinKey(s string) string {
 	var letters, tones strings.Builder
-	for _, r := range strings.ToLower(s) {
+	for _, r := range strings.ReplaceAll(strings.ToLower(s), "u:", "v") {
 		if m, ok := toneMarks[r]; ok {
 			letters.WriteRune(m[0])
 			tones.WriteRune(m[1])

@@ -54,10 +54,10 @@ func FamilyCards(cards []model.Card, radicals map[string]string, radical string)
 	return out
 }
 
-// radicalKey is a radical entry's first character: "氵 (water)" -> "氵".
+// radicalKey is a radical entry's family: "氵 (water)" -> "氵", "水" -> "氵".
 func radicalKey(rad string) string {
 	if r := []rune(strings.TrimSpace(rad)); len(r) > 0 {
-		return string(r[0])
+		return SideForm(string(r[0]))
 	}
 	return ""
 }
@@ -65,6 +65,7 @@ func radicalKey(rad string) string {
 func loadSpirits(c *Content) {
 	for i := range c.Spirits {
 		s := &c.Spirits[i]
+		s.Radical = SideForm(s.Radical) // 心猿 counts 心 and 忄 alike
 		if s.Art == "" {
 			s.Art = rankArt[RankCaptain]
 		}

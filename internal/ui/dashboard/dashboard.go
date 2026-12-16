@@ -102,10 +102,13 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			return m, nil
 		case key.Matches(msg, m.keys.Letter):
 			m.reading = true
-			if !m.letter.Read {
-				m.letter.Read = true
-				if err := m.store.SaveLetter(*m.letter); err != nil {
+			if !m.letter.Read { // read only once saved, so a failed save is tried at the next opening
+				l := *m.letter
+				l.Read = true
+				if err := m.store.SaveLetter(l); err != nil {
 					m.loadErr = err
+				} else {
+					m.letter.Read = true
 				}
 			}
 			return m, nil
@@ -181,7 +184,16 @@ func (m Model) SetSize(w, h int) Model {
 
 // Refresh reloads data from the wiki store.
 func (m Model) Refresh() Model {
-	var dueErr, journeyErr, walletErr, bountyErr error
+	var dueErr, journeyErr, walletErr, bountyErr, introErr error
+	if day := m.now().Format("2006-01-02"); day != m.refreshedOn {
+		m.refreshedOn, m.newWords, m.paused = day, 0, ""
+	}
+	// The day's frequency words first, so today's counts include them.
+	if n, err := m.store.IntroduceFrequency(ui.Prefs.NewWords, m.now()); err != nil {
+		introErr = err
+	} else if n > 0 {
+		m.newWords = n
+	}
 	due, dueErr := wiki.DueItems(m.store, m.now())
 	m.due = len(due)
 	var newErr error
@@ -192,14 +204,6 @@ func (m Model) Refresh() Model {
 	m.xp = m.store.TotalXP()
 	m.wallet, walletErr = m.store.Wallet()
 	m.bounties, m.shields, bountyErr = m.store.Bounties(m.now())
-	if day := m.now().Format("2006-01-02"); day != m.refreshedOn {
-		m.refreshedOn, m.newWords, m.paused = day, 0, ""
-	}
-	if n, err := m.store.IntroduceFrequency(ui.Prefs.NewWords, m.now()); err != nil {
-		bountyErr = err
-	} else if n > 0 {
-		m.newWords = n
-	}
 	if ui.Prefs.NewWords > 0 && m.newWords == 0 {
 		why, err := m.store.NewWordsPaused(ui.Prefs.NewWords, m.now())
 		m.paused, bountyErr = why, errors.Join(bountyErr, err)
@@ -213,6 +217,6 @@ func (m Model) Refresh() Model {
 	letter, letterErr := m.loadLetter()
 	m.letter, bountyErr = letter, errors.Join(bountyErr, letterErr)
 	m.journeyState, journeyErr = journey.Calculate(m.store)
-	m.loadErr = errors.Join(dueErr, journeyErr, walletErr, bountyErr)
+	m.loadErr = errors.Join(introErr, dueErr, journeyErr, walletErr, bountyErr)
 	return m
 }

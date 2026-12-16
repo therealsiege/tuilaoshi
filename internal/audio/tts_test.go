@@ -89,3 +89,28 @@ func TestASecondSpeakerHasAnotherVoice(t *testing.T) {
 		t.Error("SpeakLines with no key and no say returned no error")
 	}
 }
+
+// TestAVoiceChosenWhileSpeakingIsNoRace changes the voices while lines are
+// being said, as the voice picker can while a conversation is read aloud;
+// go test -race catches an unguarded read.
+func TestAVoiceChosenWhileSpeakingIsNoRace(t *testing.T) {
+	c, started := slowSay(t)
+	done := make(chan error, 1)
+	go func() {
+		done <- c.SpeakLines([]Line{{Text: "quick", Voice: VoiceDingZhen}, {Text: "long", Voice: VoiceDingZhen}})
+	}()
+	for _, v := range ChineseVoices() {
+		c.SetChineseVoice(v)
+		c.SetEnglishVoice(VoiceEthan)
+		_ = c.ChineseVoice()
+		_ = c.OtherChineseVoice()
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for !strings.Contains(started(), "long") && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	c.Stop()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}

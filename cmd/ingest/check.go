@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -73,6 +74,9 @@ func check(wikiDir string) error {
 			n, c.opened, c.withAudio, c.lines, c.noPinyin, c.noEnglish, c.words, c.wordsNoPinyin)
 	}
 
+	if err := checkPatterns(wikiDir); err != nil {
+		return err
+	}
 	store := wiki.NewStore(wikiDir)
 	store.Progress = progress
 	eps, err := store.CourseEpisodes()
@@ -87,6 +91,40 @@ func check(wikiDir string) error {
 		}
 	}
 	fmt.Printf("mac: %d course texts, %d open with their audio\n", len(eps), macAudio)
+	return nil
+}
+
+// checkPatterns prints, for each course, how many grammar points it has,
+// how many have no pattern, and how many patterns are pieces joined by
+// " / ": a sign the importer took a point's heading apart.
+func checkPatterns(wikiDir string) error {
+	dirs, err := filepath.Glob(filepath.Join(wikiDir, "private", "courses", "*", "grammar"))
+	if err != nil {
+		return err
+	}
+	for _, dir := range dirs {
+		pages, err := filepath.Glob(filepath.Join(dir, "*.md"))
+		if err != nil {
+			return err
+		}
+		none, joined := 0, 0
+		for _, p := range pages {
+			data, err := os.ReadFile(p)
+			if err != nil {
+				return err
+			}
+			_, rest, found := strings.Cut(string(data), "\n- **Pattern**: ")
+			pattern, _, _ := strings.Cut(rest, "\n")
+			switch {
+			case !found:
+				none++
+			case strings.Contains(pattern, " / "):
+				joined++
+			}
+		}
+		fmt.Printf("grammar, %s: %d points, %d with no pattern, %d with a pattern in pieces\n",
+			filepath.Base(filepath.Dir(dir)), len(pages), none, joined)
+	}
 	return nil
 }
 

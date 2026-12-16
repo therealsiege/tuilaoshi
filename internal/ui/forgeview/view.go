@@ -13,17 +13,20 @@ func (m Model) View() string {
 	b.WriteString(ui.TitleStyle.MarginBottom(0).Render("字炉 Character Forge") + "\n")
 	b.WriteString(ui.MutedStyle.Render("  Forge a character you're learning from its written parts.") + "\n\n")
 	b.WriteString(ui.LoadError(m.loadErr))
+	if m.saveErr != nil {
+		b.WriteString(ui.ErrorStyle.Render(ui.WrapIndent("Could not save the forge: "+m.saveErr.Error()+" (enter or esc tries again)", m.width)) + "\n\n")
+	}
 	switch m.state {
 	case stateLoading:
 		b.WriteString(ui.MutedStyle.Render("  The forge heats up… (looking up new characters' parts)") + "\n")
 	case stateEmpty:
-		b.WriteString(ui.MutedStyle.Render("  Nothing to forge: no characters under review with known parts.") + "\n")
-		b.WriteString(ui.MutedStyle.Render("  New characters' parts come from Claude (needs ANTHROPIC_API_KEY).") + "\n")
+		b.WriteString(ui.MutedStyle.Render(ui.WrapIndent("Nothing to forge: no characters under review with known parts.", m.width)) + "\n")
+		b.WriteString(ui.MutedStyle.Render(ui.WrapIndent("New characters' parts come from Claude (needs ANTHROPIC_API_KEY).", m.width)) + "\n")
 	case stateForging, stateResult:
 		b.WriteString(m.puzzleView())
 	}
 	if m.note != "" {
-		b.WriteString("\n" + ui.WarningStyle.Render("  "+m.note) + "\n")
+		b.WriteString("\n" + ui.WarningStyle.Render(ui.WrapIndent(m.note, m.width)) + "\n")
 	}
 	help := "  esc back to camp"
 	switch m.state {

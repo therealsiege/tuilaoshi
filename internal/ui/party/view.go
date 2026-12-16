@@ -33,9 +33,9 @@ func (m Model) View() string {
 	}
 	b.WriteString("\n\n")
 	if m.note != "" {
-		b.WriteString(ui.WarningStyle.Render("  "+m.note) + "\n")
+		b.WriteString(ui.WarningStyle.Render(ui.WrapIndent(m.note, m.width)) + "\n")
 	}
-	b.WriteString(ui.HelpStyle.Render("  ↑↓ companion · t talk in Chinese · i idiom-chain duel · 1-4 read a bond scene · esc back"))
+	b.WriteString(ui.HelpStyle.Render(ui.WrapIndent("↑↓ companion · t talk in Chinese · i idiom-chain duel · 1-4 read a bond scene · esc back", m.width)))
 	return b.String()
 }
 
@@ -88,18 +88,27 @@ func (m Model) detailView() string {
 			s.WriteString(ui.MutedStyle.Render(fmt.Sprintf("%d  ？？？  opens at %s", i+1, journey.BondRanks[i+1].Name)) + "\n")
 		}
 	}
-	return lipgloss.NewStyle().Width(48).Render(s.String())
+	w := 48
+	if m.width > 0 {
+		w = min(w, m.width-2) // stacked under the list in a narrow window
+	}
+	return lipgloss.NewStyle().Width(w).Render(s.String())
 }
 
+// sceneView shows the scene, wrapped to the window, with the translation
+// under it when asked for; the scene gives up the rows the translation takes.
 func (m Model) sceneView() string {
-	var b strings.Builder
-	b.WriteString(m.scene.TextView(""))
+	english := ""
 	if m.showEnglish {
-		b.WriteString("\n")
-		for _, line := range strings.Split(ui.WrapText(strings.TrimSpace(m.sceneOf.English), 70), "\n") {
-			b.WriteString(ui.MutedStyle.Render("  "+line) + "\n")
-		}
+		english = ui.MutedStyle.Render(ui.WrapIndent(strings.TrimSpace(m.sceneOf.English), m.width)) + "\n"
 	}
-	b.WriteString("\n" + ui.HelpStyle.Render("  ←→ word · ↑↓ line · e translation · esc close"))
-	return b.String()
+	scene := m.scene
+	if m.height > 0 && english != "" {
+		scene = scene.SetSize(m.width, max(m.height-lipgloss.Height(english)-1, 8))
+	}
+	help := ui.WrapIndent("←→ word · ↑↓ line · e translation · esc close", m.width)
+	if english == "" {
+		return scene.TextView(help)
+	}
+	return scene.TextView("") + "\n" + english + "\n" + ui.HelpStyle.Render(help)
 }

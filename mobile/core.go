@@ -36,14 +36,17 @@ type Core struct {
 
 	battle *fight.Run // the battle being fought (see battle.go)
 	forced bool       // every step onto wild ground meets a soldier (UI tests)
+	demon  *int       // the villager every new mystery's demon is (UI tests, SetRumourDemon); nil: chosen at random
 	graded bool       // signed in: gates end with a typed round Claude grades (SetGrading)
 	tests  checks     // the level check and mock test (see assess.go)
 
 	talk        *bonds.Talk     // a conversation with a companion (see party.go)
 	talkWaits   *bonds.Talk     // the conversation waiting for Claude's answer
+	duelWaits   *bonds.Duel     // the duel waiting for Claude's move (see duel.go)
 	duel        *bonds.Duel     // an idiom-chain duel (see duel.go)
 	sparsEnded  map[string]bool // spars saved, left or finished, by sparKey (see spar.go)
 	forge       *forge.Round    // a round of the forge (see forge.go)
+	forgeWaits  *forge.Round    // the round waiting for Claude's parts
 	forgeSample bool            // the forge works the sample's characters (UI tests)
 
 	forgotten map[string]bool // cards marked unknown in the text being read, by ID (see reading.go)
@@ -57,11 +60,12 @@ func Open(wikiDir, progressDir string) (*Core, error) {
 	s.Progress = progressDir
 	s.Pages = filepath.Join(progressDir, "pages") // the bundled wiki is read-only
 	s.Content = contentDir(progressDir)           // courses downloaded from the server, over the bundle's
+	s.Fixed = true                                // pages change only through the store or a download
 	set, err := s.Settings()
 	if err != nil {
 		return nil, fmt.Errorf("open progress: %w", err)
 	}
-	s.Scheduler = set.Scheduler
+	s.SetScheduler(set.Scheduler)
 	return &Core{store: s, progress: progressDir}, nil
 }
 
@@ -208,7 +212,9 @@ type camp struct {
 	Yuanbao  int        `json:"yuanbao"`
 	Rank     string     `json:"rank"`
 	RankEN   string     `json:"rankEnglish"`
+	RankN    int        `json:"rankLevel"` // rises with the rank; a mastered word failed can lower it
 	Level    int        `json:"level"`
+	Bosses   int        `json:"bosses"` // bosses defeated
 	Learned  int        `json:"learned"`
 	Mastered int        `json:"mastered"`
 	Stage    *campStage `json:"stage,omitempty"`
@@ -254,9 +260,14 @@ func (c *Core) Camp() (string, error) {
 	term, _ := journey.TermOn(time.Now())
 	out := camp{
 		Due: len(due), NewLeft: today.Left, Waiting: today.Waiting, Streak: c.store.Streak(), Tongqian: purse.Tongqian, Yuanbao: purse.Yuanbao,
-		Rank: state.Rank.Name, RankEN: state.Rank.English, Level: state.Level.N,
+		Rank: state.Rank.Name, RankEN: state.Rank.English, RankN: state.Rank.Level, Level: state.Level.N,
 		Learned: state.Counts.Learned, Mastered: state.Counts.Mastered,
 		Party: []string{}, Term: term.Name, TermEN: term.English,
+	}
+	for _, b := range state.Bosses {
+		if b.Defeated {
+			out.Bosses++
+		}
 	}
 	for _, p := range journey.Party(cleared) {
 		if p.Unlocked {

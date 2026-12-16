@@ -95,6 +95,7 @@ func (c *Core) trail(change func(*road.Walk) (string, error)) (string, error) {
 	}
 	note, err := change(w)
 	if err != nil {
+		c.walk = nil // a change not saved is forgotten, as a step is: the next reads the road as saved
 		return "", err
 	}
 	out, err := c.toTrail(*w)

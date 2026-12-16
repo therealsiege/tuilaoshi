@@ -78,7 +78,7 @@ func (m Model) viewIntro() string {
 			help += "  |  n nightmare rematch: " + boss.Name
 		}
 	}
-	b.WriteString(ui.HelpStyle.Render(help))
+	b.WriteString(m.help(help))
 
 	return b.String()
 }
@@ -103,15 +103,15 @@ func (m Model) viewFighting() string {
 	}
 	b.WriteString("\n")
 	if q := m.battle.Question; q != nil && q.Category == "write" {
-		b.WriteString(ui.HelpStyle.Render("  type pinyin, space/1-9 pick  |  ctrl+space input mode  |  enter answer  |  esc flee"))
+		b.WriteString(m.help("  type pinyin, space/1-9 pick  |  ctrl+space input mode  |  enter answer  |  esc flee"))
 	} else if q != nil && q.Category == "order" {
-		b.WriteString(ui.HelpStyle.Render("  1-9 add the next word  |  backspace undo  |  esc flee"))
+		b.WriteString(m.help("  1-9 add the next word  |  backspace undo  |  esc flee"))
 	} else {
 		help := "  up/down navigate  |  enter/1-5 answer  |  esc flee"
 		if q := m.battle.Question; m.battle.Effects.Reveals > 0 && q != nil && len(q.Choices) > 2 {
 			help += "  |  w fiery eyes"
 		}
-		b.WriteString(ui.HelpStyle.Render(help))
+		b.WriteString(m.help(help))
 	}
 	return b.String()
 }
@@ -136,7 +136,7 @@ func (m Model) viewAttackAnim() string {
 	b.WriteString("\n")
 
 	if m.state == stateEnemyAttack {
-		b.WriteString(ui.HelpStyle.Render("  enter/space continue  |  esc flee"))
+		b.WriteString(m.help("  enter/space continue  |  esc flee"))
 	}
 
 	return b.String()
@@ -204,7 +204,7 @@ func (m Model) viewVictory() string {
 	fmt.Fprintf(&b, "  Accuracy:     %d%%\n", m.battle.Accuracy())
 	b.WriteString(m.renderSaveStatus())
 	b.WriteString("\n")
-	b.WriteString(ui.HelpStyle.Render("  enter/space continue  |  esc back"))
+	b.WriteString(m.help("  enter/space continue  |  esc back"))
 
 	return b.String()
 }
@@ -230,7 +230,7 @@ func (m Model) viewDefeat() string {
 	if m.road {
 		help = "  enter/space wake in the last town"
 	}
-	b.WriteString(ui.HelpStyle.Render(help))
+	b.WriteString(m.help(help))
 
 	return b.String()
 }
@@ -253,11 +253,12 @@ func (m Model) renderHPBars() string {
 	e := m.battle.Enemy
 	barWidth := 20
 
-	b.WriteString("  ")
-	b.WriteString(hpBar(p.Chinese, p.HP, p.MaxHP, barWidth))
-	b.WriteString("    ")
-	b.WriteString(hpBar(e.Chinese, e.HP, e.MaxHP, barWidth))
-	b.WriteString("\n")
+	mine, theirs := "  "+hpBar(p.Chinese, p.HP, p.MaxHP, barWidth), hpBar(e.Chinese, e.HP, e.MaxHP, barWidth)
+	if m.width > 0 && lipgloss.Width(mine)+4+lipgloss.Width(theirs) > m.width {
+		b.WriteString(mine + "\n  " + theirs + "\n") // the enemy's bar under the pilgrim's
+	} else {
+		b.WriteString(mine + "    " + theirs + "\n")
+	}
 
 	return b.String()
 }
@@ -378,8 +379,12 @@ func (m Model) renderStakes() string {
 	var b strings.Builder
 	switch {
 	case m.stage != nil:
-		fmt.Fprintf(&b, "  %s %s %s\n", ui.MutedStyle.Render(fmt.Sprintf("Tribulation %d ·", m.stage.Number)),
+		title := fmt.Sprintf("  %s %s %s", ui.MutedStyle.Render(fmt.Sprintf("Tribulation %d ·", m.stage.Number)),
 			ui.ChineseStyle.Render(m.stage.Name), m.stage.English)
+		if m.width > 0 && lipgloss.Width(title) > m.width {
+			title = ui.WrapIndent(fmt.Sprintf("Tribulation %d · %s %s", m.stage.Number, m.stage.Name, m.stage.English), m.width)
+		}
+		b.WriteString(title + "\n")
 		if m.stage.Boss != nil && !m.baiguFight() {
 			b.WriteString(ui.WarningStyle.Render(ui.WrapIndent(fmt.Sprintf("BOSS! It will test your weakest words. Theme: %s", m.stage.Boss.Theme), m.width)))
 			b.WriteString("\n")
@@ -389,14 +394,14 @@ func (m Model) renderStakes() string {
 			b.WriteString(ui.MutedStyle.Render(ui.WrapIndent(m.stage.Desc, m.width)) + "\n")
 		}
 		if m.lastFoe() {
-			b.WriteString(ui.WarningStyle.Render("  Win to clear this tribulation."))
+			b.WriteString(ui.WarningStyle.Render(ui.WrapIndent("Win to clear this tribulation.", m.width)))
 		} else {
-			b.WriteString(ui.WarningStyle.Render("  Fight through to the demon to clear this tribulation."))
+			b.WriteString(ui.WarningStyle.Render(ui.WrapIndent("Fight through to the demon to clear this tribulation.", m.width)))
 		}
-		b.WriteString(ui.MutedStyle.Render(fmt.Sprintf("  Words: %s · %d/%d learned", m.stage.Words.Name, m.words.Learned, m.words.Total)))
+		b.WriteString(ui.MutedStyle.Render(ui.WrapIndent(fmt.Sprintf("Words: %s · %d/%d learned", m.stage.Words.Name, m.words.Learned, m.words.Total), m.width)))
 	case m.inner:
 		b.WriteString(ui.WarningStyle.Render(ui.WrapIndent(fmt.Sprintf("心魔 The Inner Demon: the %d words you missed this week, risen against you.", len(m.cards)), m.width)))
-		b.WriteString("\n" + ui.MutedStyle.Render("  Beat it to put them right: the first win each week pays 40 铜钱 and a 元宝."))
+		b.WriteString("\n" + ui.MutedStyle.Render(ui.WrapIndent("Beat it to put them right: the first win each week pays 40 铜钱 and a 元宝.", m.width)))
 	case m.nightmare != nil:
 		b.WriteString(ui.WarningStyle.Render(ui.WrapIndent(fmt.Sprintf("梦魇 Nightmare: %s returns, half as strong again, asking only your weakest words.", m.nightmare.Name), m.width)))
 	case m.road && m.next != nil:
@@ -444,4 +449,27 @@ func (m Model) portraitSize() (w, h int) {
 		h = min(h, m.height-20)
 	}
 	return max(w, 30), max(h, 10)
+}
+
+// help renders a line of keys; one wider than the window breaks between
+// its keys (at "  |  "), each line two spaces in.
+func (m Model) help(keys string) string {
+	if m.width <= 0 || lipgloss.Width(keys) <= m.width {
+		return ui.HelpStyle.Render(keys)
+	}
+	const sep = "  |  "
+	var lines []string
+	line := ""
+	for _, k := range strings.Split(strings.TrimSpace(keys), sep) {
+		next := k
+		if line != "" {
+			next = line + sep + k
+		}
+		if line != "" && lipgloss.Width("  "+next) > m.width {
+			lines = append(lines, "  "+line)
+			next = k
+		}
+		line = next
+	}
+	return ui.HelpStyle.Render(strings.Join(append(lines, "  "+line), "\n"))
 }

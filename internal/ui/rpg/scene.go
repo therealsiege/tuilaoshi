@@ -70,6 +70,6 @@ func (m Model) viewScene() string {
 	}
 	fmt.Fprintf(&b, "\n  %s %s\n  %s\n\n", ui.ChineseStyle.Render(sc.Speaker+"："), ui.ChineseStyle.Render(sc.Line),
 		ui.MutedStyle.Render(sc.LineEnglish))
-	b.WriteString(ui.HelpStyle.Render("  ←→ word · ↑↓ line · enter didn't know it · e translation · tab to battle · esc flee"))
+	b.WriteString(m.help("  ←→ word · ↑↓ line · enter didn't know it · e translation · tab to battle · esc flee"))
 	return b.String()
 }

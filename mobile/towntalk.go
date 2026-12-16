@@ -231,7 +231,7 @@ type verdictView struct {
 	FoeEnglish  string `json:"foeEnglish,omitempty"`
 	Core        bool   `json:"core"` // it fled dropping a demon core
 	Bounty      int    `json:"bounty"`
-	Unsaved     string `json:"unsaved,omitempty"` // what of a settled verdict couldn't be saved
+	Unsaved     string `json:"unsaved,omitempty"` // unused since a verdict saves whole; kept for the app's decoder
 }
 
 type rumourView struct {
@@ -294,8 +294,21 @@ func (c *Core) OpenRumour(server, token, id string) (string, error) {
 	if note != "" {
 		return marshal(rumourView{Note: note})
 	}
+	if c.demon != nil && *c.demon >= 0 && *c.demon < len(r.Mystery.Villagers) {
+		r.Demon = *c.demon
+	}
 	v.rumour = r
 	return marshal(toRumour(r))
+}
+
+// SetRumourDemon makes villager n (from 0) the demon of every mystery
+// opened from now on, so the app's UI tests know whom to accuse
+// (-rumour-demon, Debug builds only). A villager a mystery doesn't have
+// leaves its demon chosen at random.
+func (c *Core) SetRumourDemon(n int) {
+	c.mu.Lock()
+	c.demon = &n
+	c.mu.Unlock()
 }
 
 // AskVillager puts a question in Chinese to villager who (from 0), played
@@ -325,9 +338,8 @@ func (c *Core) AskVillager(server, token, id string, who int, question string) (
 
 // Accuse names villager who (from 0) the demon and settles the rumour for
 // today, as JSON: the mystery with its verdict. A demon unmasked as a
-// soldier (the verdict's foe) is fought with FightUnmasked. A verdict
-// settled whose deed, core or spirits can't be saved is still shown, with
-// the error in its unsaved note.
+// soldier (the verdict's foe) is fought with FightUnmasked. The verdict
+// is saved with all it brings, or not at all, to accuse again.
 func (c *Core) Accuse(id string, who int) (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -339,15 +351,10 @@ func (c *Core) Accuse(id string, who int) (string, error) {
 	if r == nil || r.Accused >= 0 {
 		return "", errors.New("no rumour is being followed")
 	}
-	err = r.Accuse(c.store, who, time.Now())
-	if err != nil && r.Accused < 0 { // nothing settled: accuse again
+	if err := r.Accuse(c.store, who, time.Now()); err != nil { // nothing settled: accuse again
 		return "", fmt.Errorf("accuse: %w", err)
 	}
-	out := toRumour(r)
-	if err != nil { // settled and the bounty paid; the deed, core or spirits weren't saved
-		out.Verdict.Unsaved = "Part of this couldn't be saved: " + err.Error()
-	}
-	return marshal(out)
+	return marshal(toRumour(r))
 }
 
 // FightUnmasked starts the fight with the demon the town's rumour unmasked

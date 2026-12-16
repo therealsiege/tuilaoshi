@@ -79,3 +79,36 @@ func TestARecordingLeftBehindIsDropped(t *testing.T) {
 		t.Errorf("a recording from another line was scored: phase %d, tries %d", m.shadow.phase, m.shadow.tries)
 	}
 }
+
+// Recording waits for no clip: the line still playing is stopped before
+// the microphone opens, or it would hear the native speaker and score
+// them, and esc stops it too (#747).
+func TestShadowingStopsTheClipBeforeListening(t *testing.T) {
+	m := theatreWith(t, 0)
+	defer func(r func() string) { shadowReady = r }(shadowReady)
+	defer func(l func(time.Duration) (string, error)) { shadowListen = l }(shadowListen)
+	defer func(s func()) { stopClip = s }(stopClip)
+	playing := false
+	playClip = func(string, time.Duration, time.Duration) error { playing = true; return nil }
+	stopClip = func() { playing = false }
+	shadowReady = func() string { return "" }
+	heardPlaying := false
+	shadowListen = func(time.Duration) (string, error) { heardPlaying = playing; return "第一集", nil }
+
+	m, _ = m.Update(enter)
+	m, cmd := m.Update(press("s"))
+	runAll(cmd) // the line starts playing
+	if !playing {
+		t.Fatal("the line didn't play")
+	}
+	m, cmd = m.Update(tea.KeyMsg{Type: tea.KeySpace})
+	cmd()
+	if heardPlaying {
+		t.Error("the microphone opened while the line was still playing")
+	}
+	m, cmd = m.Update(press("n")) // the next line plays
+	runAll(cmd)
+	if _, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc}); playing {
+		t.Error("esc left the line playing")
+	}
+}

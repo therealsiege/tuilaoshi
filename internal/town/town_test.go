@@ -148,7 +148,7 @@ func TestARiddleADay(t *testing.T) {
 	if err != nil || note != "" || !r.Solves(r.Answer) {
 		t.Fatalf("riddle %+v %q %v", r, note, err)
 	}
-	if err := FinishRiddle(s, tw, day, true); err != nil || purse(t, s) != RiddlePay(day) {
+	if _, err := FinishRiddle(s, tw, day, true); err != nil || purse(t, s) != RiddlePay(day) {
 		t.Errorf("paid %d %v", purse(t, s), err)
 	}
 	if _, note, _ := NextRiddle(s, tw, day); !strings.Contains(note, "tomorrow") { //nolint:errcheck // test

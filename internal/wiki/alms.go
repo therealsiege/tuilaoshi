@@ -9,6 +9,13 @@ import (
 // AskAlms records asking for alms in a town today; it reports false when
 // alms were already asked there today (a town gives once a day).
 func (s *Store) AskAlms(town string, now time.Time) (bool, error) {
+	return s.AskAlmsWithTrail(town, now, nil)
+}
+
+// AskAlmsWithTrail is AskAlms that also stores the trail (the food the
+// alms gave) in the same write, so neither is saved without the other.
+// A nil trail leaves it as it is.
+func (s *Store) AskAlmsWithTrail(town string, now time.Time, trail any) (bool, error) {
 	rec, err := s.readJourney()
 	if err != nil {
 		return false, err
@@ -21,6 +28,11 @@ func (s *Store) AskAlms(town string, now time.Time) (bool, error) {
 		rec.Alms = map[string]string{}
 	}
 	rec.Alms[town] = day
+	if trail != nil {
+		if err := rec.Trail.Encode(trail); err != nil {
+			return false, fmt.Errorf("encode trail: %w", err)
+		}
+	}
 	return true, s.writeJourney(rec)
 }
 

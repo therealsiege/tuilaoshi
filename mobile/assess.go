@@ -73,9 +73,16 @@ func (c *Core) LevelCheck() (string, error) {
 }
 
 // StartCheck begins a fresh level check and returns its first question.
+// A finished check whose save failed is saved first; while it still can't
+// be, its results stay and the error says why.
 func (c *Core) StartCheck() (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if ch := c.tests.check; ch != nil && ch.Done() && c.tests.saveErr != nil {
+		if c.saveCheck(); c.tests.saveErr != nil {
+			return "", fmt.Errorf("the last check's results aren't saved yet: %w", c.tests.saveErr)
+		}
+	}
 	skills, err := assess.LoadSkills(c.store)
 	if err != nil {
 		return "", err

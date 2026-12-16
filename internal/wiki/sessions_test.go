@@ -30,6 +30,26 @@ func TestTodayStatsCountsOnlyCorrectAnswers(t *testing.T) {
 	}
 }
 
+// A session left open overnight and saved this morning counts today, the
+// day its coins are paid, not the day it began (#578).
+func TestASessionCountsOnTheDayItEnds(t *testing.T) {
+	store := newTestStore(t)
+	now := time.Now()
+	sess := model.Session{
+		StartedAt: now.AddDate(0, 0, -1), EndedAt: now, Type: "review",
+		Items: []model.SessionItem{{CardID: "a", UserAnswer: "book", Correct: true, Difficulty: model.DiffGood}},
+	}
+	if err := store.WriteSession(sess); err != nil {
+		t.Fatal(err)
+	}
+	if got := store.TodayStats(); got.CardsReviewed != 1 {
+		t.Errorf("today counts %d answers, want 1", got.CardsReviewed)
+	}
+	if got := store.Streak(); got != 1 {
+		t.Errorf("streak %d, want 1 (today)", got)
+	}
+}
+
 func TestParseResultRow(t *testing.T) {
 	tests := []struct {
 		line        string
@@ -93,5 +113,39 @@ func TestStatsReportsUnreadableWiki(t *testing.T) {
 	store := NewStore(t.TempDir() + "/missing")
 	if _, err := store.Stats(); err == nil {
 		t.Error("Stats on a missing wiki returned no error")
+	}
+}
+
+// A session that can't be paid for isn't kept, so writing it again logs
+// it once (#614).
+func TestASessionThatCantBePaidForIsNotKept(t *testing.T) {
+	store := NewStore(t.TempDir())
+	db, err := store.progress()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, op := range []string{"INSERT", "UPDATE"} {
+		if _, err := db.Exec(`CREATE TRIGGER fail_` + op + ` BEFORE ` + op + ` ON docs WHEN new.name = '` + store.journeyDoc() + `'
+			BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sess := answers(time.Now(), 3, 1)
+	if err := store.WriteSession(sess); err == nil {
+		t.Fatal("a session whose pay can't be saved was written")
+	}
+	if n := len(store.readSessions()); n != 0 {
+		t.Fatalf("%d sessions kept after the pay failed, want none", n)
+	}
+	for _, op := range []string{"INSERT", "UPDATE"} {
+		if _, err := db.Exec("DROP TRIGGER fail_" + op); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.WriteSession(sess); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(store.readSessions()); n != 1 {
+		t.Errorf("%d sessions after writing again, want 1", n)
 	}
 }

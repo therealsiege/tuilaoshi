@@ -49,7 +49,6 @@ type Day struct {
 // (eventRoll and plotRoll draw 0-99 against their chances; nil rolls at
 // random). The trail is saved; the error is the saves'.
 func (w *Walk) Walked(weather string, eventRoll, plotRoll func() int) (Day, error) {
-	var err error
 	w.Trail.Weather = weather
 	if w.Region.At(w.Pos) == journey.TileTown {
 		w.Trail.Water = journey.MaxWater // wells in every town
@@ -61,18 +60,14 @@ func (w *Walk) Walked(weather string, eventRoll, plotRoll func() int) (Day, erro
 		if w.Trail.Collapsed() {
 			d.Collapsed = true
 			d.Note += w.carryBack()
-			err = w.Save()
-		} else {
-			d.Event = w.pickEvent(eventRoll)
-			if d.Event == nil {
-				d.Plot, d.Order = pickPlot(w.Trail.Forewarned, plotRoll)
-			}
+			return d, w.saveCarriedBack()
+		}
+		d.Event = w.pickEvent(eventRoll)
+		if d.Event == nil {
+			d.Plot, d.Order = pickPlot(w.Trail.Forewarned, plotRoll)
 		}
 	}
-	if serr := w.SaveTrail(); err == nil {
-		err = serr
-	}
-	return d, err
+	return d, w.SaveTrail()
 }
 
 // carryBack takes the party to the last town passed (or the region's
@@ -88,6 +83,13 @@ func (w *Walk) carryBack() string {
 	w.Pos = wake
 	w.Trail.Health[journey.Master] = 30
 	return " 唐僧 collapses; the disciples carry him back to rest. Rest at an inn, eat well, and slow the pace."
+}
+
+// saveCarriedBack saves the place the party was carried back to and the
+// trail in one write: half a collapse saved would leave the master carried
+// back still collapsed, or revived where he fell.
+func (w Walk) saveCarriedBack() error {
+	return w.Store.SetPlaceWithTrail(wiki.Place{Region: w.Region.Region.ID, X: w.Pos.X, Y: w.Pos.Y}, w.Trail)
 }
 
 // NextPace changes to the next pace and says what it does.
@@ -109,15 +111,11 @@ func (w *Walk) Rest(weather string) (string, error) {
 	w.Trail.Weather = weather
 	w.Trail.PassDay(w.Members, w.Region.Region.Terrain, true)
 	note := strings.Join(append([]string{fmt.Sprintf("Day %d. The party rests.", w.Trail.Day)}, w.Trail.Notes...), " ")
-	var err error
 	if w.Trail.Collapsed() {
 		note += w.carryBack()
-		err = w.Save()
+		return note, w.saveCarriedBack()
 	}
-	if serr := w.SaveTrail(); err == nil {
-		err = serr
-	}
-	return note, err
+	return note, w.SaveTrail()
 }
 
 // SaveTrail records the trail.

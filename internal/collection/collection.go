@@ -75,7 +75,8 @@ func (b *Book) notePaid(store *wiki.Store) error {
 // Status counts what set s of tab t has, and whether it is complete and claimed.
 func (b Book) Status(t Tab, s journey.CardSet) (have int, complete, claimed bool) {
 	have = s.Have(b.Got[t])
-	return have, have == len(s.Members), slices.Contains(b.Claimed, s.ID)
+	claimed = slices.Contains(b.Claimed, s.ID) || slices.ContainsFunc(s.Former, func(id string) bool { return slices.Contains(b.Claimed, id) })
+	return have, have == len(s.Members), claimed
 }
 
 // Owed are set s's members mastered since its claim, not yet paid for. An

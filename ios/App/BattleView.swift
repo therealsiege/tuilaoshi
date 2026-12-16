@@ -1,8 +1,9 @@
 import PencilKit
+import SpriteKit
 import SwiftUI
 import UIKit
 
-/// A road battle, by the Mac's rules: the foe's portrait and HP, the
+/// A road battle, by the Mac's rules: the foe (BattleScene) and its HP, the
 /// pilgrim's, the question answered by how well the word is known (picked
 /// from four while learning, its pinyin typed once known, the character
 /// written against a boss: typed for now, handwriting comes later), the
@@ -25,9 +26,12 @@ struct BattleView: View {
     @State private var error: String?
     @State private var turns = 0 // answers given, for the haptics
     @State private var busy = false
+    @State private var leaving = false
+    @State private var unsaved: String?
     @State private var clip: URL?
     @State private var shownEntrance = false
     @State private var secondsLeft = 0
+    @State private var scene = BattleScene(size: CGSize(width: 360, height: 200))
     @FocusState private var typing: Bool
 
     var body: some View {
@@ -76,6 +80,13 @@ struct BattleView: View {
         .fullScreenCover(item: Binding(get: { clip.map { Clip(url: $0) } }, set: { if $0 == nil { clip = nil } })) { c in
             CutScenePlayer(url: c.url) { clip = nil }
         }
+        .alert("The battle wasn't saved", isPresented: Binding(get: { unsaved != nil }, set: { if !$0 { unsaved = nil } })) {
+            Button("Try again") { Task { await leave() } }
+            // The engine keeps the answers, and saves them when the next battle starts.
+            Button("Leave", role: .cancel) { Task { await done() } }
+        } message: {
+            Text(unsaved ?? "")
+        }
         .sensoryFeedback(trigger: turns) { _, _ in
             guard let right = battle?.baigu.map({ $0.phase == "right" }) ?? battle?.last?.correct else { return nil }
             return right ? .impact(weight: .light, intensity: 0.6) : .impact(flexibility: .soft, intensity: 0.5)
@@ -117,11 +128,19 @@ struct BattleView: View {
             if case .unmask = m, let bg = b.baigu {
                 turns += 1
                 (bg.phase == "right" ? Cue.right : Cue.wrong).play()
+                scene.strike(correct: bg.phase == "right", damage: nil)
             } else if m.answers || (m.lays && (b.last != before || b.result != nil)), let last = b.last {
                 turns += 1
                 (last.correct ? Cue.right : Cue.wrong).play()
+                scene.strike(correct: last.correct, damage: last.damage)
             }
-            if let r = b.result, battle?.result == nil { (r.won ? Cue.coins : Cue.wrong).play() }
+            if let r = b.result, battle?.result == nil {
+                (r.won ? Cue.victory : Cue.defeat).play()
+                scene.end(won: r.won)
+            } else if b.baigu?.phase == "won", battle?.baigu?.phase != "won" {
+                Cue.victory.play() // the White Bone Demon seen through
+                scene.end(won: true)
+            }
             show(b)
         } catch {
             self.error = error.localizedDescription
@@ -137,7 +156,9 @@ struct BattleView: View {
             typed = ""
             drawing = PKDrawing()
             secondsLeft = b.question?.seconds ?? 0
+            scene.burn(secondsLeft > 0 ? 1 : nil)
         }
+        scene.show(b.foe, key: "\(b.fight) \(b.foe.name)", boss: b.boss)
         if b.boss, !shownEntrance {
             shownEntrance = true
             clip = CutScene.url(b.foe.name, "entrance")
@@ -148,14 +169,23 @@ struct BattleView: View {
 
     /// Counts down a burning foe's question; time out is a miss.
     private func tick() {
-        guard secondsLeft > 0, battle?.result == nil, !busy else { return }
+        guard secondsLeft > 0, battle?.result == nil, !busy, !leaving, unsaved == nil else { return }
         secondsLeft -= 1
+        scene.burn(Double(secondsLeft) / Double(max(1, battle?.question?.seconds ?? 1)))
         if secondsLeft == 0 { Task { await move(.timeOut) } }
     }
 
     private func leave() async {
+        guard !leaving else { return }
+        leaving = true
+        defer { leaving = false }
         strike?.cancel()
-        try? await engine.leaveBattle()
+        do {
+            try await engine.leaveBattle()
+        } catch {
+            unsaved = error.localizedDescription
+            return
+        }
         await done()
     }
 
@@ -204,25 +234,19 @@ struct BattleView: View {
     private func foe(_ b: Battle, hp: Bool = true) -> some View {
         VStack(spacing: 8) {
             ZStack(alignment: .topTrailing) {
-                Group {
-                    if let name = b.foe.portrait, let img = UIImage(named: name) {
-                        Image(uiImage: img).resizable().scaledToFit()
-                    } else {
-                        Text(String(b.foe.name.prefix(1))).font(.system(size: 72, weight: .bold)).foregroundStyle(.white)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.slate)
-                    }
-                }
-                .frame(width: 180, height: 180)
-                .clipShape(.rect(cornerRadius: 16))
-                .shadow(radius: 3)
-                .accessibilityLabel("Portrait of \(b.foe.english ?? b.foe.name)")
-                .accessibilityIdentifier("battle.portrait")
+                SpriteView(scene: scene, options: [.allowsTransparency])
+                    .frame(height: 200)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityAddTraits(.isImage)
+                    .accessibilityLabel("Portrait of \(b.foe.english ?? b.foe.name)")
+                    .accessibilityIdentifier("battle.portrait")
                 if b.combo > 1 {
                     Text("连击 ×\(b.combo)")
                         .font(.headline.monospacedDigit()).foregroundStyle(.white)
                         .padding(.horizontal, 10).padding(.vertical, 4)
                         .background(Theme.ochre, in: .capsule)
-                        .offset(x: 24, y: -8)
+                        .offset(y: -8)
                         .accessibilityIdentifier("battle.combo")
                 }
             }
@@ -394,6 +418,18 @@ private struct ResultSheet: View {
     let back: () -> Void
 
     var body: some View {
+        VStack(spacing: 12) {
+            ScrollView { lines.frame(maxWidth: .infinity, alignment: .leading) }
+                .scrollBounceBehavior(.basedOnSize)
+            buttons
+        }
+        .padding(24)
+        .presentationDetents([.medium, .large])
+    }
+
+    /// Scrolls at large text sizes: the sheet can't be swiped away, so the
+    /// lines must never squeeze the buttons off it (#892).
+    private var lines: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(result.won ? "胜利！ Victory" : "败了 Defeat").font(Theme.heading(30))
                 .foregroundStyle(result.won ? Theme.jade : Theme.cinnabar)
@@ -420,20 +456,20 @@ private struct ResultSheet: View {
                 Text("Your companions carry you back to the last town, to wake with half your HP.").font(.subheadline)
             }
             if let e = result.error { Text(e).font(.footnote).foregroundStyle(Theme.cinnabar) }
-            Spacer(minLength: 0)
-            if let n = result.next {
-                Button { next() } label: { Text("On to \(n)").frame(maxWidth: .infinity, minHeight: 36) }
-                    .buttonStyle(.borderedProminent).tint(Theme.cinnabar)
-                    .accessibilityIdentifier("battle.next")
-                Button("Leave the tribulation for now", action: back).frame(maxWidth: .infinity)
-                    .accessibilityIdentifier("battle.done")
-            } else {
-                Button { back() } label: { Text("Back to \(backTo)").frame(maxWidth: .infinity, minHeight: 36) }
-                    .buttonStyle(.borderedProminent).tint(Theme.jade)
-                    .accessibilityIdentifier("battle.done")
-            }
         }
-        .padding(24)
-        .presentationDetents([.medium, .large])
+    }
+
+    @ViewBuilder private var buttons: some View {
+        if let n = result.next {
+            Button { next() } label: { Text("On to \(n)").frame(maxWidth: .infinity, minHeight: 36) }
+                .buttonStyle(.borderedProminent).tint(Theme.cinnabar)
+                .accessibilityIdentifier("battle.next")
+            Button("Leave the tribulation for now", action: back).frame(maxWidth: .infinity)
+                .accessibilityIdentifier("battle.done")
+        } else {
+            Button { back() } label: { Text("Back to \(backTo)").frame(maxWidth: .infinity, minHeight: 36) }
+                .buttonStyle(.borderedProminent).tint(Theme.jade)
+                .accessibilityIdentifier("battle.done")
+        }
     }
 }

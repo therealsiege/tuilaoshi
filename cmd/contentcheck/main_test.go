@@ -60,6 +60,20 @@ func TestRiddlesFindTraditionalPinyinAndMissingEnglish(t *testing.T) {
 	)
 }
 
+// 嗯 ǹg has no vowel: its mark sits on the n, and it pairs with 嗯.
+func TestPinyinWithNoVowelIsPinyin(t *testing.T) {
+	got := findings(t, "riddles", `- riddle: 嗯，好
+  answer: 好
+  pinyin: Ǹg, hǎo
+  english: Mm, fine.
+- riddle: 嗯
+  answer: 嗯
+  pinyin: Ńg?
+  english: Hm?
+`)
+	expect(t, got)
+}
+
 func TestTheRepoWritesCitationTonesForYiAndBu(t *testing.T) {
 	got := findings(t, "dialogue", `- speaker: 孙悟空
   english: Sun Wukong

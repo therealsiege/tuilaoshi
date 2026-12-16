@@ -126,33 +126,37 @@ func (r *Rumour) Accuse(s *wiki.Store, n int, now time.Time) error {
 	if n < 0 || n >= len(r.Mystery.Villagers) {
 		return fmt.Errorf("no villager %d", n+1)
 	}
-	// Settled first, bounty and all: a settlement that can't be saved
-	// leaves nothing written, and the accusation to make again.
-	pay := wiki.Wallet{}
+	// Settled with all it brings in one write: a settlement that can't be
+	// saved leaves nothing written, and the accusation to make again.
+	var st wiki.Settlement
+	var foe *journey.Soldier
 	if n == r.Demon {
-		pay.Tongqian = journey.MysteryBounty
+		st.Pay.Tongqian = journey.MysteryBounty
+		st.Deed = &wiki.Deed{Date: Day(now), Kind: wiki.DeedUnmask, Town: r.Town, What: r.Mystery.Villagers[n].Name}
+		if at := journey.SoldiersAt(r.Stage); len(at) > 0 {
+			foe = &at[len(at)-1] // the strongest serving here
+		} else {
+			st.Loot = []string{"core"}
+		}
+	} else {
+		cleared, err := s.ClearedStages()
+		if err != nil {
+			return err
+		}
+		tr, members, err := journey.LoadTrail(s, cleared)
+		if err != nil {
+			return err
+		}
+		for _, who := range members {
+			tr.Morale[who] = max(tr.Morale[who]-journey.MysteryMorale, 0)
+		}
+		st.Trail = tr
 	}
-	if err := s.SettleMystery(r.Town, now, pay); err != nil {
+	if err := s.SettleMysteryWith(r.Town, now, st); err != nil {
 		return err
 	}
-	r.Accused = n
-	if n != r.Demon {
-		return WithTrail(s, func(tr *journey.Trail, members []string) {
-			for _, who := range members {
-				tr.Morale[who] = max(tr.Morale[who]-journey.MysteryMorale, 0)
-			}
-		})
-	}
-	err := s.AddDeed(wiki.Deed{Date: Day(now), Kind: wiki.DeedUnmask, Town: r.Town, What: r.Mystery.Villagers[n].Name})
-	if at := journey.SoldiersAt(r.Stage); len(at) > 0 {
-		foe := at[len(at)-1] // the strongest serving here
-		r.Foe = &foe
-	} else if e := s.AddMaterials([]string{"core"}); e != nil {
-		err = errors.Join(err, e)
-	} else {
-		r.Materials = true
-	}
-	return err
+	r.Accused, r.Foe, r.Materials = n, foe, len(st.Loot) > 0
+	return nil
 }
 
 // LastWords is villager who's latest answer, or the rumour itself, to

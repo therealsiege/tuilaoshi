@@ -59,8 +59,12 @@ func (s *Store) HardWords() ([]HardWord, error) {
 
 // DueForecast counts the studied words (reviewed in the game at least
 // once, and still in the wiki) due on each of the next days: [0] is today
-// with anything overdue.
+// with anything overdue, and any with no date, which the reviews count as
+// due (Card.IsDue).
 func (s *Store) DueForecast(now time.Time, days int) ([]int, error) {
+	if days <= 0 {
+		return nil, nil
+	}
 	ids, err := s.cardIDs()
 	if err != nil {
 		return nil, err
@@ -70,7 +74,7 @@ func (s *Store) DueForecast(now time.Time, days int) ([]int, error) {
 		return nil, err
 	}
 	out := make([]int, days)
-	rows, err := db.Query(`SELECT card_id, next_review FROM schedules WHERE next_review != ''`)
+	rows, err := db.Query(`SELECT card_id, next_review FROM schedules`)
 	if err != nil {
 		return nil, fmt.Errorf("forecast: %w", err)
 	}
@@ -84,7 +88,7 @@ func (s *Store) DueForecast(now time.Time, days int) ([]int, error) {
 		if !ids[id] {
 			continue
 		}
-		if next <= today {
+		if next <= today { // "" too: no date is due
 			out[0]++
 			continue
 		}

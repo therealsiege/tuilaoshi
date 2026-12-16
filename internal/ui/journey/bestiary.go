@@ -74,12 +74,6 @@ func (m Model) renderBestiary() string {
 	}
 
 	// Title / epithet
-	right.WriteString("  ")
-	right.WriteString(ui.ChineseStyle.Render(selected.Title))
-	right.WriteString("  ")
-	right.WriteString(ui.MutedStyle.Render(selected.TitleEng))
-	right.WriteString("\n\n")
-
 	// The detail text fits what the window leaves beside the list: the
 	// list's column, the separator and two spaces in (44 at most).
 	textW := 44
@@ -87,22 +81,33 @@ func (m Model) renderBestiary() string {
 		textW = min(textW, max(m.width-bestiaryListWidth-3-2-1, 16))
 	}
 
+	right.WriteString("  ")
+	right.WriteString(ui.ChineseStyle.Render(selected.Title))
+	if lipgloss.Width(selected.Title+"  "+selected.TitleEng) <= textW {
+		right.WriteString("  " + ui.MutedStyle.Render(selected.TitleEng))
+	} else { // the epithet under the name when they don't fit side by side
+		for _, l := range ui.WrapDisplay(selected.TitleEng, textW) {
+			right.WriteString("\n  " + ui.MutedStyle.Render(l))
+		}
+	}
+	right.WriteString("\n\n")
+
 	// Origin
 	right.WriteString(ui.SubtitleStyle.Render("  Origin"))
 	right.WriteString("\n")
-	right.WriteString("  " + ui.MutedStyle.Render(ui.WrapText(selected.Origin, textW)))
+	right.WriteString(indentLines(ui.MutedStyle.Render(ui.WrapText(selected.Origin, textW))))
 	right.WriteString("\n\n")
 
 	// Powers
 	right.WriteString(ui.SubtitleStyle.Render("  Powers"))
 	right.WriteString("\n")
-	right.WriteString("  " + ui.MutedStyle.Render(ui.WrapText(selected.Powers, textW)))
+	right.WriteString(indentLines(ui.MutedStyle.Render(ui.WrapText(selected.Powers, textW))))
 	right.WriteString("\n\n")
 
 	// Weakness
 	right.WriteString(ui.SubtitleStyle.Render("  Weakness"))
 	right.WriteString("\n")
-	right.WriteString("  " + ui.MutedStyle.Render(ui.WrapText(selected.Weakness, textW)))
+	right.WriteString(indentLines(ui.MutedStyle.Render(ui.WrapText(selected.Weakness, textW))))
 	right.WriteString("\n\n")
 
 	// Chapter
@@ -142,7 +147,7 @@ func (m Model) renderBestiary() string {
 	}
 
 	b.WriteString("\n")
-	b.WriteString(ui.HelpStyle.Render("  ↑↓/jk: scroll demons | tab/←→: switch tabs | esc: dashboard"))
+	b.WriteString(ui.HelpStyle.Render(ui.WrapIndent("↑↓/jk: scroll demons | tab/←→: switch tabs | esc: dashboard", m.width)))
 
 	return b.String()
 }
@@ -167,4 +172,9 @@ const bestiaryListWidth = 36
 func padToWidth(s string, width int) string {
 	s = ansi.Truncate(s, width, "…")
 	return s + strings.Repeat(" ", max(width-lipgloss.Width(s), 0))
+}
+
+// indentLines puts every line of text two spaces in.
+func indentLines(text string) string {
+	return "  " + strings.ReplaceAll(text, "\n", "\n  ")
 }

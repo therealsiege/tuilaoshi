@@ -52,6 +52,7 @@ type Model struct {
 	note          string
 	width, height int
 	loadErr       error
+	saveErr       error // the last save of the session and materials
 }
 
 // New creates the forge; without a Claude client only characters already
@@ -116,13 +117,18 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		return m, nil
 	}
 	if key.Matches(k, m.gkeys.Back) {
-		return m.end(), ui.SwitchTo(ui.ViewDashboard)
+		if m = m.end(); m.saveErr != nil {
+			return m, nil // stays, saying why; esc tries again
+		}
+		return m, ui.SwitchTo(ui.ViewDashboard)
 	}
 	switch m.state {
 	case stateResult:
 		if key.Matches(k, m.gkeys.Enter) || k.Type == tea.KeySpace {
 			if !m.round.Next() {
-				m = m.end()
+				if m = m.end(); m.saveErr != nil {
+					return m, nil // the round stays, saying why; enter tries again
+				}
 				var cmd tea.Cmd
 				m, cmd = m.Refresh()
 				return m, cmd
@@ -154,8 +160,13 @@ func (m Model) pick(k tea.KeyMsg) Model {
 
 // end saves the session (paying for fresh recall) and the materials earned.
 func (m Model) end() Model {
-	if err := m.round.End(m.store, m.now()); err != nil {
-		m.loadErr = err
-	}
+	m.saveErr = m.round.End(m.store, m.now())
 	return m
 }
+
+// Leave saves the characters struck so far when the forge is left another
+// way than esc, as when the game quits.
+func (m Model) Leave() Model { return m.end() }
+
+// SaveErr is why the forge's session or materials couldn't be saved, or nil.
+func (m Model) SaveErr() error { return m.saveErr }
