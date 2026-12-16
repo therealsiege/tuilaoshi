@@ -74,18 +74,23 @@ func (m Model) renderBestiary() string {
 	}
 
 	// Title / epithet
-	right.WriteString("  ")
-	right.WriteString(ui.ChineseStyle.Render(selected.Title))
-	right.WriteString("  ")
-	right.WriteString(ui.MutedStyle.Render(selected.TitleEng))
-	right.WriteString("\n\n")
-
 	// The detail text fits what the window leaves beside the list: the
 	// list's column, the separator and two spaces in (44 at most).
 	textW := 44
 	if m.width > 0 {
 		textW = min(textW, max(m.width-bestiaryListWidth-3-2-1, 16))
 	}
+
+	right.WriteString("  ")
+	right.WriteString(ui.ChineseStyle.Render(selected.Title))
+	if lipgloss.Width(selected.Title+"  "+selected.TitleEng) <= textW {
+		right.WriteString("  " + ui.MutedStyle.Render(selected.TitleEng))
+	} else { // the epithet under the name when they don't fit side by side
+		for _, l := range ui.WrapDisplay(selected.TitleEng, textW) {
+			right.WriteString("\n  " + ui.MutedStyle.Render(l))
+		}
+	}
+	right.WriteString("\n\n")
 
 	// Origin
 	right.WriteString(ui.SubtitleStyle.Render("  Origin"))
@@ -142,7 +147,7 @@ func (m Model) renderBestiary() string {
 	}
 
 	b.WriteString("\n")
-	b.WriteString(ui.HelpStyle.Render("  ↑↓/jk: scroll demons | tab/←→: switch tabs | esc: dashboard"))
+	b.WriteString(ui.HelpStyle.Render(ui.WrapIndent("↑↓/jk: scroll demons | tab/←→: switch tabs | esc: dashboard", m.width)))
 
 	return b.String()
 }
