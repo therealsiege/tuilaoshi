@@ -75,7 +75,7 @@ func (m Model) listeningView() string {
 	b.WriteString(ui.MutedStyle.Render(ui.WrapIndent("Hear it first: ctrl+r reads the chapter aloud (again any time). The text opens after the questions.", m.width)) + "\n\n")
 	if l.q >= len(l.chapter.Questions) {
 		b.WriteString(ui.SuccessStyle.Render(fmt.Sprintf("  %d of %d right from listening.", l.right, len(l.chapter.Questions))) + "\n\n")
-		b.WriteString(ui.HelpStyle.Render("  enter read the text · esc back"))
+		b.WriteString(ui.HelpStyle.Render(m.fitLine("enter read the text · esc back")))
 		return b.String()
 	}
 	q := l.chapter.Questions[l.q]
@@ -90,10 +90,10 @@ func (m Model) listeningView() string {
 		}
 		b.WriteString(line + "\n")
 	}
-	help := "  1-4 answer · ctrl+r hear it · esc back"
+	help := "1-4 answer · ctrl+r hear it · esc back"
 	if l.picked >= 0 {
-		help = "  enter next question · ctrl+r hear it · esc back"
+		help = "enter next question · ctrl+r hear it · esc back"
 	}
-	b.WriteString("\n" + ui.HelpStyle.Render(help))
+	b.WriteString("\n" + ui.HelpStyle.Render(m.fitLine(help)))
 	return b.String()
 }
