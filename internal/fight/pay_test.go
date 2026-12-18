@@ -45,13 +45,13 @@ func firstWinRetried(t *testing.T, f For) (before, after wiki.Wallet) {
 		`CREATE TRIGGER full BEFORE INSERT ON docs WHEN NEW.name = 'journey.yaml' AND (SELECT n FROM writes) >= 1 BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
 	b := rpg.NewSoldierBattle(nil, journey.SoldiersAt(1)[0], 0)
 	b.Enemy.HP, b.Answered, b.CorrectHits = 0, 3, 3
-	Pay(store, b, f, before) //nolint:errcheck // the first save holds; what follows may fail
+	Pay(store, b, f, before, false) //nolint:errcheck // the first save holds; what follows may fail
 	run(`DROP TRIGGER full`)
 	again, err := store.Wallet() // Save reads the purse afresh each try
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Pay(store, b, f, again); err != nil {
+	if _, err := Pay(store, b, f, again, false); err != nil {
 		t.Fatalf("tried again: %v", err)
 	}
 	after, err = store.Wallet()
