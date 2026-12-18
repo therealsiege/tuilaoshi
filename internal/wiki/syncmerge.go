@@ -182,6 +182,7 @@ func mergeJourney(a, b journeyRecord, bNewer bool) journeyRecord {
 	out.Owned = unionSet(a.Owned, b.Owned)
 	out.Defeated = unionSet(a.Defeated, b.Defeated)
 	out.Claimed = unionSet(a.Claimed, b.Claimed)
+	out.Paid = mergeKeys(a.Paid, b.Paid, unionSet[string]) // per set, like Claimed
 	out.QuestsDone = unionSet(a.QuestsDone, b.QuestsDone)
 	out.Stones = unionSet(a.Stones, b.Stones)
 	out.Nightmares = unionSet(a.Nightmares, b.Nightmares)

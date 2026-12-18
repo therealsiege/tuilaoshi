@@ -214,3 +214,39 @@ func TestSyncKeepsFieldsItDoesNotKnow(t *testing.T) {
 		t.Errorf("an unknown field was dropped: %s %v", body, err)
 	}
 }
+
+// A set's paid members are unioned like Claimed: members paid on either
+// device are kept, so neither device pays them again.
+func TestSyncKeepsMembersPaidOnBothDevices(t *testing.T) {
+	root := t.TempDir()
+	studio, phone := newTestStore(t), newTestStore(t)
+	if ok, err := studio.ClaimMembers("pilgrims", []string{"wukong"}, Wallet{Tongqian: 100}); err != nil || !ok {
+		t.Fatalf("claim: %v %v", ok, err)
+	}
+	syncBoth(t, root, studio, phone)
+
+	each := Wallet{Tongqian: 10}
+	if n, err := studio.PayMembers("pilgrims", []string{"wukong", "bajie"}, each); err != nil || n != 1 {
+		t.Fatalf("studio pays bajie: %d %v", n, err)
+	}
+	if n, err := phone.PayMembers("pilgrims", []string{"wukong", "wujing"}, each); err != nil || n != 1 {
+		t.Fatalf("phone pays wujing: %d %v", n, err)
+	}
+	syncBoth(t, root, studio, phone)
+	for _, s := range []*Store{studio, phone} {
+		c, err := s.Collection()
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := slices.Sorted(slices.Values(c.Paid["pilgrims"]))
+		if !slices.Equal(got, []string{"bajie", "wujing", "wukong"}) {
+			t.Errorf("members paid on either device should be kept: %v", c.Paid)
+		}
+		if n, err := s.PayMembers("pilgrims", []string{"wukong", "bajie", "wujing"}, each); err != nil || n != 0 {
+			t.Errorf("no member should be paid twice: paid %d (%v)", n, err)
+		}
+		if got := purse(t, s); got.Tongqian != 120 {
+			t.Errorf("the claim and two members should be paid once each: %+v", got)
+		}
+	}
+}
