@@ -47,6 +47,8 @@ func (s *Store) RestThisWeek(now time.Time) (RestDay, error) {
 // BurnIncense makes today, by now, the week's rest day. It is refused when
 // this week's is taken, or when today was already studied.
 func (s *Store) BurnIncense(now time.Time) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rest, err := s.RestThisWeek(now)
 	if err != nil {
 		return err
