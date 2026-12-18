@@ -11,11 +11,16 @@ struct Card: Decodable, Identifiable, Hashable, Sendable {
     let sentence: String?
     /// A new word, first met today: its pinyin shows from the start.
     let new: Bool?
+    /// character, vocabulary or grammar: a grammar card's Chinese is a
+    /// pattern (Subject + 把 + Object + ...), not a word to type or hear.
+    var kind: String? = nil
+
+    var isGrammar: Bool { kind == "grammar" }
 }
 
 /// How a session asks about each card.
 enum StudyMode: String, CaseIterable, Identifiable, Hashable {
-    case review, recognition, production, listening, sentence
+    case review, recognition, production, listening, sentence, random
 
     var id: Self { self }
 
@@ -26,6 +31,7 @@ enum StudyMode: String, CaseIterable, Identifiable, Hashable {
         case .production: "写作 Production"
         case .listening: "听力 Listening"
         case .sentence: "造句 Sentence"
+        case .random: "随机 Random Mix"
         }
     }
 
@@ -36,7 +42,19 @@ enum StudyMode: String, CaseIterable, Identifiable, Hashable {
         case .production: "See English, type the Chinese"
         case .listening: "Hear Chinese, recall what was said"
         case .sentence: "Fill the missing word in a sentence"
+        case .random: "A mix of the four, a different one for each card"
         }
+    }
+
+    /// The mode a card is asked in: its own, or for the Random Mix one of
+    /// the four picked by the card, so it stays put while the card is on
+    /// screen. Sentence only for a card with a sentence to fill.
+    func asking(_ card: Card) -> StudyMode {
+        guard self == .random else { return self }
+        if card.isGrammar { return .recognition }
+        let modes: [StudyMode] = card.cloze == nil ? [.recognition, .production, .listening] : [.recognition, .production, .listening, .sentence]
+        let n = card.id.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
+        return modes[n % modes.count]
     }
 
     /// The session kind the engine records: reviews or drills.
@@ -104,7 +122,7 @@ final class StudySession {
         defer { askingClaude = false }
         do {
             let answer = typed.trimmingCharacters(in: .whitespaces)
-            let grade = try await engine.gradeAnswer(card: card.id, answer: answer, mode: mode, via: claude)
+            let grade = try await engine.gradeAnswer(card: card.id, answer: answer, mode: mode.asking(card), via: claude)
             if self.card?.id == card.id { claudeGrade = grade }
         } catch {
             claudeNote = ClaudeTrouble.explain(error)
@@ -119,8 +137,10 @@ final class StudySession {
         }
         do {
             let all = try await engine.dueCards(limit: Self.size * 3)
-            // Sentence mode needs an example sentence holding the word.
-            let usable = mode == .sentence ? all.filter { $0.cloze != nil } : all
+            // Sentence mode needs an example sentence holding the word, and
+            // the typed modes a word: a grammar card's pattern stays out.
+            let typed = mode == .production || mode == .listening || mode == .sentence
+            let usable = all.filter { (mode != .sentence || $0.cloze != nil) && !(typed && $0.isGrammar) }
             cards = Array(usable.prefix(Self.size))
         } catch {
             self.error = "Couldn't load cards: \(error.localizedDescription)"
