@@ -128,9 +128,8 @@ func (c *Core) SaveSettings(settingsJSON string) error {
 	if err := c.store.SaveSettings(s); err != nil {
 		return err
 	}
-	saved, err := c.store.Settings() // normalised
-	c.store.SetScheduler(saved.Scheduler)
-	return err
+	c.store.SetScheduler(s.Scheduler) // as Settings reads it back: classic unless fsrs
+	return nil
 }
 
 // Letter is Guanyin's latest letter as JSON (week, text, english), writing
