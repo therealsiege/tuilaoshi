@@ -199,9 +199,9 @@ func TestADuelFinishedByAMoveIsntSavedAgainOnLeaving(t *testing.T) {
 	}
 }
 
-// blockSessions puts a file where the sessions folder goes, so a duel's
+// blockSparSessions puts a file where the sessions folder goes, so a duel's
 // session can't be saved until the returned func takes it away.
-func blockSessions(t *testing.T, c *Core) func() {
+func blockSparSessions(t *testing.T, c *Core) func() {
 	t.Helper()
 	dir := filepath.Join(c.progress, "pages", "sessions")
 	if err := os.RemoveAll(dir); err != nil {
@@ -243,7 +243,7 @@ func TestADuelLeftEarlyThatCouldntBeSavedIsSavedAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	unblock := blockSessions(t, c)
+	unblock := blockSparSessions(t, c)
 	if err := c.SparEnd(linked); err == nil {
 		t.Fatal("a duel that couldn't be saved said it was")
 	}
@@ -280,7 +280,7 @@ func TestADuelWonThatCouldntBeSavedIsSavedOnLeaving(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	unblock := blockSessions(t, c)
+	unblock := blockSparSessions(t, c)
 	type wonJSON struct {
 		duelJSON
 		SaveError string `json:"saveError"`
@@ -328,7 +328,7 @@ func TestTheNextDuelSavesOneThatCouldntBeSaved(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	unblock := blockSessions(t, c)
+	unblock := blockSparSessions(t, c)
 	if err := c.SparEnd(linked); err == nil {
 		t.Fatal("a duel that couldn't be saved said it was")
 	}
