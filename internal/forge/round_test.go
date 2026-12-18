@@ -36,6 +36,19 @@ func pick(r *Round, parts []string) {
 	}
 }
 
+func TestMaterialsThatFailedToSaveAreTriedAgain(t *testing.T) {
+	s := roundStore(t)
+	r := Round{Loot: []string{"wood"}} // the answers were saved, the materials not
+	for range 2 {
+		if err := r.End(s, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if mats, err := s.Materials(); err != nil || mats["wood"] != 1 {
+		t.Errorf("materials %v %v", mats, err)
+	}
+}
+
 func TestARoundAsksForMissingPartsThenForgesAndSaves(t *testing.T) {
 	s := roundStore(t)
 	now := time.Date(2026, 11, 23, 9, 0, 0, 0, time.Local)
