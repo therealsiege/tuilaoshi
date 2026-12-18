@@ -198,17 +198,30 @@ func (m Model) renderBounties() string {
 		}
 		fmt.Fprintf(&b, "  %s  %s %s\n", label, status, strings.Join(lines, "\n"+strings.Repeat(" ", indent)))
 	}
-	note := "all three earn a streak shield"
+	parts := []string{"all three earn a streak shield"}
 	if m.shields > 0 {
-		note += fmt.Sprintf(" · %d %s held", m.shields, plural(m.shields, "shield", "shields"))
+		parts = append(parts, fmt.Sprintf("%d %s held", m.shields, plural(m.shields, "shield", "shields")))
 	}
 	switch {
 	case m.rest.Today:
-		note += " · incense burns: a rest day"
+		parts = append(parts, "incense burns: a rest day")
 	case m.rest.Taken == "":
-		note += " · rest with incense (i)"
+		parts = append(parts, "rest with incense (i)")
 	}
-	return b.String() + "            " + ui.MutedStyle.Render(note) + m.renderFestival() + m.renderTerm() + m.renderInnerDemon() + m.renderLetterLine()
+	// The note's parts go on under it when the window is too narrow for them.
+	lines := []string{parts[0]}
+	for _, p := range parts[1:] {
+		if last := lines[len(lines)-1]; m.width <= 0 || 12+lipgloss.Width(last+" · "+p) <= m.width {
+			lines[len(lines)-1] = last + " · " + p
+		} else {
+			lines = append(lines, p)
+		}
+	}
+	for i, l := range lines {
+		lines[i] = ui.MutedStyle.Render(l)
+	}
+	note := strings.Join(lines, "\n            ")
+	return b.String() + "            " + note + m.renderFestival() + m.renderTerm() + m.renderInnerDemon() + m.renderLetterLine()
 }
 
 // weatherNote says what a term's weather does on the road.
