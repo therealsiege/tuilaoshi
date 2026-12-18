@@ -178,11 +178,23 @@ func (s *Store) writeDoc(name string, body []byte) error {
 	return putDoc(db, name, body)
 }
 
-// writeYAMLs saves several records together: all of them, or none.
+// writeYAMLs saves several records together: all of them, or none. A
+// journey among them has its coins put down in the purse's ledger, as
+// writeJourney does.
 func (s *Store) writeYAMLs(docs map[string]any) error {
 	db, err := s.progress()
 	if err != nil {
 		return err
+	}
+	for name, v := range docs {
+		rec, ok := v.(journeyRecord)
+		if !ok {
+			continue
+		}
+		// Before the transaction: deviceID uses the database itself.
+		if docs[name], err = s.ledgered(rec); err != nil {
+			return err
+		}
 	}
 	tx, err := db.Begin()
 	if err != nil {

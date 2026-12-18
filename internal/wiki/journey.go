@@ -76,17 +76,29 @@ func (s *Store) readJourney() (journeyRecord, error) {
 // writeJourney saves a journey, putting any change to its coins down in
 // the purse's ledger as this device's.
 func (s *Store) writeJourney(rec journeyRecord) error {
+	rec, err := s.ledgered(rec)
+	if err != nil {
+		return err
+	}
+	return s.writeYAML(s.journeyDoc(), rec)
+}
+
+// ledgered puts any change to a journey's coins down in its purse's ledger
+// as this device's. Every save of a journey goes through it (writeJourney,
+// and writeYAMLs for one saved with other docs), or a sync, which sets the
+// coins from the ledger, drops the change.
+func (s *Store) ledgered(rec journeyRecord) (journeyRecord, error) {
 	switch {
 	case rec.Purse == nil:
 		rec.Purse = &Purse{Base: rec.Coins}
 	case rec.Purse.sum() != rec.Coins:
 		id, err := s.deviceID()
 		if err != nil {
-			return err
+			return rec, err
 		}
 		rec.Purse = rec.Purse.account(id, rec.Coins)
 	}
-	return s.writeYAML(s.journeyDoc(), rec)
+	return rec, nil
 }
 
 // ClearedStages returns the date each stage was cleared, by tribulation
