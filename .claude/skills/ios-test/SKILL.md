@@ -12,6 +12,11 @@ Why: agents sharing one simulator killed each other's apps mid-test
 ("signal kill", "Restarting after unexpected exit"), and two simulators are both
 named "iPhone 17 Pro", so `name=` destinations pick either one.
 
+One suite at a time per Mac: two suites at once starve each other and UI tests
+time out. The script takes a lock shared by every run on the Mac and waits,
+saying so, while another suite runs; a lock whose owner has ended is cleared.
+Don't start a second suite with `--no-lock` to get ahead of the queue.
+
 ## Run
 
 ```bash
