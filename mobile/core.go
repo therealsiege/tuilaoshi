@@ -41,14 +41,13 @@ type Core struct {
 	graded    bool       // signed in: gates end with a typed round Claude grades (SetGrading)
 	tests     checks     // the level check and mock test (see assess.go)
 
-	talk        *bonds.Talk     // a conversation with a companion (see party.go)
-	talkWaits   *bonds.Talk     // the conversation waiting for Claude's answer
-	duelWaits   *bonds.Duel     // the duel waiting for Claude's move (see duel.go)
-	duel        *bonds.Duel     // an idiom-chain duel (see duel.go)
-	sparsEnded  map[string]bool // spars saved, left or finished, by sparKey (see spar.go)
-	forge       *forge.Round    // a round of the forge (see forge.go)
-	forgeWaits  *forge.Round    // the round waiting for Claude's parts
-	forgeSample bool            // the forge works the sample's characters (UI tests)
+	talk        *bonds.Talk  // a conversation with a companion (see party.go)
+	talkWaits   *bonds.Talk  // the conversation waiting for Claude's answer
+	duelWaits   *bonds.Duel  // the duel waiting for Claude's move (see duel.go)
+	duel        *bonds.Duel  // an idiom-chain duel (see duel.go)
+	forge       *forge.Round // a round of the forge (see forge.go)
+	forgeWaits  *forge.Round // the round waiting for Claude's parts
+	forgeSample bool         // the forge works the sample's characters (UI tests)
 
 	forgotten map[string]bool // cards marked unknown in the text being read, by ID (see reading.go)
 }
