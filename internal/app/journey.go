@@ -50,6 +50,8 @@ func (m Model) Leave() Model {
 		m.forge = m.forge.Leave()
 	case ui.ViewParty:
 		m.party = m.party.Leave()
+	case ui.ViewDiary:
+		m.diary = m.diary.Leave()
 	}
 	return m
 }
@@ -69,6 +71,8 @@ func (m Model) Quit() error {
 		errs = append(errs, m.forge.SaveErr())
 	case ui.ViewParty:
 		errs = append(errs, m.party.SaveErr())
+	case ui.ViewDiary:
+		errs = append(errs, m.diary.SaveErr())
 	}
 	if err := errors.Join(errs...); err != nil {
 		return fmt.Errorf("could not save progress: %w", err)

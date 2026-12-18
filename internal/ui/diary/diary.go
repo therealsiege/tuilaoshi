@@ -195,6 +195,22 @@ func (m Model) keep(e wiki.DiaryEntry) Model {
 	return m
 }
 
+// Leave saves again, as the diary is left, an entry graded but not saved.
+func (m Model) Leave() Model {
+	if m.unsaved != nil {
+		return m.keep(*m.unsaved)
+	}
+	return m
+}
+
+// SaveErr is why a graded entry still isn't saved, or nil.
+func (m Model) SaveErr() error {
+	if m.unsaved != nil {
+		return m.saveErr
+	}
+	return nil
+}
+
 // Hear is the diary's Chinese, to read aloud: today's entry once written,
 // else the day's prompt.
 func (m Model) Hear() string {
