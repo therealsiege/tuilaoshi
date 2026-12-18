@@ -63,3 +63,29 @@ func TestAGatePassThatIsntSavedIsTriedAgain(t *testing.T) {
 		t.Error("enter after the pass is saved should walk on")
 	}
 }
+
+// A pass through the grammar gate that wasn't saved is saved again when
+// the map is left, as when the game quits; one that still can't be saved
+// is reported (#729).
+func TestAnUnsavedGatePassIsSavedOnLeaving(t *testing.T) {
+	fixGateRand(t)
+	m, _ := lairOpen(t)
+	m = m.openGate()
+	restore := failSaves(t, m.store)
+	for round := 0; round < gateRounds; round++ {
+		m = pressAll(m, rightOrder(m.gate))
+	}
+	if m.gatePassed() {
+		t.Fatal("the pass was saved with saves failing")
+	}
+	if m = m.Leave(); m.SaveErr() == nil {
+		t.Error("leaving with saves still failing reports nothing")
+	}
+	restore()
+	if m = m.Leave(); m.SaveErr() != nil || !m.gatePassed() {
+		t.Fatalf("leaving: err %v, lair open %v; want the pass saved", m.SaveErr(), m.gatePassed())
+	}
+	if !New(m.store, nil).Refresh().gatePassed() {
+		t.Error("the pass saved on leaving isn't kept on reload")
+	}
+}
