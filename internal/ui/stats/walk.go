@@ -96,11 +96,25 @@ func (m Model) saveWalk() Model {
 		StartedAt: w.started, EndedAt: m.now(), Type: "review",
 		CardsTotal: len(w.items), CardsCorrect: w.right, Items: w.items,
 	})
+	m.spider.unsaved = err
 	if err != nil && m.spider.err == nil {
 		m.spider.err = err
 	}
 	return m
 }
+
+// Leave keeps a walk under way when the web is left another way than
+// esc, as when the game quits: the words rated so far are saved as a
+// review session.
+func (m Model) Leave() Model {
+	if !m.spider.walk.active() || m.spider.walk.done {
+		return m
+	}
+	return m.saveWalk().endWalk()
+}
+
+// SaveErr is why the last walk's session couldn't be saved, or nil.
+func (m Model) SaveErr() error { return m.spider.unsaved }
 
 // endWalk goes back to the web, redrawn with the new schedules.
 func (m Model) endWalk() Model {
