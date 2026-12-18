@@ -69,8 +69,8 @@ func (s *Store) Bounties(now time.Time) ([]BountyStatus, int, error) {
 	return out, rec.Shields, err
 }
 
-// Tally counts fresh progress toward today's bounties and pays any met.
-func (s *Store) Tally(id string, n int) error {
+// Tally counts fresh progress toward now's day's bounties and pays any met.
+func (s *Store) Tally(id string, n int, now time.Time) error {
 	s.editMu.Lock()
 	defer s.editMu.Unlock()
 	study, err := s.readStudy()
@@ -81,7 +81,7 @@ func (s *Store) Tally(id string, n int) error {
 	if err != nil {
 		return err
 	}
-	tally(&study, &rec, time.Now().Format(dateFmt), id, n)
+	tally(&study, &rec, now.Format(dateFmt), id, n)
 	return s.writeYAMLs(map[string]any{studyFile: study, s.journeyDoc(): rec})
 }
 
@@ -118,7 +118,7 @@ func (s *Store) shieldGap(rec *studyRecord, today time.Time) {
 	for _, r := range s.readSessions() {
 		studied[r.Date] = true
 	}
-	for _, d := range rec.Shielded {
+	for _, d := range append(rec.Shielded, rec.Rested...) {
 		studied[d] = true
 	}
 	var gap []string

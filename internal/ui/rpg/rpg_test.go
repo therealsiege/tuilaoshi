@@ -134,7 +134,7 @@ func TestFleeingSavesAnswersSoFar(t *testing.T) {
 	if !m.saved {
 		t.Error("fleeing with answers should save the session")
 	}
-	if m.store.TodayStats().CardsReviewed != 1 {
+	if m.store.TodayStats(time.Now()).CardsReviewed != 1 {
 		t.Errorf("today's stats should include the battle answer")
 	}
 }

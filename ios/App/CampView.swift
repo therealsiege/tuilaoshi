@@ -20,6 +20,7 @@ struct CampView: View {
                         CampFire(party: camp.party, term: camp.term)
                         header(camp)
                         numbers(camp)
+                        IncenseRow()
                         if let today { TodayPanel(today: today) }
                         if let todayFailed { LoadNote(what: "Today's panel", message: todayFailed) { await loadToday() } }
                         if let stage = camp.stage { StageCard(stage: stage) }

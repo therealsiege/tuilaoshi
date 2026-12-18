@@ -339,7 +339,7 @@ func TestABattleThatCantBeSavedCanBeLeftAgain(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if n := c.store.TodayStats().CardsReviewed; n != 1 {
+			if n := c.store.TodayStats(time.Now()).CardsReviewed; n != 1 {
 				t.Errorf("%d answers kept, want the one given", n)
 			}
 			if files, err := os.ReadDir(dir); err != nil || len(files) != 1 {

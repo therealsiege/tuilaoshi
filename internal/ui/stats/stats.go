@@ -441,9 +441,9 @@ func (m Model) SetSize(w, h int) Model {
 func (m Model) Refresh() Model {
 	var statsErr, pagesErr error
 	m.stats, statsErr = m.store.Stats()
-	m.daily = m.store.TodayStats()
-	m.streak = m.store.Streak()
-	m.week = m.store.WeekStats()
+	m.daily = m.store.TodayStats(m.now())
+	m.streak = m.store.Streak(m.now())
+	m.week = m.store.WeekStats(m.now())
 	m.pages, pagesErr = m.store.ListPages()
 	cards, cardsErr := m.store.DrillableCardsOf(m.pages)
 	scheduled, schedErr := m.store.Scheduled()

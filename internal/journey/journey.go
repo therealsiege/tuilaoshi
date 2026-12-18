@@ -154,7 +154,7 @@ func Calculate(store *wiki.Store) (State, error) {
 	counts := CountProgress(pages)
 	mastered := counts.Mastered
 
-	streak := store.Streak()
+	streak := store.Streak(time.Now())
 
 	cleared, err := store.ClearedStages()
 	if err != nil {
@@ -205,7 +205,7 @@ func Calculate(store *wiki.Store) (State, error) {
 		Bosses:       bosses,
 		NextBoss:     nextBoss,
 		Artifacts:    buildArtifacts(mastered, streak),
-		Quests:       buildQuests(counts, streak, store.TodayStats().CardsReviewed, nextBoss),
+		Quests:       buildQuests(counts, streak, store.TodayStats(time.Now()).CardsReviewed, nextBoss),
 		Achievements: buildAchievements(studyStats{mastered, totalReviewed, streak, noLeech, habits, readCharSets(pages), cleared}),
 		Lore:         buildLore(progress.Tribulation),
 	}, nil

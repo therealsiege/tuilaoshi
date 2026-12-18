@@ -62,7 +62,7 @@ func TestStoppingMidReviewKeepsTheAnswers(t *testing.T) {
 				}
 				time.Sleep(50 * time.Millisecond)
 			}
-			if got := store.TodayStats().CardsReviewed; got != 0 {
+			if got := store.TodayStats(time.Now()).CardsReviewed; got != 0 {
 				t.Fatalf("%d answers were saved before the game stopped", got)
 			}
 			if err := syscall.Kill(syscall.Getpid(), sig); err != nil {
@@ -76,7 +76,7 @@ func TestStoppingMidReviewKeepsTheAnswers(t *testing.T) {
 			case <-time.After(10 * time.Second):
 				t.Fatal("the game did not stop")
 			}
-			if store.TodayStats().CardsReviewed == 0 {
+			if store.TodayStats(time.Now()).CardsReviewed == 0 {
 				t.Error("the answers given were lost")
 			}
 		})

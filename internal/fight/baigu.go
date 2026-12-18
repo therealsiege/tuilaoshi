@@ -161,7 +161,7 @@ func WinBaigu(store *wiki.Store, s journey.Stage) (Paid, error) {
 	}
 	var tallyErr error
 	if cleared {
-		tallyErr = store.Tally("battle_won", 1) // the win is saved; a bounty not counted is said
+		tallyErr = store.Tally("battle_won", 1, time.Now()) // the win is saved; a bounty not counted is said
 	}
 	after, err := store.Wallet()
 	if err != nil {

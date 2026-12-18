@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -24,13 +25,13 @@ func TestAFinishedDeckIsSavedOnce(t *testing.T) {
 	if m.state != stateDone {
 		t.Fatalf("state %v after the last card", m.state)
 	}
-	if got := store.TodayStats(); got.CardsReviewed != 1 || got.Correct != 1 {
+	if got := store.TodayStats(time.Now()); got.CardsReviewed != 1 || got.Correct != 1 {
 		t.Fatalf("after the last card: %+v", got)
 	}
 	m = m.Leave()
 	// Back to the mode picker, then away without drilling.
 	m.Refresh().Leave()
-	if got := store.TodayStats(); got.CardsReviewed != 1 {
+	if got := store.TodayStats(time.Now()); got.CardsReviewed != 1 {
 		t.Errorf("the finished deck was counted again: %+v", got)
 	}
 }

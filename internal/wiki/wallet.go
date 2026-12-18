@@ -62,7 +62,10 @@ func (s *Store) payForSession(sess model.Session) error {
 	if err != nil {
 		return err
 	}
-	now := time.Now()
+	now := sess.EndedAt // the session's own day, not whenever it is saved
+	if now.IsZero() {
+		now = time.Now()
+	}
 	today := now.Format(dateFmt)
 	if study.PaidDay != today {
 		// The day's first session: shields cover any days missed since the last.
@@ -75,8 +78,8 @@ func (s *Store) payForSession(sess model.Session) error {
 	tally(&study, &rec, today, sess.Type+"_right", fresh)
 	// The session's file is saved, so today's stats count it; the streak
 	// counts the shields just added.
-	if study.DailyPaid != today && s.TodayStats().CardsReviewed >= DailyGoal {
-		pay.Tongqian += dailyBonus + min(s.streak(study.Shielded), streakBonusCap)
+	if study.DailyPaid != today && s.TodayStats(now).CardsReviewed >= DailyGoal {
+		pay.Tongqian += dailyBonus + min(s.streak(append(study.Shielded, study.Rested...), now), streakBonusCap)
 		study.DailyPaid = today
 	}
 	rec.Wounds = max(rec.Wounds-studyHeal*fresh, 0) // recall restores the pilgrim
