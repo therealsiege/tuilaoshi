@@ -21,8 +21,14 @@ func TestAWinWithNoFreshWordIsNotPaidByTheDailyBonus(t *testing.T) {
 	for i := 0; i < 15; i++ {
 		items = append(items, model.SessionItem{CardID: fmt.Sprintf("other%d", i), Correct: true})
 	}
+	// The earlier drill is today's even just after midnight, so its
+	// answers count toward today's goal.
 	now := time.Now()
-	if err := store.WriteSession(model.Session{StartedAt: now.Add(-time.Hour), EndedAt: now.Add(-50 * time.Minute), Type: "drill", Items: items}); err != nil {
+	start := now.Add(-time.Hour)
+	if midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()); start.Before(midnight) {
+		start = midnight
+	}
+	if err := store.WriteSession(model.Session{StartedAt: start, EndedAt: start.Add(now.Sub(start) / 2), Type: "drill", Items: items}); err != nil {
 		t.Fatal(err)
 	}
 	before, err := store.Wallet()
