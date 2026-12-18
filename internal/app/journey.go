@@ -40,6 +40,7 @@ func (m Model) enterTown(id string) (tea.Model, tea.Cmd) {
 func (m Model) Leave() Model {
 	m.tts.Stop()
 	audio.StopClip()
+	audio.StopShadow() // a recording under way closes the microphone and is deleted
 	m.review, m.drill = m.review.Leave(), m.drill.Leave()
 	switch m.currentView {
 	case ui.ViewBattle:
