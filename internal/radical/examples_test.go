@@ -1,4 +1,4 @@
-package radicals
+package radical
 
 import (
 	"testing"
@@ -9,7 +9,7 @@ import (
 // Every example whose parts the mnemonic stories know carries its family's
 // radical: 拿 is 合 over 手 (手字底), no example of 扌 提手旁 (#832).
 func TestEveryExampleCarriesItsRadical(t *testing.T) {
-	for _, g := range defaultRadicals() {
+	for _, g := range Groups() {
 		for _, ch := range g.Examples {
 			d, ok := mnemonic.Lookup(ch)
 			if !ok {
