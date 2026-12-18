@@ -27,6 +27,8 @@ const (
 // It also records that the level check was taken; on an error nothing is
 // changed.
 func (s *Store) MarkKnown(cards []model.Card, now time.Time) (int, error) {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	seen, err := s.reviewed()
 	if err != nil {
 		return 0, err
@@ -76,6 +78,13 @@ func (s *Store) MarkKnown(cards []model.Card, now time.Time) (int, error) {
 
 // MarkAssessed records that the level check was taken.
 func (s *Store) MarkAssessed(now time.Time) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
+	return s.markAssessed(now)
+}
+
+// markAssessed is MarkAssessed for a caller already holding editMu.
+func (s *Store) markAssessed(now time.Time) error {
 	rec, err := s.readStudy()
 	if err != nil {
 		return err

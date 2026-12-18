@@ -21,6 +21,8 @@ func (s *Store) Letters() ([]Letter, error) {
 
 // SaveLetter adds a letter, or replaces the one for the same week.
 func (s *Store) SaveLetter(l Letter) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	letters, err := s.Letters()
 	if err != nil {
 		return err

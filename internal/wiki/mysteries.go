@@ -30,6 +30,8 @@ type Settlement struct {
 // brings in one write: a settled mystery can't be accused again, so
 // nothing it brings is saved without it, or lost after it.
 func (s *Store) SettleMysteryWith(town string, now time.Time, st Settlement) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return err

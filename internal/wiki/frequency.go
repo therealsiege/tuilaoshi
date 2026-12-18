@@ -56,6 +56,8 @@ const knownHSK = 3
 // reviews, once a day, and returns how many it added. It adds none while
 // NewWordsPaused gives a reason.
 func (s *Store) IntroduceFrequency(n int, now time.Time) (int, error) {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	study, err := s.readStudy()
 	if err != nil || n <= 0 || study.FreqDay == now.Format(dateFmt) {
 		return 0, err

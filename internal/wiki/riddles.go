@@ -22,6 +22,8 @@ func (s *Store) RiddleMisses(town string, now time.Time) (int, error) {
 // MissRiddle counts a wrong guess at the riddle open in a town today and
 // returns how many it has had.
 func (s *Store) MissRiddle(town string, now time.Time) (int, error) {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return 0, err
@@ -36,6 +38,8 @@ func (s *Store) MissRiddle(town string, now time.Time) (int, error) {
 // it; its misses are cleared for the next riddle, and earlier days' counts
 // are dropped.
 func (s *Store) FinishRiddle(town string, now time.Time, pay Wallet) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return err

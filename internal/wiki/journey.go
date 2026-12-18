@@ -85,6 +85,8 @@ func (s *Store) ClearedStages() (map[int]string, error) {
 // RecordStageCleared saves a win that clears a stage. Winning again keeps
 // the date of the first clear.
 func (s *Store) RecordStageCleared(stage int, when time.Time) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return err
@@ -100,6 +102,8 @@ func (s *Store) RecordStageCleared(stage int, when time.Time) error {
 // one write, so a failed save pays nothing and a stage already cleared
 // isn't paid again. It reports whether this call cleared the stage.
 func (s *Store) ClearStageWon(stage int, when time.Time, foe string, pay Wallet) (bool, error) {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return false, err
@@ -127,6 +131,8 @@ func (s *Store) SceneSeen(stage int) (bool, error) {
 
 // MarkSceneSeen records that a stage's story scene has been shown.
 func (s *Store) MarkSceneSeen(stage int) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil || slices.Contains(rec.Seen, stage) {
 		return err
