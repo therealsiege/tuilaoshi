@@ -127,7 +127,8 @@ final class DecodeContractTests: XCTestCase {
 
     /// The fixture wiki with more in it, and a pilgrim in their twelfth
     /// stage who studied last week and today, slipped on some words, wrote
-    /// in the diary and was told a chapter.
+    /// in the diary, was told a chapter, and claimed a radical family
+    /// before mastering another of its characters.
     private func openJourney() throws -> (Engine, MobileCore) {
         let files = FileManager.default
         let fixture = try XCTUnwrap(Bundle(for: DecodeContractTests.self).url(forResource: "Fixture", withExtension: nil))
@@ -190,9 +191,37 @@ final class DecodeContractTests: XCTestCase {
                 """)
         }
 
+        func mastered(_ path: String, _ c: String, _ py: String) throws {
+            try page(path, """
+                ---
+                type: character
+                level: HSK1
+                review_interval: 7
+                ---
+
+                # \(c)
+
+                - **Character**: \(c)
+                - **Pinyin**: \(py)
+                - **Meaning**: water \(py)
+                - **Radical**: 氵 (water)
+
+                ## Examples
+
+                - 这是\(c)。
+                """)
+        }
+        try mastered("characters/he2.md", "河", "hé")
+
         var error: NSError?
         let core = try XCTUnwrap(MobileOpen(wiki.path, progress.path, &error), "\(String(describing: error))")
         try core.reachStage(12)
+        // The water family claimed, then 海 mastered since: it owes for one.
+        let claimed = core.claimSet(1, setID: "radical-氵", error: &error)
+        XCTAssertNil(error)
+        XCTAssertTrue(claimed.contains(#""paid":true"#), claimed)
+        try mastered("characters/hai3.md", "海", "hǎi")
+        core.pagesChanged()
         let words = ["书店", "书包", "看书"]
         for rating in [0, 0, 0, 0, 0, 0, 2] { // missed often enough to be hard words
             for word in words {
