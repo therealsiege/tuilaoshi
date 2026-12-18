@@ -35,6 +35,7 @@ type visit struct {
 	haggle    *town.Haggle
 	errand    *town.Errand
 	rumour    *town.Rumour
+	waits     any // the haggle, errand or rumour whose answer is awaited
 }
 
 // rng is a new source of chance for a town's shuffles.
