@@ -117,6 +117,19 @@ func (m Model) record(right bool, answer string) Model {
 	return m
 }
 
+// Leave keeps a listening drill's answers when the theatre is left
+// another way than esc, as when the game quits mid drill.
+func (m Model) Leave() Model {
+	if m.screen == screenListen {
+		return m.endListen()
+	}
+	return m
+}
+
+// SaveErr is the last save that failed, such as a listening drill's
+// answers left unsaved, or nil.
+func (m Model) SaveErr() error { return m.saveErr }
+
 // endListen saves the drill's answers and returns to the episode. A save
 // that fails stays on the drill, so esc can save it again.
 func (m Model) endListen() Model {

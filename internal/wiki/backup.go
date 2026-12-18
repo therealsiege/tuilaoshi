@@ -316,11 +316,40 @@ func (s *Store) importFolder(dir string, merge bool) error {
 		}
 		stamp := time.Now().Format(time.RFC3339)
 		if merge {
-			b, at, take, err := mergedDoc(tx, name, body, updated[name])
-			if err != nil || !take {
-				return err
+			if fieldMerged(name) {
+				stamp = updated[name]
+				if stamp == "" {
+					return nil
+				}
+				newer := newerDoc(tx, name, stamp)
+				var ours, oursAt string
+				switch err := tx.QueryRow(`SELECT body, updated FROM docs WHERE name = ?`, name).Scan(&ours, &oursAt); {
+				case errors.Is(err, sql.ErrNoRows):
+					if !newer {
+						return nil
+					}
+				case err != nil:
+					return err
+				default:
+					// Both devices may have played since the last sync: keep
+					// what each did (syncmerge.go).
+					if body, err = mergeDoc(name, []byte(ours), body, newer); err != nil {
+						return fmt.Errorf("%s: %w", name, err)
+					}
+					if string(body) == ours {
+						return nil
+					}
+					if !newer {
+						stamp = oursAt
+					}
+				}
+			} else {
+				b, at, take, err := mergedDoc(tx, name, body, updated[name])
+				if err != nil || !take {
+					return err
+				}
+				body, stamp = b, at
 			}
-			body, stamp = b, at
 		}
 		_, err = tx.Exec(`INSERT INTO docs (name, body, updated) VALUES (?, ?, ?)
 			ON CONFLICT(name) DO UPDATE SET body = excluded.body, updated = excluded.updated`,

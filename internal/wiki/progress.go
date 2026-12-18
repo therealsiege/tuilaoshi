@@ -62,6 +62,10 @@ CREATE TABLE IF NOT EXISTS uploads (
 	device  TEXT PRIMARY KEY, -- the name this install syncs under
 	updated TEXT NOT NULL     -- when the server took its last upload, as the server gave it
 );
+CREATE TABLE IF NOT EXISTS local ( -- this device's own state, never exported
+	key   TEXT PRIMARY KEY,
+	value TEXT NOT NULL
+);
 `
 
 // progress opens the progress file, creating it on first use and bringing
@@ -174,11 +178,23 @@ func (s *Store) writeDoc(name string, body []byte) error {
 	return putDoc(db, name, body)
 }
 
-// writeYAMLs saves several records together: all of them, or none.
+// writeYAMLs saves several records together: all of them, or none. A
+// journey among them has its coins put down in the purse's ledger, as
+// writeJourney does.
 func (s *Store) writeYAMLs(docs map[string]any) error {
 	db, err := s.progress()
 	if err != nil {
 		return err
+	}
+	for name, v := range docs {
+		rec, ok := v.(journeyRecord)
+		if !ok {
+			continue
+		}
+		// Before the transaction: deviceID uses the database itself.
+		if docs[name], err = s.ledgered(rec); err != nil {
+			return err
+		}
 	}
 	tx, err := db.Begin()
 	if err != nil {
