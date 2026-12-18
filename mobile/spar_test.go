@@ -198,3 +198,178 @@ func TestADuelFinishedByAMoveIsntSavedAgainOnLeaving(t *testing.T) {
 		t.Errorf("%d sessions saved (%v)", len(files), err)
 	}
 }
+
+// blockSessions puts a file where the sessions folder goes, so a duel's
+// session can't be saved until the returned func takes it away.
+func blockSessions(t *testing.T, c *Core) func() {
+	t.Helper()
+	dir := filepath.Join(c.progress, "pages", "sessions")
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		if err := os.Remove(dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func sparSessions(t *testing.T, c *Core) int {
+	t.Helper()
+	files, err := os.ReadDir(filepath.Join(c.progress, "pages", "sessions"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(files)
+}
+
+// A duel left early whose save fails is saved by the next SparEnd, once.
+func TestADuelLeftEarlyThatCouldntBeSavedIsSavedAgain(t *testing.T) {
+	c := openCore(t)
+	srv := claudetest.New(t,
+		"VALID: yes\nNOTE: Start with 意.\nPLAYED: none\nREPLY: 一心一意 | yī xīn yī yì | wholeheartedly",
+		"VALID: yes\nNOTE: Good.\nPLAYED: 意气风发 | yì qì fēng fā | high-spirited\nREPLY: 发扬光大 | fā yáng guāng dà | to carry forward")
+	start, err := c.SparStart(srv.URL, "tok", "孙悟空")
+	if err != nil {
+		t.Fatal(err)
+	}
+	linked, err := c.SparPlay(srv.URL, "tok", start, "意气风发")
+	if err != nil {
+		t.Fatal(err)
+	}
+	unblock := blockSessions(t, c)
+	if err := c.SparEnd(linked); err == nil {
+		t.Fatal("a duel that couldn't be saved said it was")
+	}
+	if err := c.SparEnd(linked); err == nil {
+		t.Fatal("tried again while it still can't be saved, and said it was")
+	}
+	unblock()
+	if err := c.SparEnd(linked); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SparEnd(linked); err != nil {
+		t.Fatal(err)
+	}
+	if n := sparSessions(t, c); n != 1 {
+		t.Errorf("%d sessions saved", n)
+	}
+	if page, err := c.store.ReadPage("private/vocabulary/chengyu-duels.md"); err != nil || !strings.Contains(page.Body, "意气风发") {
+		t.Errorf("the idioms met weren't saved: %v", err)
+	}
+}
+
+// A move that wins the duel when it can't be saved shows the win and the
+// failure; leaving saves it then, and pays the win once.
+func TestADuelWonThatCouldntBeSavedIsSavedOnLeaving(t *testing.T) {
+	c := openCore(t)
+	srv := claudetest.New(t,
+		"VALID: yes\nNOTE: Start with 意.\nPLAYED: none\nREPLY: 一心一意 | yī xīn yī yì | wholeheartedly",
+		"VALID: yes\nNOTE: Good.\nPLAYED: 意气风发 | yì qì fēng fā | high-spirited\nREPLY: none")
+	start, err := c.SparStart(srv.URL, "tok", "孙悟空")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := c.store.Wallet()
+	if err != nil {
+		t.Fatal(err)
+	}
+	unblock := blockSessions(t, c)
+	type wonJSON struct {
+		duelJSON
+		SaveError string `json:"saveError"`
+	}
+	wonText, err := c.SparPlay(srv.URL, "tok", start, "意气风发")
+	won := decode[wonJSON](t)(wonText, err)
+	if !won.Won || !won.Over || won.SaveError == "" {
+		t.Fatalf("a win that can't be saved: %+v", won)
+	}
+	unblock()
+	again, err := c.SparPlay(srv.URL, "tok", start, "意气风发")
+	if err == nil {
+		t.Fatalf("played the winning move twice: %s", again)
+	}
+	if err := c.SparEnd(wonText); err != nil {
+		t.Fatal(err)
+	}
+	paid, err := c.store.Wallet()
+	if err != nil || paid.Tongqian < before.Tongqian+20 {
+		t.Fatalf("the win wasn't paid: %+v, was %+v (%v)", paid, before, err)
+	}
+	if err := c.SparEnd(wonText); err != nil {
+		t.Fatal(err)
+	}
+	if w, err := c.store.Wallet(); err != nil || w != paid {
+		t.Errorf("paid again: %+v, was %+v (%v)", w, paid, err)
+	}
+	if n := sparSessions(t, c); n != 1 {
+		t.Errorf("%d sessions saved", n)
+	}
+}
+
+// A duel that still owes a save is saved before the next one starts.
+func TestTheNextDuelSavesOneThatCouldntBeSaved(t *testing.T) {
+	c := openCore(t)
+	srv := claudetest.New(t,
+		"VALID: yes\nNOTE: Start with 意.\nPLAYED: none\nREPLY: 一心一意 | yī xīn yī yì | wholeheartedly",
+		"VALID: yes\nNOTE: Good.\nPLAYED: 意气风发 | yì qì fēng fā | high-spirited\nREPLY: 发扬光大 | fā yáng guāng dà | to carry forward",
+		"VALID: yes\nNOTE: Start with 大.\nPLAYED: none\nREPLY: 大公无私 | dà gōng wú sī | selfless")
+	start, err := c.SparStart(srv.URL, "tok", "孙悟空")
+	if err != nil {
+		t.Fatal(err)
+	}
+	linked, err := c.SparPlay(srv.URL, "tok", start, "意气风发")
+	if err != nil {
+		t.Fatal(err)
+	}
+	unblock := blockSessions(t, c)
+	if err := c.SparEnd(linked); err == nil {
+		t.Fatal("a duel that couldn't be saved said it was")
+	}
+	unblock()
+	if _, err := c.SparStart(srv.URL, "tok", "孙悟空"); err != nil {
+		t.Fatal(err)
+	}
+	if n := sparSessions(t, c); n != 1 {
+		t.Errorf("%d sessions saved", n)
+	}
+}
+
+// A duel whose session file is written but whose pay can't be saved keeps
+// one session file when it is saved again, not a second.
+func TestADuelSavedAgainAfterItsPayFailedLogsOneSession(t *testing.T) {
+	c := openCore(t)
+	srv := claudetest.New(t,
+		"VALID: yes\nNOTE: Start with 意.\nPLAYED: none\nREPLY: 一心一意 | yī xīn yī yì | wholeheartedly",
+		"VALID: yes\nNOTE: Good.\nPLAYED: 意气风发 | yì qì fēng fā | high-spirited\nREPLY: 发扬光大 | fā yáng guāng dà | to carry forward")
+	start, err := c.SparStart(srv.URL, "tok", "孙悟空")
+	if err != nil {
+		t.Fatal(err)
+	}
+	linked, err := c.SparPlay(srv.URL, "tok", start, "意气风发")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := onProgress(t, c)
+	for _, op := range []string{"INSERT", "UPDATE"} {
+		run(`CREATE TRIGGER pay_` + op + ` BEFORE ` + op + ` ON docs WHEN NEW.name = 'journey.yaml' BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+	}
+	if err := c.SparEnd(linked); err == nil {
+		t.Fatal("a duel whose pay couldn't be saved said it was")
+	}
+	for _, op := range []string{"INSERT", "UPDATE"} {
+		run(`DROP TRIGGER pay_` + op)
+	}
+	if err := c.SparEnd(linked); err != nil {
+		t.Fatal(err)
+	}
+	if n := sparSessions(t, c); n != 1 {
+		t.Errorf("%d sessions saved, want 1", n)
+	}
+}
