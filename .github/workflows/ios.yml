@@ -12,7 +12,9 @@ on:
 
 jobs:
   build:
-    runs-on: macos-15
+    # macOS 26's default Xcode (26.6) is the one the app is built with on the
+    # Macs; macos-15's Xcode 16.4 compiler rejects Swift that 26 accepts.
+    runs-on: macos-26
     strategy:
       fail-fast: false
       matrix:
