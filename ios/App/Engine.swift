@@ -145,6 +145,10 @@ final class Engine {
             // UI tests fix which villager is the Fiery Eyes demon (-rumour-demon N, Debug only).
             if let d = Account.testArgument("-rumour-demon"), let n = Int(d) { handle?.core.setRumourDemon(n) }
             if args.contains("-boss-first") { handle?.core.bossFirst(true) }
+            // UI tests hear and answer a chapter the storyteller told without Claude.
+            if args.contains("-fresh-progress"), args.contains("-story-sample") {
+                try await call { try $0.core.tellSampleChapter() }
+            }
             _ = try? await settings()
             await syncNow()
             await refresh()

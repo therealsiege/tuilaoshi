@@ -13,6 +13,8 @@ func (s *Store) BondPoints() (map[string]int, error) {
 
 // AddBond adds points to a companion's bond.
 func (s *Store) AddBond(companion string, points int) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	if points <= 0 {
 		return nil
 	}
@@ -33,6 +35,8 @@ const TalkCap = 6
 // AddTalkBond adds bond points earned by talking, up to TalkCap per
 // companion per day, and returns how many were added.
 func (s *Store) AddTalkBond(companion string, points int, now time.Time) (int, error) {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil || points <= 0 {
 		return 0, err

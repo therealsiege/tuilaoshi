@@ -71,6 +71,8 @@ func (s *Store) NewToday(now time.Time) (NewWordsToday, error) {
 
 // StudyAhead lets n more new words join today's reviews.
 func (s *Store) StudyAhead(n int, now time.Time) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	if n <= 0 {
 		return nil
 	}

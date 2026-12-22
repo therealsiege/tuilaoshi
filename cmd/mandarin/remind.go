@@ -20,8 +20,8 @@ func reminder(store *wiki.Store, now time.Time) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	studied := store.TodayStats().CardsReviewed > 0
-	streak := store.Streak()
+	studied := store.TodayStats(now).CardsReviewed > 0
+	streak := store.Streak(now)
 	var parts []string
 	if due[0] > 0 {
 		parts = append(parts, fmt.Sprintf("%d %s due for review", due[0], map[bool]string{true: "word", false: "words"}[due[0] == 1]))

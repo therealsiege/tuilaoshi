@@ -40,6 +40,7 @@ func (m Model) enterTown(id string) (tea.Model, tea.Cmd) {
 func (m Model) Leave() Model {
 	m.tts.Stop()
 	audio.StopClip()
+	audio.StopShadow() // a recording under way closes the microphone and is deleted
 	m.review, m.drill = m.review.Leave(), m.drill.Leave()
 	switch m.currentView {
 	case ui.ViewBattle:
@@ -52,13 +53,19 @@ func (m Model) Leave() Model {
 		m.party = m.party.Leave()
 	case ui.ViewDiary:
 		m.diary = m.diary.Leave()
+	case ui.ViewStats:
+		m.stats = m.stats.Leave()
+	case ui.ViewMap:
+		m.roam = m.roam.Leave()
+	case ui.ViewTheatre:
+		m.theatre = m.theatre.Leave()
 	}
 	return m
 }
 
 // Quit leaves the screen the game stopped on, as Leave does, and reports
 // what couldn't be saved in the drill, review, battle, assessment, party
-// duel or forge it was in, so it can be told after the window closes.
+// duel, forge or theatre it was in, so it can be told after the window closes.
 func (m Model) Quit() error {
 	m = m.Leave()
 	errs := []error{m.drill.SaveErr(), m.review.SaveErr()}
@@ -73,6 +80,12 @@ func (m Model) Quit() error {
 		errs = append(errs, m.party.SaveErr())
 	case ui.ViewDiary:
 		errs = append(errs, m.diary.SaveErr())
+	case ui.ViewStats:
+		errs = append(errs, m.stats.SaveErr())
+	case ui.ViewMap:
+		errs = append(errs, m.roam.SaveErr())
+	case ui.ViewTheatre:
+		errs = append(errs, m.theatre.SaveErr())
 	}
 	if err := errors.Join(errs...); err != nil {
 		return fmt.Errorf("could not save progress: %w", err)

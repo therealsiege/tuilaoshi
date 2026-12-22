@@ -18,6 +18,8 @@ func (s *Store) Collection() (Collection, error) {
 
 // RecordDefeat adds an enemy to the collection the first time it is beaten.
 func (s *Store) RecordDefeat(name string) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil || slices.Contains(rec.Defeated, name) {
 		return err
@@ -29,6 +31,8 @@ func (s *Store) RecordDefeat(name string) error {
 // Claim pays a completed set's reward once; claiming again pays nothing.
 // It reports whether it paid.
 func (s *Store) Claim(set string, reward Wallet) (bool, error) {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil || slices.Contains(rec.Claimed, set) {
 		return false, err
@@ -42,6 +46,8 @@ func (s *Store) Claim(set string, reward Wallet) (bool, error) {
 // ClaimMembers claims a completed set like Claim, and records the members
 // it paid for, so the members added later can be paid by PayMembers.
 func (s *Store) ClaimMembers(set string, members []string, reward Wallet) (bool, error) {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil || slices.Contains(rec.Claimed, set) {
 		return false, err
@@ -56,6 +62,8 @@ func (s *Store) ClaimMembers(set string, members []string, reward Wallet) (bool,
 // PayMembers pays a claimed set for members its claims haven't paid for
 // yet, at each a share of reward. It reports how many it paid.
 func (s *Store) PayMembers(set string, members []string, each Wallet) (int, error) {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil || !slices.Contains(rec.Claimed, set) {
 		return 0, err
@@ -73,6 +81,8 @@ func (s *Store) PayMembers(set string, members []string, each Wallet) (int, erro
 // before members were kept), the members they count as paid for. It pays
 // nothing.
 func (s *Store) NotePaid(sets map[string][]string) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return err
@@ -113,6 +123,8 @@ func (rec *journeyRecord) paid(set string, members []string) int {
 // reward in the same save the first time, and reports whether it was the
 // first time (beating it again pays nothing).
 func (s *Store) RecordNightmare(boss string, reward Wallet) (bool, error) {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil || slices.Contains(rec.Nightmares, boss) {
 		return false, err

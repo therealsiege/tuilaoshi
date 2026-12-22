@@ -2,6 +2,7 @@ package review
 
 import (
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -20,11 +21,11 @@ func TestAFinishedQueueIsSavedOnce(t *testing.T) {
 	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	m, _ = m.Update(cmd())
 	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("3")})
-	if got := store.TodayStats(); got.CardsReviewed != 1 || got.Correct != 1 {
+	if got := store.TodayStats(time.Now()); got.CardsReviewed != 1 || got.Correct != 1 {
 		t.Fatalf("after the last card: %+v", got)
 	}
 	m.Leave()
-	if got := store.TodayStats(); got.CardsReviewed != 1 {
+	if got := store.TodayStats(time.Now()); got.CardsReviewed != 1 {
 		t.Errorf("leaving a finished queue counted its answers again: %+v", got)
 	}
 }
@@ -45,7 +46,7 @@ func TestASecondPassSavesOnlyItsOwnAnswers(t *testing.T) {
 		m, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 		m, _ = m.Update(cmd())
 		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("3")})
-		if got := store.TodayStats().CardsReviewed; got != pass {
+		if got := store.TodayStats(time.Now()).CardsReviewed; got != pass {
 			t.Errorf("after pass %d: %d answers counted", pass, got)
 		}
 	}

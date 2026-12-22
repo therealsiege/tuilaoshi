@@ -17,6 +17,7 @@ import (
 	"github.com/therealsiege/tuilaoshi/internal/fight"
 	"github.com/therealsiege/tuilaoshi/internal/forge"
 	"github.com/therealsiege/tuilaoshi/internal/journey"
+	"github.com/therealsiege/tuilaoshi/internal/lookup"
 	"github.com/therealsiege/tuilaoshi/internal/model"
 	"github.com/therealsiege/tuilaoshi/internal/remote"
 	"github.com/therealsiege/tuilaoshi/internal/road"
@@ -53,6 +54,9 @@ type Core struct {
 	forgeSample bool                      // the forge works the sample's characters (UI tests)
 
 	forgotten map[string]bool // cards marked unknown in the text being read, by ID (see reading.go)
+
+	hearing *campnews.Hearing // a told chapter's questions being answered (see hearing.go)
+	lookup  []lookup.Entry    // the wiki's pages for Look up, indexed once (see lookup.go)
 }
 
 // Open opens the wiki in wikiDir (the app bundle's copy, read-only) with
@@ -241,11 +245,12 @@ type campStage struct {
 // the purse, rank and level, the stage being worked on, who has joined the
 // party, and today's solar term.
 func (c *Core) Camp() (string, error) {
-	due, err := wiki.DueItems(c.store, time.Now())
+	now := time.Now()
+	due, err := wiki.DueItems(c.store, now)
 	if err != nil {
 		return "", err
 	}
-	today, err := c.store.NewToday(time.Now())
+	today, err := c.store.NewToday(now)
 	if err != nil {
 		return "", err
 	}
@@ -263,7 +268,7 @@ func (c *Core) Camp() (string, error) {
 	}
 	term, _ := journey.TermOn(time.Now())
 	out := camp{
-		Due: len(due), NewLeft: today.Left, Waiting: today.Waiting, Streak: c.store.Streak(), Tongqian: purse.Tongqian, Yuanbao: purse.Yuanbao,
+		Due: len(due), NewLeft: today.Left, Waiting: today.Waiting, Streak: c.store.Streak(now), Tongqian: purse.Tongqian, Yuanbao: purse.Yuanbao,
 		Rank: state.Rank.Name, RankEN: state.Rank.English, RankN: state.Rank.Level, Level: state.Level.N,
 		Learned: state.Counts.Learned, Mastered: state.Counts.Mastered,
 		Party: []string{}, Term: term.Name, TermEN: term.English,

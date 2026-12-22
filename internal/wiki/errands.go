@@ -30,6 +30,8 @@ func (s *Store) ErrandTaken(town string, now time.Time) (bool, error) {
 
 // TakeErrand records taking a town's errand today; a town has one a day.
 func (s *Store) TakeErrand(town string, now time.Time) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return err
@@ -43,6 +45,8 @@ func (s *Store) TakeErrand(town string, now time.Time) error {
 
 // FinishErrand pays an errand's reward and keeps it as a deed.
 func (s *Store) FinishErrand(town, goal string, now time.Time, pay Wallet) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return err
@@ -55,6 +59,8 @@ func (s *Store) FinishErrand(town, goal string, now time.Time, pay Wallet) error
 // stores the trail it lifts, in one write, so none is saved without the
 // rest.
 func (s *Store) FinishErrandWithTrail(town, goal string, now time.Time, pay Wallet, trail any) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return err
@@ -75,6 +81,8 @@ func payErrand(rec *journeyRecord, town, goal string, now time.Time, pay Wallet)
 
 // AddDeed keeps a deed for the gazette.
 func (s *Store) AddDeed(d Deed) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return err

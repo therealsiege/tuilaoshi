@@ -23,6 +23,7 @@ type journeyRecord struct {
 	Cleared      map[int]string      `yaml:"cleared"`
 	Seen         []int               `yaml:"seen,omitempty"` // stages whose story scene has been shown
 	Coins        Wallet              `yaml:"coins,omitempty"`
+	Purse        *Purse              `yaml:"purse,omitempty"`         // the ledger behind Coins, for sync (syncmerge.go)
 	Owned        []string            `yaml:"owned,omitempty"`         // gear bought at the shrine, by id
 	Worn         map[string]string   `yaml:"worn,omitempty"`          // slot -> gear id
 	Defeated     []string            `yaml:"defeated,omitempty"`      // enemies beaten at least once, for the collection
@@ -68,11 +69,36 @@ func (s *Store) readJourney() (journeyRecord, error) {
 	if rec.Cleared == nil {
 		rec.Cleared = map[int]string{}
 	}
+	rec.Purse = ledgerOf(rec) // a purse from before the ledger is its base
 	return rec, err
 }
 
+// writeJourney saves a journey, putting any change to its coins down in
+// the purse's ledger as this device's.
 func (s *Store) writeJourney(rec journeyRecord) error {
+	rec, err := s.ledgered(rec)
+	if err != nil {
+		return err
+	}
 	return s.writeYAML(s.journeyDoc(), rec)
+}
+
+// ledgered puts any change to a journey's coins down in its purse's ledger
+// as this device's. Every save of a journey goes through it (writeJourney,
+// and writeYAMLs for one saved with other docs), or a sync, which sets the
+// coins from the ledger, drops the change.
+func (s *Store) ledgered(rec journeyRecord) (journeyRecord, error) {
+	switch {
+	case rec.Purse == nil:
+		rec.Purse = &Purse{Base: rec.Coins}
+	case rec.Purse.sum() != rec.Coins:
+		id, err := s.deviceID()
+		if err != nil {
+			return rec, err
+		}
+		rec.Purse = rec.Purse.account(id, rec.Coins)
+	}
+	return rec, nil
 }
 
 // ClearedStages returns the date each stage was cleared, by tribulation
@@ -85,6 +111,8 @@ func (s *Store) ClearedStages() (map[int]string, error) {
 // RecordStageCleared saves a win that clears a stage. Winning again keeps
 // the date of the first clear.
 func (s *Store) RecordStageCleared(stage int, when time.Time) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return err
@@ -100,6 +128,8 @@ func (s *Store) RecordStageCleared(stage int, when time.Time) error {
 // one write, so a failed save pays nothing and a stage already cleared
 // isn't paid again. It reports whether this call cleared the stage.
 func (s *Store) ClearStageWon(stage int, when time.Time, foe string, pay Wallet) (bool, error) {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return false, err
@@ -127,6 +157,8 @@ func (s *Store) SceneSeen(stage int) (bool, error) {
 
 // MarkSceneSeen records that a stage's story scene has been shown.
 func (s *Store) MarkSceneSeen(stage int) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil || slices.Contains(rec.Seen, stage) {
 		return err

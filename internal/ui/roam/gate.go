@@ -52,6 +52,7 @@ type gateRun struct {
 	note     string // what came of the last try
 	feedback string // Claude's word on the typed sentence
 	grading  bool   // the typed sentence is with Claude
+	saveErr  error  // why the pass, once through, couldn't be saved
 	stuck    bool   // Claude couldn't be reached: ctrl+t lays tiles instead
 }
 
@@ -177,6 +178,7 @@ func (m *Model) passGate() {
 	m.gates = w.Gates
 	m.gate.keep(r)
 	m.gateIn.Blur()
+	m.gate.saveErr = err
 	if err != nil {
 		m.gate.note = "Couldn't save the pass: " + err.Error() + ". enter tries again."
 	} else if strings.HasPrefix(m.gate.note, "Couldn't save") {
@@ -251,4 +253,27 @@ func (m Model) onGateGrade(msg gateGradeMsg) Model {
 		m.passGate()
 	}
 	return m
+}
+
+// unsavedPass reports whether the gate is passed on screen but the pass
+// isn't saved.
+func (m Model) unsavedPass() bool {
+	return m.gate != nil && m.gate.passed() && !m.gatePassed()
+}
+
+// Leave saves again, as the map is left (the game quitting), a gate pass
+// that couldn't be saved.
+func (m Model) Leave() Model {
+	if m.unsavedPass() {
+		m.passGate()
+	}
+	return m
+}
+
+// SaveErr is why a gate pass still isn't saved, or nil.
+func (m Model) SaveErr() error {
+	if m.unsavedPass() {
+		return m.gate.saveErr
+	}
+	return nil
 }

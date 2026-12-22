@@ -109,10 +109,14 @@ func Save(store *wiki.Store, b *rpg.Battle, f For, session *model.Session) (save
 	if err != nil {
 		return false, Paid{}, err
 	}
+	fresh, err := store.FreshAnswers(*session) // before saving pays for them
+	if err != nil {
+		return false, Paid{}, err
+	}
 	if err := store.WriteSession(*session); err != nil {
 		return false, Paid{}, err
 	}
-	paid, payErr := Pay(store, b, f, before)
+	paid, payErr := Pay(store, b, f, before, fresh > 0)
 	return true, paid, payErr
 }
 
@@ -124,16 +128,13 @@ func Save(store *wiki.Store, b *rpg.Battle, f For, session *model.Session) (save
 // the companions who helped.
 //
 // A practice win pays only when the fight recalled a word not yet paid
-// for today, so replaying easy battles earns nothing.
-func Pay(store *wiki.Store, b *rpg.Battle, f For, before wiki.Wallet) (Paid, error) {
+// for today (fresh), so replaying easy battles earns nothing. before is
+// the purse before the session was saved, for what was earned in all.
+func Pay(store *wiki.Store, b *rpg.Battle, f For, before wiki.Wallet, fresh bool) (Paid, error) {
 	var paid Paid
-	saved, err := store.Wallet()
-	if err != nil {
-		return paid, err
-	}
 	won := b.PlayerWon()
 	pay := wiki.Wallet{Tongqian: b.WinCoins()}
-	if f.Stage == nil && saved.Tongqian == before.Tongqian {
+	if f.Stage == nil && !fresh {
 		pay.Tongqian = 0
 	}
 	if f.Stage != nil && f.Stage.Boss != nil && f.LastFoe && won {
@@ -180,7 +181,7 @@ func Pay(store *wiki.Store, b *rpg.Battle, f For, before wiki.Wallet) (Paid, err
 	paid.Loot, lootErr = Loot(store, b, f.Road)
 	errs = last(errs, lootErr)
 	if pay.Tongqian > 0 {
-		if err := store.Tally("battle_won", 1); err != nil {
+		if err := store.Tally("battle_won", 1, time.Now()); err != nil {
 			return paid, err
 		}
 		var bondErr error

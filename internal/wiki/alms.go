@@ -16,6 +16,8 @@ func (s *Store) AskAlms(town string, now time.Time) (bool, error) {
 // alms gave) in the same write, so neither is saved without the other.
 // A nil trail leaves it as it is.
 func (s *Store) AskAlmsWithTrail(town string, now time.Time, trail any) (bool, error) {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return false, err
@@ -44,6 +46,8 @@ func (s *Store) AlmsAsked(town string, now time.Time) (bool, error) {
 
 // TakeMaterial removes one of a material from the pack, for trading.
 func (s *Store) TakeMaterial(id string) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return err
@@ -89,6 +93,8 @@ func DiaryWritten(entries []DiaryEntry, now time.Time) bool {
 
 // WriteDiary adds an entry to the travel diary.
 func (s *Store) WriteDiary(e DiaryEntry) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return err
@@ -105,6 +111,8 @@ var ErrDiaryWritten = errors.New("today's diary entry is written; write the next
 // An entry whose day is already in the diary (kept by another send while
 // this one was graded) is refused with ErrDiaryWritten, and nothing is saved.
 func (s *Store) WriteDiaryWithTrail(e DiaryEntry, trail any) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	day, err := time.ParseInLocation(dateFmt, e.Date, time.Local)
 	if err != nil {
 		return fmt.Errorf("diary entry date %q: %w", e.Date, err)
@@ -133,6 +141,8 @@ func (s *Store) Offered(town string, now time.Time) (bool, error) {
 // it lifts and its price taken from the purse, in one write, so none is
 // saved without the rest; or returns ErrCantAfford.
 func (s *Store) SaveOffering(trail any, town string, now time.Time, price int) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	rec, err := s.readJourney()
 	if err != nil {
 		return err

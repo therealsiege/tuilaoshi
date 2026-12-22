@@ -43,6 +43,8 @@ type sessionRecord struct {
 // WriteSession saves a drill, review, or battle session as a markdown file in
 // wiki/sessions/, and pays its coins (see payForSession).
 func (s *Store) WriteSession(sess model.Session) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	sessDir := filepath.Join(s.pagesDir(), sessionsDir)
 	if err := os.MkdirAll(sessDir, 0755); err != nil {
 		return fmt.Errorf("create sessions dir: %w", err)
@@ -68,7 +70,7 @@ func (s *Store) WriteSession(sess model.Session) error {
 	b.WriteString("---\n")
 	b.WriteString("type: session\n")
 	b.WriteString("status: active\n")
-	fmt.Fprintf(&b, "last_reviewed: %s\n", FormatDate(time.Now()))
+	fmt.Fprintf(&b, "last_reviewed: %s\n", FormatDate(sess.EndedAt))
 	fmt.Fprintf(&b, "tags: [%s]\n", sess.Type)
 	b.WriteString("---\n\n")
 
@@ -191,9 +193,9 @@ func parseResultRow(line string) (correct, ok bool) {
 	return false, false
 }
 
-// TodayStats computes stats from session files for today.
-func (s *Store) TodayStats() DailyStats {
-	today := time.Now().Format(dateFmt)
+// TodayStats computes stats from session files for now's day.
+func (s *Store) TodayStats(now time.Time) DailyStats {
+	today := now.Format(dateFmt)
 	stats := DailyStats{Date: today}
 	for _, rec := range s.readSessions() {
 		if rec.Date == today {
@@ -204,17 +206,19 @@ func (s *Store) TodayStats() DailyStats {
 	return stats
 }
 
-// Streak counts consecutive days (ending today or yesterday) with at least one session.
-func (s *Store) Streak() int {
+// Streak counts consecutive days (ending on now's day or the day before)
+// with at least one session.
+func (s *Store) Streak(now time.Time) int {
 	j, err := s.readStudy()
 	if err != nil {
-		return s.streak(nil) // unreadable shields cover no days
+		return s.streak(nil, now) // unreadable shields and rest days cover no days
 	}
-	return s.streak(j.Shielded)
+	return s.streak(append(j.Shielded, j.Rested...), now)
 }
 
-// streak counts the streak with the days these shields cover as studied.
-func (s *Store) streak(shielded []string) int {
+// streak counts the streak with these days, covered by a shield or a rest
+// day, counted as studied.
+func (s *Store) streak(shielded []string, now time.Time) int {
 	dates := make(map[string]bool)
 	for _, rec := range s.readSessions() {
 		dates[rec.Date] = true
@@ -223,7 +227,7 @@ func (s *Store) streak(shielded []string) int {
 		dates[d] = true
 	}
 
-	day := time.Now()
+	day := now
 	// Allow streak to start from today or yesterday
 	if !dates[day.Format(dateFmt)] {
 		day = day.AddDate(0, 0, -1)
@@ -236,10 +240,10 @@ func (s *Store) streak(shielded []string) int {
 	return streak
 }
 
-// WeekStats returns DailyStats for each of the last 7 days (index 0 = 6 days ago, 6 = today).
-func (s *Store) WeekStats() [7]DailyStats {
+// WeekStats returns DailyStats for each of the 7 days to now's (index 0 =
+// 6 days before, 6 = now's day).
+func (s *Store) WeekStats(now time.Time) [7]DailyStats {
 	var week [7]DailyStats
-	now := time.Now()
 	dateIndex := make(map[string]int)
 	for i := 0; i < 7; i++ {
 		week[i].Date = now.AddDate(0, 0, i-6).Format(dateFmt)

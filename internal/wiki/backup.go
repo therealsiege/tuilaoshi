@@ -244,7 +244,11 @@ func (s *Store) exportReviews(db *sql.DB, path string) (err error) {
 // Import reads an exported folder into the progress file, replacing the
 // docs and schedules it holds and adding reviews not already logged. The
 // progress file is copied first, as it is then.
-func (s *Store) Import(dir string) error { return s.importFolder(dir, false) }
+func (s *Store) Import(dir string) error {
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
+	return s.importFolder(dir, false)
+}
 
 // importFolder reads an exported folder in. Merging (sync.go) keeps
 // whichever copy of each doc and schedule is newer; otherwise the folder's
@@ -312,11 +316,40 @@ func (s *Store) importFolder(dir string, merge bool) error {
 		}
 		stamp := time.Now().Format(time.RFC3339)
 		if merge {
-			b, at, take, err := mergedDoc(tx, name, body, updated[name])
-			if err != nil || !take {
-				return err
+			if fieldMerged(name) {
+				stamp = updated[name]
+				if stamp == "" {
+					return nil
+				}
+				newer := newerDoc(tx, name, stamp)
+				var ours, oursAt string
+				switch err := tx.QueryRow(`SELECT body, updated FROM docs WHERE name = ?`, name).Scan(&ours, &oursAt); {
+				case errors.Is(err, sql.ErrNoRows):
+					if !newer {
+						return nil
+					}
+				case err != nil:
+					return err
+				default:
+					// Both devices may have played since the last sync: keep
+					// what each did (syncmerge.go).
+					if body, err = mergeDoc(name, []byte(ours), body, newer); err != nil {
+						return fmt.Errorf("%s: %w", name, err)
+					}
+					if string(body) == ours {
+						return nil
+					}
+					if !newer {
+						stamp = oursAt
+					}
+				}
+			} else {
+				b, at, take, err := mergedDoc(tx, name, body, updated[name])
+				if err != nil || !take {
+					return err
+				}
+				body, stamp = b, at
 			}
-			body, stamp = b, at
 		}
 		_, err = tx.Exec(`INSERT INTO docs (name, body, updated) VALUES (?, ?, ?)
 			ON CONFLICT(name) DO UPDATE SET body = excluded.body, updated = excluded.updated`,
