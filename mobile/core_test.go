@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/therealsiege/tuilaoshi/internal/model"
 )
 
 func TestTheCoreReviewsACard(t *testing.T) {
@@ -417,5 +419,15 @@ func TestSavedSettingsTakeTheirSchedulerWhenTheRereadFails(t *testing.T) {
 	}
 	if c.store.Scheduler() != "fsrs" {
 		t.Errorf("store scheduler %q after choosing fsrs", c.store.Scheduler())
+	}
+}
+
+// A card tells the app its kind, so the typed modes can leave a grammar
+// pattern out.
+func TestACardSaysItsKind(t *testing.T) {
+	for kind, want := range map[model.CardType]string{model.CardCharacter: "character", model.CardGrammar: "grammar"} {
+		if got := toCard(model.Card{ID: "x", Type: kind}).Kind; got != want {
+			t.Errorf("%s: kind %q", kind, got)
+		}
 	}
 }
