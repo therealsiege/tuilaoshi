@@ -236,7 +236,7 @@ struct BattleView: View {
         VStack(spacing: 8) {
             ZStack(alignment: .topTrailing) {
                 SpriteView(scene: scene, options: [.allowsTransparency])
-                    .frame(height: 200)
+                    .frame(height: 250)
                     .frame(maxWidth: .infinity)
                     .accessibilityElement(children: .ignore)
                     .accessibilityAddTraits(.isImage)

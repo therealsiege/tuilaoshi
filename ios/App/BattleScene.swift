@@ -1,10 +1,10 @@
 import SpriteKit
 import SwiftUI
 
-/// The foe drawn with SpriteKit, over mist: each new foe steps in (a boss
-/// through a red haze), breathes while it waits, reels with the damage
-/// shown when struck, lunges when the pilgrim misses, and bursts into ink
-/// when beaten. A burning question has an incense stick at the side
+/// The foe drawn with SpriteKit, as a living painting (LivingPainting):
+/// each new foe steps in (a boss through a red haze), breathes while it
+/// waits, reels with the damage shown when struck, lunges when the
+/// pilgrim misses, and bursts into ink when beaten. A burning question has an incense stick at the side
 /// that burns down with the seconds. BattleView keeps the question and
 /// the answers; the rules stay in the Go engine.
 @MainActor
@@ -50,8 +50,9 @@ final class BattleScene: SKScene {
         if let left = incenseLeft { burn(left) }
     }
 
-    /// The side of the portrait, fitting the scene with room for the stick.
-    private var side: CGFloat { max(60, min(size.height - 24, size.width - 80)) }
+    /// The painting's frame: the scene, less room at the sides for the stick.
+    var frameSize: CGSize { CGSize(width: max(60, size.width - 64), height: max(60, size.height - 8)) }
+    private var side: CGFloat { frameSize.width }
 
     /// Shows the foe; a new one (a new key: a stage's next fight) steps in
     /// from the right.
@@ -72,11 +73,7 @@ final class BattleScene: SKScene {
         let arrive = SKAction.move(to: .zero, duration: 0.45)
         arrive.timingMode = .easeOut
         p.run(.group([arrive, .fadeIn(withDuration: 0.3)]))
-        if Motion.reduced {
-            p.position = .zero // it appears where it stands
-        } else {
-            foe.run(.repeatForever(.sequence([.scale(to: 1.02, duration: 1.4), .scale(to: 1, duration: 1.4)])))
-        }
+        if Motion.reduced { p.position = .zero } // it appears where it stands
         haze?.removeFromParent()
         haze = nil
         if boss, !Motion.reduced {
@@ -88,23 +85,23 @@ final class BattleScene: SKScene {
         }
     }
 
-    /// The portrait, or the foe's first character on slate where it has none.
+    /// The living painting, or the foe's first character on slate where
+    /// it has none.
     private func portrait(_ f: Battle.Fighter) -> SKNode {
-        let s = side
+        let s = frameSize
+        if let name = f.portrait, let img = UIImage(named: name) {
+            return LivingPainting.node(image: img, size: s)
+        }
         let crop = SKCropNode()
-        let mask = SKShapeNode(rect: CGRect(x: -s / 2, y: -s / 2, width: s, height: s), cornerRadius: 16)
+        let mask = SKShapeNode(rect: CGRect(x: -s.width / 2, y: -s.height / 2, width: s.width, height: s.height), cornerRadius: 16)
         mask.fillColor = .white
         crop.maskNode = mask
-        if let name = f.portrait, let img = UIImage(named: name) {
-            crop.addChild(SKSpriteNode(texture: SKTexture(image: img), size: CGSize(width: s, height: s)))
-        } else {
-            crop.addChild(SKSpriteNode(color: UIColor(Theme.slate), size: CGSize(width: s, height: s)))
-            let mark = SKLabelNode(text: String(f.name.prefix(1)))
-            mark.fontName = "PingFangSC-Semibold"
-            mark.fontSize = s * 0.4
-            mark.verticalAlignmentMode = .center
-            crop.addChild(mark)
-        }
+        crop.addChild(SKSpriteNode(color: UIColor(Theme.slate), size: s))
+        let mark = SKLabelNode(text: String(f.name.prefix(1)))
+        mark.fontName = "PingFangSC-Semibold"
+        mark.fontSize = min(s.width, s.height) * 0.4
+        mark.verticalAlignmentMode = .center
+        crop.addChild(mark)
         return crop
     }
 
@@ -119,7 +116,7 @@ final class BattleScene: SKScene {
             if let damage, damage > 0 { float("-\(damage)", colour: UIColor(Theme.cinnabar)) }
         } else {
             if !Motion.reduced {
-                foe.run(.sequence([.scale(to: 1.12, duration: 0.1), .scale(to: 1, duration: 0.2)]))
+                foe.run(.sequence([.scale(to: 1.05, duration: 0.1), .scale(to: 1, duration: 0.2)]))
                 stage.run(.sequence((0..<6).map { i in .moveBy(x: i.isMultiple(of: 2) ? 5 : -5, y: 0, duration: 0.04) }))
             }
             flash(UIColor(Theme.slate), on: self)
@@ -133,7 +130,7 @@ final class BattleScene: SKScene {
         label.fontName = "AvenirNext-Heavy"
         label.fontSize = 30
         label.fontColor = colour
-        label.position = CGPoint(x: foe.position.x + side * 0.3, y: foe.position.y + side * 0.2)
+        label.position = CGPoint(x: foe.position.x + side * 0.3, y: foe.position.y + frameSize.height * 0.2)
         label.zPosition = 30
         stage.addChild(label)
         label.run(.sequence([.group([.moveBy(x: 0, y: 40, duration: 0.7), .sequence([.wait(forDuration: 0.35), .fadeOut(withDuration: 0.35)])]),
@@ -141,7 +138,7 @@ final class BattleScene: SKScene {
     }
 
     private func flash(_ colour: UIColor, on node: SKNode) {
-        let s = node === self ? size : CGSize(width: side, height: side)
+        let s = node === self ? size : frameSize
         let f = SKSpriteNode(color: colour, size: s)
         f.position = node === self ? CGPoint(x: size.width / 2, y: size.height / 2) : .zero
         f.alpha = 0.4
@@ -190,7 +187,7 @@ final class BattleScene: SKScene {
             stage.addChild(ink)
             foe.run(.group([.fadeOut(withDuration: 0.5), .scale(to: 0.6, duration: 0.5)]))
         } else {
-            if !Motion.reduced { foe.run(.scale(to: 1.15, duration: 0.6)) }
+            if !Motion.reduced { foe.run(.scale(to: 1.06, duration: 0.6)) }
             let d = SKSpriteNode(color: .black, size: size)
             d.position = CGPoint(x: size.width / 2, y: size.height / 2)
             d.alpha = 0
