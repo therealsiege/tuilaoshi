@@ -14,6 +14,10 @@ final class RoadScene: SKScene {
 
     private let world = SKNode()
     private let pilgrim = SKSpriteNode()
+    /// 唐僧's walking frames; nil draws the 僧 disc instead.
+    private let walk = PilgrimWalk()
+    private(set) var facing = PilgrimWalk.Facing.down
+    private var half = 0
     private let cam = SKCameraNode()
     private var map: RoadMap?
     private var cell: CGFloat = 32
@@ -72,9 +76,17 @@ final class RoadScene: SKScene {
         for s in map.stages where s.state == "open" {
             world.addChild(beacon(at: point(RoadPoint(x: s.x, y: s.y))))
         }
-        if let disc = Self.render(PilgrimDisc(cell: cell)) {
+        pilgrim.removeAllChildren()
+        if let walk {
+            pilgrim.texture = walk.standing(facing)
+            let side = PilgrimWalk.side(cell: cell)
+            pilgrim.size = CGSize(width: side, height: side)
+            pilgrim.anchorPoint = PilgrimWalk.anchor(cell: cell)
+            pilgrim.addChild(shadow())
+        } else if let disc = Self.render(PilgrimDisc(cell: cell)) {
             pilgrim.texture = SKTexture(image: disc)
             pilgrim.size = CGSize(width: cell, height: cell)
+            pilgrim.anchorPoint = CGPoint(x: 0.5, y: 0.5)
         }
         world.addChild(pilgrim)
         if !Motion.reduced, let weather = Weather(terrain: map.region.terrain)?.emitter(over: full) {
@@ -95,23 +107,55 @@ final class RoadScene: SKScene {
         return ring
     }
 
-    /// Moves the pilgrim, with a small hop a step. The 僧 disc never turns,
-    /// so the character reads the right way round.
+    /// A soft shadow under the walking pilgrim's feet.
+    private func shadow() -> SKNode {
+        let s = SKShapeNode(ellipseOf: CGSize(width: cell * 0.6, height: cell * 0.2))
+        s.fillColor = UIColor.black.withAlphaComponent(0.25)
+        s.strokeColor = .clear
+        s.position = CGPoint(x: 0, y: -cell * 0.3)
+        s.zPosition = -1
+        return s
+    }
+
+    /// Moves the pilgrim. 唐僧 turns the way he steps and walks half a
+    /// stride (standing still on the new way under Reduce Motion); the 僧
+    /// disc never turns, so the character reads the right way round, and
+    /// hops instead.
     private func place(_ p: RoadPoint, animated: Bool) {
         let to = point(p)
+        if let turned = PilgrimWalk.Facing(dx: p.x - pos.x, dy: p.y - pos.y), animated {
+            facing = turned
+        }
         pos = p
         pilgrim.removeAction(forKey: "walk")
+        if let walk { pilgrim.texture = walk.standing(facing) }
         guard animated, abs(pilgrim.position.x - to.x) + abs(pilgrim.position.y - to.y) <= cell * 1.5 else {
             pilgrim.position = to
             follow(animated: false)
             return
         }
-        let hop = SKAction.sequence([.moveBy(x: 0, y: cell * 0.12, duration: 0.08), .moveBy(x: 0, y: -cell * 0.12, duration: 0.08)])
-        let move = SKAction.move(to: to, duration: 0.16)
+        let move = SKAction.move(to: to, duration: Self.stepTime)
         move.timingMode = .easeOut
-        pilgrim.run(Motion.reduced ? move : .group([move, hop]), withKey: "walk")
+        if Motion.reduced {
+            pilgrim.run(move, withKey: "walk")
+        } else if let walk {
+            let frames = walk.step(facing, half: half)
+            half += 1
+            let legs = SKAction.animate(with: frames, timePerFrame: Self.stepTime / Double(frames.count))
+            let still = walk.standing(facing).map { SKAction.setTexture($0) } ?? .wait(forDuration: 0)
+            pilgrim.run(.group([move, .sequence([legs, still])]), withKey: "walk")
+        } else {
+            let hop = SKAction.sequence([.moveBy(x: 0, y: cell * 0.12, duration: Self.stepTime / 2), .moveBy(x: 0, y: -cell * 0.12, duration: Self.stepTime / 2)])
+            pilgrim.run(.group([move, hop]), withKey: "walk")
+        }
         follow(animated: true)
     }
+
+    /// How long one step takes.
+    static let stepTime: TimeInterval = 0.24
+
+    /// Whether the road draws 唐僧 walking (true) or the 僧 disc.
+    var drawsTheWalk: Bool { walk != nil }
 
     /// Where the pilgrim is drawn.
     var pilgrimAt: CGPoint { pilgrim.position }
@@ -120,6 +164,7 @@ final class RoadScene: SKScene {
     func finishWalking() {
         pilgrim.removeAction(forKey: "walk")
         pilgrim.position = point(pos)
+        if let walk { pilgrim.texture = walk.standing(facing) }
     }
 
     /// Keeps the camera on the pilgrim, without showing past the map's edges.
