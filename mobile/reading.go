@@ -43,8 +43,8 @@ type readingLine struct {
 }
 
 // Readings lists what can be read, as JSON: the wiki's readings, the
-// learner's course dialogues and episodes, then the journey episodes
-// reached so far.
+// learner's course dialogues and episodes, then the scenes of the
+// chapters and the journey episodes reached so far.
 func (c *Core) Readings() (string, error) {
 	readings, err := c.store.ListPagesByType("reading")
 	if err != nil {
@@ -65,6 +65,11 @@ func (c *Core) Readings() (string, error) {
 		}
 		out = append(out, readingItem{ID: "private:" + e.Source, Title: e.Title, Tag: tag})
 	}
+	chapters, err := c.chapterReadings()
+	if err != nil {
+		return "", err
+	}
+	out = append(out, chapters...)
 	eps, err := c.reachedEpisodes()
 	if err != nil {
 		return "", err
@@ -132,6 +137,12 @@ func (c *Core) Reading(id string) (string, error) {
 		if title, lines, vocab, err = c.storyReading(key); err != nil {
 			return "", err
 		}
+	case "chapter":
+		var err error
+		if title, lines, err = c.chapterReading(key); err != nil {
+			return "", err
+		}
+		vocab = journey.StoryGlossary()
 	case "private":
 		eps, err := c.store.PrivateEpisodes()
 		if err != nil {

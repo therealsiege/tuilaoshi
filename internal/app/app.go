@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/therealsiege/tuilaoshi/internal/audio"
 	"github.com/therealsiege/tuilaoshi/internal/claude"
+	"github.com/therealsiege/tuilaoshi/internal/journey"
 	"github.com/therealsiege/tuilaoshi/internal/ui"
 	"github.com/therealsiege/tuilaoshi/internal/ui/assessment"
 	"github.com/therealsiege/tuilaoshi/internal/ui/browser"
@@ -88,6 +89,7 @@ type Model struct {
 // New creates a new app model. It fails when the wiki cannot be read.
 func New(wikiDir string) (Model, error) {
 	store := wiki.NewStore(wikiDir)
+	store.Course = journey.Course()
 	claudeClient := claude.New()
 	claudeClient.Meter = meter{store}
 	ai := claudeClient.IfReady() // nil without a key: those screens say what they need

@@ -5,14 +5,30 @@ scenes:
   - stage: 1
     title: 金蝉遭贬 The Golden Cicada Falls
     text:
-      - 很久很久以前，灵山上有一位佛祖。
-      - 佛祖讲经的时候，他的徒弟金蝉子没有好好听。
-      - 佛祖很不高兴，把金蝉子送到了人间。
-      - 金蝉子要在人间学习很多年，才能回来。
-    english: Long, long ago, a Buddha lived on Spirit Mountain. While the Buddha taught the scriptures, his disciple Golden Cicada did not listen well. The Buddha was displeased and sent Golden Cicada down to the human world, where he must learn for many years before he can return.
+      - 这是灵山。
+      - 山上有一个老师，他叫佛祖。
+      - 他有很多学生。一个学生叫金蝉子。
+      - 老师说，学生听。金蝉子不听，他睡觉了！
+      - 老师说：“你去人间学习。”
+      - 金蝉子说：“对不起，老师。再见！”
+    text_pinyin:
+      - Zhè shì Língshān.
+      - Shān shàng yǒu yī gè lǎoshī, tā jiào Fózǔ.
+      - Tā yǒu hěn duō xuésheng. Yī gè xuésheng jiào Jīnchánzǐ.
+      - Lǎoshī shuō, xuésheng tīng. Jīnchánzǐ bù tīng, tā shuìjiào le!
+      - "Lǎoshī shuō: “Nǐ qù rénjiān xuéxí.”"
+      - "Jīnchánzǐ shuō: “Duìbuqǐ, lǎoshī. Zàijiàn!”"
+    text_english:
+      - This is Spirit Mountain.
+      - On the mountain there is a teacher called the Buddha.
+      - He has many students. One student is called Golden Cicada.
+      - The teacher speaks and the students listen. Golden Cicada doesn't listen. He has fallen asleep!
+      - "The teacher says: “Go to the human world and study.”"
+      - "Golden Cicada says: “I'm sorry, teacher. Goodbye!”"
+    english: This is Spirit Mountain. On the mountain there is a teacher called the Buddha. He has many students. One is called Golden Cicada. The teacher speaks and the students listen, but Golden Cicada doesn't listen. He has fallen asleep! The teacher sends him to the human world to study. "I'm sorry, teacher," says Golden Cicada. "Goodbye!"
     speaker: 唐僧
-    line: 这是我的第一难。
-    line_english: This is my first tribulation.
+    line: 我是金蝉子。
+    line_english: I am Golden Cicada.
   - stage: 2
     title: 出胎几杀 Nearly Killed at Birth
     text:

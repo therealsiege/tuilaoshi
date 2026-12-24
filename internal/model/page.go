@@ -27,6 +27,10 @@ type Page struct {
 	Meaning   string
 	Radical   string
 	Compounds []string
+
+	// Words holds the saved review intervals (days) of a vocabulary page's
+	// rows, by card ID; nil when none has been reviewed.
+	Words map[string]int
 }
 
 // IsCharacter reports whether this page is a character analysis page.

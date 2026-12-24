@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math/rand"
 	"slices"
-	"strings"
 
 	"github.com/therealsiege/tuilaoshi/internal/journey"
 )
@@ -25,9 +24,7 @@ type Gate struct {
 	Rng    *rand.Rand // chooses the sentences and shuffles their tiles
 	Rounds []int      // the tile rounds' sentences, by index into Sentences
 	Round  int        // the round under way, from 0; GateRounds once passed
-	Tiles  []int      // the sentence's words in the order shown
-	Picked []int      // the shown tiles laid so far, in order
-	Misses int        // wrong orders of this round's sentence
+	Laying            // this round's tiles
 	Note   string     // what came of the last try
 	// Feedback is the grader's word on the typed sentence.
 	Feedback string
@@ -61,68 +58,30 @@ func (g *Gate) Sentence() journey.TileSentence { return g.Sentences[g.Rounds[g.R
 
 // Shuffle lays the round's tiles out afresh, never in the right order.
 func (g *Gate) Shuffle() {
-	s := g.Sentence()
-	g.Picked = nil
-	for {
-		g.Tiles = g.Rng.Perm(len(s.Words))
-		if len(s.Words) < 2 || !s.Fits(g.Chosen(g.Tiles)) {
-			return
-		}
-	}
+	g.shuffle(g.Sentence(), g.Rng)
 }
 
 // Chosen is the words of the shown tiles at positions, in that order.
 func (g *Gate) Chosen(positions []int) []string {
-	s := g.Sentence()
-	words := make([]string, len(positions))
-	for i, p := range positions {
-		words[i] = s.Words[g.Tiles[p]]
-	}
-	return words
+	return g.words(g.Sentence(), positions)
 }
-
-// Laid is what laying a tile came to.
-type Laid int
-
-const (
-	LaidNot   Laid = iota // no such tile, or laid already
-	LaidMore              // laid, with more to lay
-	LaidRight             // the sentence is laid in order: on to the next round
-	LaidWrong             // all laid but out of order: shuffled again
-)
 
 // Lay lays the shown tile p next. When every tile is laid the sentence is
 // checked: in order, the gate moves on a round (see Advance); out of
 // order, the tiles are shuffled again, and after three misses the note
 // gives the sentence.
 func (g *Gate) Lay(p int) Laid {
-	if g.Passed() || g.Typed() || p < 0 || p >= len(g.Tiles) || slices.Contains(g.Picked, p) {
+	if g.Passed() || g.Typed() {
 		return LaidNot
 	}
-	g.Picked = append(g.Picked, p)
-	if len(g.Picked) < len(g.Tiles) {
-		return LaidMore
+	laid, note := g.lay(g.Sentence(), p, g.Rng)
+	if note != "" {
+		g.Note = note
 	}
-	s := g.Sentence()
-	if s.Fits(g.Chosen(g.Picked)) {
-		g.Note = "对！" + strings.Join(g.Chosen(g.Picked), "") + " " + s.English
+	if laid == LaidRight {
 		g.Advance()
-		return LaidRight
 	}
-	g.Misses++
-	g.Note = "不对. The tiles are shuffled again: try once more."
-	if g.Misses >= 3 {
-		g.Note += " It reads: " + s.Text()
-	}
-	g.Shuffle()
-	return LaidWrong
-}
-
-// Undo takes back the last tile laid.
-func (g *Gate) Undo() {
-	if len(g.Picked) > 0 {
-		g.Picked = g.Picked[:len(g.Picked)-1]
-	}
+	return laid
 }
 
 // Advance moves on a round: the next tiles laid out, or the typed round,

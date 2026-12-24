@@ -59,7 +59,7 @@ type gateRun struct {
 // rules is the gate as the road's rules see it.
 func (g *gateRun) rules() *road.Gate {
 	return &road.Gate{GrammarGate: g.GrammarGate, Rng: g.rng, Rounds: g.rounds, Round: g.round,
-		Tiles: g.tiles, Picked: g.picked, Misses: g.misses, Note: g.note}
+		Laying: road.Laying{Tiles: g.tiles, Picked: g.picked, Misses: g.misses}, Note: g.note}
 }
 
 // keep takes back what the rules changed.

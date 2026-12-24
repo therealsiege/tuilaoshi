@@ -109,7 +109,7 @@ func (s *Store) splitDeck(now time.Time) (studied, waiting []model.Card, today N
 		c.NextReview = time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 		waiting = append(waiting, c)
 	}
-	ranks, err := s.newRanks()
+	ranks, err := s.newRanks(studied, waiting)
 	if err != nil {
 		return nil, nil, today, err
 	}
@@ -161,24 +161,32 @@ func (s *Store) firstReviewedToday(now time.Time) (int, error) {
 
 // starterPages are learned first, in this order: the words an English
 // speaker meeting Chinese wants on day one.
-var starterPages = []string{"vocabulary/greetings.md", "vocabulary/numbers.md", "vocabulary/family.md"}
+var starterPages = []string{"vocabulary/greetings.md", "vocabulary/first-words.md", "vocabulary/numbers.md", "vocabulary/family.md"}
 
 // Pages the learner chose words for: kept from a reading, or from their
 // own frequency list. Their words come before the rest.
 var chosenPages = []string{sentencePage, frequencyPage}
 
-// newRank orders the new cards: words the learner chose, then by HSK
+// newRank orders the new cards: the words of the chapter being played (see
+// course.go), words the learner chose, then by HSK
 // level (HSK1 first, unlevelled last), the starter pages leading HSK1,
 // then vocabulary before characters before grammar. Ties keep the wiki's
 // order, which keeps a page's words in its table's order.
-type newRank struct{ level map[string]int }
+type newRank struct {
+	level map[string]int
+	order map[string]int // card ID -> its place, for the cards chapters move
+}
 
-func (s *Store) newRanks() (newRank, error) {
+func (s *Store) newRanks(studied, waiting []model.Card) (newRank, error) {
 	pages, err := s.ListPages()
 	if err != nil {
 		return newRank{}, err
 	}
-	r := newRank{level: make(map[string]int, len(pages))}
+	order, err := s.courseOrder(studied, waiting)
+	if err != nil {
+		return newRank{}, err
+	}
+	r := newRank{level: make(map[string]int, len(pages)), order: order}
 	for _, p := range pages {
 		r.level[p.Path] = levelRank(p.Level)
 	}
@@ -186,6 +194,9 @@ func (s *Store) newRanks() (newRank, error) {
 }
 
 func (r newRank) of(c model.Card) int {
+	if n, ok := r.order[c.ID]; ok {
+		return n
+	}
 	page, _, _ := strings.Cut(c.ID, "#")
 	if slices.Contains(chosenPages, page) {
 		return 0

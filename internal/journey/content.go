@@ -49,6 +49,7 @@ type Content struct {
 	Errands      []Errand
 	Baigu        Baigu
 	GrammarGates []GrammarGate
+	Chapters     []Chapter
 }
 
 // Progression sets which characters count toward opening a stage.
@@ -56,6 +57,7 @@ type Progression struct {
 	LearningUntil    int     `yaml:"learning_until"`    // last stage that counts characters being learned
 	LearningInterval int     `yaml:"learning_interval"` // review interval (days) that counts as learned
 	EpisodeStep      float64 `yaml:"episode_step"`      // tribulations between the learner's episodes
+	ChapterShare     int     `yaml:"chapter_share"`     // percent of a chapter's words learned that opens the next
 }
 
 // LearnedInterval is the review interval, in days, at which a character or
@@ -118,6 +120,7 @@ func contentFiles(c *Content) []struct {
 		{"errands", &c.Errands},
 		{"baigu", &c.Baigu},
 		{"grammar_gates", &c.GrammarGates},
+		{"chapters", &c.Chapters},
 	}
 }
 

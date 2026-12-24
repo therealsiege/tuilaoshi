@@ -66,7 +66,8 @@ extension StepOutcome {
 /// overheard, the region's crossing and the grammar gate before its lair
 /// play as sheets (RoadSheets.swift). A soldier met on wild ground, or the
 /// open tribulation, is fought full screen (BattleView), after which the
-/// road and camp reload. A town walked into opens from the banner
+/// road and camp reload. A chapter's scene is read before its battle, and
+/// its line of the record written after (ChapterView.swift). A town walked into opens from the banner
 /// (TownView).
 struct RoadView: View {
     @Environment(Engine.self) private var engine
@@ -78,7 +79,10 @@ struct RoadView: View {
     @State private var trail: Trail?
     @State private var note: String? // the last day's news, or the last change to the trail
     @State private var sheet: RoadSheet?
+    @State private var chapter: Chapter?
     @State private var fighting: BattleStart?
+    @State private var fightNext = false // the scene read, its battle starts once the sheet is gone
+    @State private var foughtStage = false
     @State private var error: String?
     @State private var scene = RoadScene(size: CGSize(width: 390, height: 400))
 
@@ -112,7 +116,7 @@ struct RoadView: View {
         .navigationTitle("上路 The road")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
-        .sheet(item: $sheet) { s in
+        .sheet(item: $sheet, onDismiss: startStage) { s in
             Group {
                 switch s {
                 case .event(let e):
@@ -122,13 +126,25 @@ struct RoadView: View {
                 case .gate(let g):
                     GateSheet(gate: g, lay: { try await engine.lay($0) }, write: { try await engine.gateWrite($0) },
                               tilesInstead: { try await engine.gateTilesInstead() }, walkOn: walkOn)
+                case .scene(let c, let item, let fight):
+                    ChapterSheet(chapter: c, item: item, fight: fight) {
+                        fightNext = fight
+                        sheet = nil
+                        Task { await loadChapter() }
+                    }
+                case .line(let l):
+                    RecordSheet(line: l) {
+                        sheet = nil
+                        Task { await loadChapter() }
+                    }
                 }
             }
             .environment(engine)
         }
-        .fullScreenCover(item: $fighting) { start in
+        .fullScreenCover(item: $fighting, onDismiss: offerLine) { start in
             BattleView(start: start) {
                 fighting = nil
+                banner = nil
                 await load() // a stage cleared, or carried back to town
                 await engine.refresh()
             }
@@ -145,6 +161,7 @@ struct RoadView: View {
             map = m
             pos = m.pos
             await loadTrail()
+            await loadChapter()
         } catch {
             self.error = error.localizedDescription
             if map != nil { banner = StepOutcome(blocked: "The road didn't load. \(error.localizedDescription)", at: pos) }
@@ -155,6 +172,37 @@ struct RoadView: View {
     private func loadTrail() async {
         do { trail = try await engine.trail() } catch {
             banner = StepOutcome(blocked: "The trail didn't load. \(error.localizedDescription)", at: pos)
+        }
+    }
+
+    private func loadChapter() async {
+        do { chapter = try await engine.chapter() } catch {
+            banner = StepOutcome(blocked: "The chapter didn't load. \(error.localizedDescription)", at: pos)
+        }
+    }
+
+    /// Reads the chapter's scene, if it is still to read.
+    private func readChapter(fight: Bool) -> Bool {
+        guard let chapter, let item = chapter.toRead else { return false }
+        sheet = .scene(chapter, item, fight: fight)
+        return true
+    }
+
+    /// The battle the scene led to, once its sheet is gone.
+    private func startStage() {
+        guard fightNext else { return }
+        fightNext = false
+        foughtStage = true
+        fighting = .stage
+    }
+
+    /// A chapter just won asks for its line of the record.
+    private func offerLine() {
+        guard foughtStage else { return }
+        foughtStage = false
+        Task {
+            await loadChapter()
+            if sheet == nil, let line = chapter?.line { sheet = .line(line) }
         }
     }
 
@@ -279,7 +327,10 @@ struct RoadView: View {
                 fighting = .encounter(s.name)
             } else if o.kind == "tribulation", o.fight == true {
                 queued.removeAll()
-                fighting = .stage
+                if !readChapter(fight: true) {
+                    foughtStage = true
+                    fighting = .stage
+                }
             }
             if ["town", "encounter", "region", "crossing", "event"].contains(o.kind), let zh = o.chinese { Speaker.chinese(zh) }
         } catch {
@@ -316,6 +367,8 @@ struct RoadView: View {
                 .buttonStyle(.borderedProminent).tint(Theme.ochre)
                 .accessibilityIdentifier("road.enterTown")
             }
+        } else if let chapter {
+            ChapterStrip(chapter: chapter, read: { _ = readChapter(fight: false) }, write: { sheet = .line($0) })
         }
     }
 

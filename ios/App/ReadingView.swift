@@ -96,6 +96,7 @@ struct ReadingListView: View {
 /// or keep it with its sentence as a card.
 struct ReaderView: View {
     let item: ReadingItem
+    var intro: String? // told in English before the text
     @Environment(Engine.self) private var engine
     @State private var reading: Reading?
     @State private var selected: (line: Int, token: Reading.Token)?
@@ -110,6 +111,7 @@ struct ReaderView: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
+                    if let intro { Text(intro).font(.callout).foregroundStyle(.secondary) }
                     if let reading {
                         ForEach(reading.lines.indices, id: \.self) { i in line(i, reading.lines[i]) }
                     } else if let error {

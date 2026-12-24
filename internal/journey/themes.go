@@ -95,8 +95,14 @@ func stageMaxLevel(n int) int { return min(6, 2+(n-1)/16) }
 
 // StageCards picks the words a stage's battle quizzes: its theme's words up
 // to the stage's HSK cap. With too few, it lifts the cap, then drops the
-// theme but keeps the cap, then uses every card.
+// theme but keeps the cap, then uses every card. A chapter with words of
+// its own (chapters.yaml) asks those, once enough are in cards.
 func StageCards(s Stage, pages []model.Page, cards []model.Card) []model.Card {
+	if ch := ChapterAt(s.Number); ch != nil {
+		if own := ch.own(cards); len(own) >= MinStageWords {
+			return own
+		}
+	}
 	byPath := map[string]model.Page{}
 	for _, p := range pages {
 		byPath[p.Path] = p
