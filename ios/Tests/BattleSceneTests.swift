@@ -44,6 +44,59 @@ final class BattleSceneTests: XCTestCase {
     }
 }
 
+/// A painted foe lives: its painting breathes through a warp mesh that
+/// leaves the frame's edges and the ground still; with Reduce Motion it
+/// is a still painting.
+@MainActor
+final class LivingPaintingTests: XCTestCase {
+    private let bear = Battle.Fighter(name: "黑熊精", english: "Black Bear Demon", rank: "boss", portrait: "portrait-黑熊精", hp: 80, maxHP: 80)
+
+    private func painting(_ scene: SKScene) -> SKSpriteNode? {
+        scene.childNode(withName: "//painting") as? SKSpriteNode
+    }
+
+    func testAPaintedFoeBreathes() throws {
+        defer { Motion.reducedForTests = nil }
+        Motion.reducedForTests = false
+        let scene = BattleScene(size: CGSize(width: 390, height: 250))
+        scene.show(bear, key: "1", boss: true)
+        let art = try XCTUnwrap(painting(scene), "the portrait should be shown as a painting")
+        XCTAssertNotNil(art.action(forKey: "breathe"))
+        XCTAssertNotNil(art.warpGeometry)
+        XCTAssertGreaterThanOrEqual(art.size.width, scene.frameSize.width, "the painting fills its frame")
+        XCTAssertGreaterThanOrEqual(art.size.height, scene.frameSize.height)
+    }
+
+    func testTheEdgesAndTheFeetHoldStill() {
+        let g = LivingPainting.grid(breath: 1, swing: 1)
+        let n = (LivingPainting.columns + 1) * (LivingPainting.rows + 1)
+        var moved = false
+        for i in 0..<n {
+            let c = i % (LivingPainting.columns + 1), r = i / (LivingPainting.columns + 1)
+            let from = g.sourcePosition(at: i), to = g.destPosition(at: i)
+            if c == 0 || c == LivingPainting.columns || r == 0 || r == LivingPainting.rows {
+                XCTAssertEqual(from, to, "edge point \(c), \(r) moved")
+            }
+            if from.y <= LivingPainting.feet { XCTAssertEqual(from.y, to.y, accuracy: 0.0001, "the feet lifted") }
+            if distance(from, to) > 0.003 { moved = true }
+        }
+        XCTAssertTrue(moved, "a full breath moves the figure")
+        let rest = LivingPainting.grid(breath: 0, swing: 0)
+        for i in 0..<n { XCTAssertEqual(rest.sourcePosition(at: i), rest.destPosition(at: i)) }
+    }
+
+    func testReduceMotionShowsAStillPainting() throws {
+        defer { Motion.reducedForTests = nil }
+        Motion.reducedForTests = true
+        let scene = BattleScene(size: CGSize(width: 390, height: 250))
+        scene.show(bear, key: "1", boss: true)
+        let art = try XCTUnwrap(painting(scene))
+        XCTAssertNil(art.action(forKey: "breathe"))
+        XCTAssertNil(art.action(forKey: "drift"))
+        XCTAssertNil(art.warpGeometry)
+    }
+}
+
 /// With Reduce Motion on, the scenes keep still: no weather or haze.
 @MainActor
 final class StillSceneTests: XCTestCase {
