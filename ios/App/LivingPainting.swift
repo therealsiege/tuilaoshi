@@ -2,7 +2,7 @@ import SpriteKit
 import UIKit
 
 /// A foe's painting brought to life in SpriteKit, with no video: the
-/// painting fills its frame (cropped to keep the figure's feet and head),
+/// painting fills its frame edge to edge (keeping the figure's head in it),
 /// a warp mesh makes the figure breathe and sway while the frame's edges
 /// and the ground under its feet hold still, the view drifts slowly in
 /// and out, a warm light passes over it, and mist creeps along the
@@ -21,28 +21,32 @@ enum LivingPainting {
     /// Where the feet stand, up from the bottom of a painting (0 to 1).
     static let feet: Float = 0.12
     static let columns = 6, rows = 8
+    /// How far past the frame's sides the painting shows, in points.
+    static let bleed: CGFloat = 12
 
-    /// The painting filling `size`, centred on (0, 0) and cropped round.
+    /// The painting filling `size`, centred on (0, 0). It is cropped a
+    /// little outside the frame at the sides, so a shake bares no edge.
     /// Given the figure cut out on its own layer (and `image` then the place
     /// without them), it is a multiplane painting: the place drifts slowly
     /// behind, a far mist hangs between, and the figure breathes in front,
     /// on a soft shadow, moving a little against the place for depth.
     static func node(image: UIImage, size: CGSize, figure: UIImage? = nil) -> SKCropNode {
         let crop = SKCropNode()
-        let mask = SKShapeNode(rect: CGRect(x: -size.width / 2, y: -size.height / 2, width: size.width, height: size.height), cornerRadius: 16)
+        let mask = SKShapeNode(rect: CGRect(x: -size.width / 2, y: -size.height / 2, width: size.width, height: size.height).insetBy(dx: -bleed, dy: 0))
         mask.fillColor = .white
         crop.maskNode = mask
 
         let art = SKSpriteNode(texture: SKTexture(image: image))
         art.name = "painting"
-        // Fill the frame with room to drift; keep the lower part of a
-        // square painting, where the figure stands, in the window.
+        // Fill the frame with room to drift. In a tall frame the painting's
+        // top is kept, so the head is clear of the screen's edge; in a wide
+        // one its lower part, where the figure stands.
         let aspect = image.size.width / max(1, image.size.height)
         let w = max(size.width, size.height * aspect) * 1.06
         let h = w / aspect
         art.size = CGSize(width: w, height: h)
         let spare = max(0, (h - size.height) / 2)
-        art.position = CGPoint(x: 0, y: min(spare, h * 0.07))
+        art.position = CGPoint(x: 0, y: size.height * aspect >= size.width ? -spare : min(spare, h * 0.07))
         crop.addChild(art)
 
         var body = art // the layer that breathes
