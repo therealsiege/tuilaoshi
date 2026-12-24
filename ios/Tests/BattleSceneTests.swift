@@ -106,6 +106,15 @@ final class LivingPaintingTests: XCTestCase {
         XCTAssertNil(painting(scene)?.action(forKey: "vanish"), "its place stays")
     }
 
+    /// The fade must be on the painting itself: on the node around it, it
+    /// didn't show.
+    func testABeatenFoeInASinglePaintingPales() throws {
+        let scene = BattleScene(size: CGSize(width: 390, height: 560))
+        scene.show(bear, key: "1", boss: true)
+        scene.end(won: true)
+        XCTAssertNotNil(try XCTUnwrap(painting(scene)).action(forKey: "pale"))
+    }
+
     func testTheEdgesAndTheFeetHoldStill() {
         let g = LivingPainting.grid(breath: 1, swing: 1)
         let n = (LivingPainting.columns + 1) * (LivingPainting.rows + 1)

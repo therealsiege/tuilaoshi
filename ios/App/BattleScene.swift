@@ -49,7 +49,7 @@ final class BattleScene: SKScene {
         haze?.position = CGPoint(x: size.width / 2, y: size.height / 2)
         haze?.particlePositionRange = CGVector(dx: size.width, dy: size.height)
         if let shown, size != oldSize { // the painting is cut to the scene's size
-            let arriving = foe.children.first?.action(forKey: "arrive") != nil
+            let arriving = painting?.action(forKey: "arrive") != nil
             paint(shown, arriving: arriving)
         }
         if let left = incenseLeft { burn(left) }
@@ -58,6 +58,10 @@ final class BattleScene: SKScene {
     /// The painting's frame: the whole scene.
     var frameSize: CGSize { CGSize(width: max(60, size.width), height: max(60, size.height)) }
 
+    /// The painting, or the slate that stands in for one. Fades run on it
+    /// and on the figure, not on the crop node or `foe` around them: on an
+    /// iPhone 17 Pro simulator a fade of `foe` left the painting unchanged.
+    private var painting: SKNode? { foe.childNode(withName: "//painting") ?? foe.children.first }
     /// The foe on its own layer, and its shadow; none in a single painting.
     private var figure: SKSpriteNode? { foe.childNode(withName: "//figure") as? SKSpriteNode }
     private var shadow: SKNode? { foe.childNode(withName: "//shadow") }
@@ -89,8 +93,10 @@ final class BattleScene: SKScene {
         foe.removeAllChildren()
         foe.addChild(p)
         guard arriving else { return }
-        p.alpha = 0
-        p.run(.fadeIn(withDuration: 0.5), withKey: "arrive")
+        for layer in [painting, figure].compactMap({ $0 }) {
+            layer.alpha = 0
+            layer.run(.fadeIn(withDuration: 0.5), withKey: "arrive")
+        }
         if !Motion.reduced {
             if let figure {
                 figure.position.x += 90
@@ -199,7 +205,7 @@ final class BattleScene: SKScene {
                 figure.run(.fadeOut(withDuration: 0.5), withKey: "vanish")
                 shadow?.run(.fadeOut(withDuration: 0.5))
             } else {
-                foe.run(.fadeAlpha(to: 0.3, duration: 0.5), withKey: "pale")
+                painting?.run(.fadeAlpha(to: 0.3, duration: 0.5), withKey: "pale")
             }
             guard !Motion.reduced else { return }
             let ink = SKEmitterNode()
