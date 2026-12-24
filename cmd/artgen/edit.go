@@ -64,8 +64,12 @@ func (p composer) editPrompt(f fix, out string) (string, [][]byte, error) {
 	with := f.With
 	if len(with) == 0 && f.Part == nil { // an approved part is its own reference
 		switch f.Kind {
-		case "ref", "sheet", "portrait":
+		case "ref", "sheet":
 			with = []string{f.Name}
+		case "portrait": // soldiers, and layers cut from a portrait, have no sheet
+			if _, ok := p.b.Characters[f.Name]; ok {
+				with = []string{f.Name}
+			}
 		default:
 			if j, err := p.job(f.Kind, f.Name); err == nil {
 				for _, k := range j.Keep {

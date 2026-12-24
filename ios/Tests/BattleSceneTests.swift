@@ -49,7 +49,8 @@ final class BattleSceneTests: XCTestCase {
 /// is a still painting.
 @MainActor
 final class LivingPaintingTests: XCTestCase {
-    private let bear = Battle.Fighter(name: "黑熊精", english: "Black Bear Demon", rank: "boss", portrait: "portrait-黑熊精", hp: 80, maxHP: 80)
+    // A painted foe with no layers: one painting that breathes.
+    private let bear = Battle.Fighter(name: "红孩儿", english: "Red Boy", rank: "boss", portrait: "portrait-红孩儿", hp: 80, maxHP: 80)
 
     private func painting(_ scene: SKScene) -> SKSpriteNode? {
         scene.childNode(withName: "//painting") as? SKSpriteNode
@@ -65,6 +66,21 @@ final class LivingPaintingTests: XCTestCase {
         XCTAssertNotNil(art.warpGeometry)
         XCTAssertGreaterThanOrEqual(art.size.width, scene.frameSize.width, "the painting fills its frame")
         XCTAssertGreaterThanOrEqual(art.size.height, scene.frameSize.height)
+    }
+
+    func testALayeredFoeBreathesInFrontOfItsPlace() throws {
+        defer { Motion.reducedForTests = nil }
+        Motion.reducedForTests = false
+        let imp = Battle.Fighter(name: "混世小妖", english: "Imp of the Havoc Monster", rank: "minion", portrait: "portrait-混世小妖", hp: 36, maxHP: 36)
+        let scene = BattleScene(size: CGSize(width: 390, height: 250))
+        scene.show(imp, key: "1", boss: false)
+        let place = try XCTUnwrap(painting(scene), "the place without the figure")
+        let figure = try XCTUnwrap(scene.childNode(withName: "//figure") as? SKSpriteNode, "the figure on its own layer")
+        XCTAssertGreaterThan(figure.zPosition, place.zPosition)
+        XCTAssertNotNil(figure.action(forKey: "breathe"), "the figure breathes")
+        XCTAssertNil(place.action(forKey: "breathe"), "the place only drifts")
+        XCTAssertNotNil(place.action(forKey: "drift"))
+        XCTAssertNotNil(figure.action(forKey: "drift"))
     }
 
     func testTheEdgesAndTheFeetHoldStill() {

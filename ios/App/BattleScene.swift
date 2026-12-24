@@ -89,6 +89,9 @@ final class BattleScene: SKScene {
     /// it has none.
     private func portrait(_ f: Battle.Fighter) -> SKNode {
         let s = frameSize
+        if let name = f.portrait, let plate = UIImage(named: name + "-plate"), let figure = UIImage(named: name + "-figure") {
+            return LivingPainting.node(image: plate, size: s, figure: figure)
+        }
         if let name = f.portrait, let img = UIImage(named: name) {
             return LivingPainting.node(image: img, size: s)
         }
