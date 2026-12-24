@@ -49,7 +49,8 @@ final class BattleSceneTests: XCTestCase {
 /// is a still painting.
 @MainActor
 final class LivingPaintingTests: XCTestCase {
-    private let bear = Battle.Fighter(name: "黑熊精", english: "Black Bear Demon", rank: "boss", portrait: "portrait-黑熊精", hp: 80, maxHP: 80)
+    // A painted foe with no layers: one painting that breathes.
+    private let bear = Battle.Fighter(name: "红孩儿", english: "Red Boy", rank: "boss", portrait: "portrait-红孩儿", hp: 80, maxHP: 80)
 
     private func painting(_ scene: SKScene) -> SKSpriteNode? {
         scene.childNode(withName: "//painting") as? SKSpriteNode
