@@ -21,6 +21,32 @@ directions:
     silhouettes, broad flat colour areas with gentle gradients, thin dark outlines only on
     the main forms, two-tone shadows. Bright airy daylight, watercolour-soft skies, distant
     shapes fading into pale blue haze. Stylised, never photographic.
+  ghibli: >-
+    Rendering: hand-painted 2D animation art in the spirit of Studio Ghibli films (style
+    only; no characters from any film). Backgrounds painted in gouache and watercolour with
+    visible brushwork and paper texture: lush, detailed nature, layered cumulus clouds,
+    moss, wind-stirred grass and leaves, soft atmospheric depth fading into pale haze.
+    Soft natural light: warm afternoon sun, dappled shade, gentle bounce light, no harsh
+    rim light, no glossy or 3D rendering. Characters are simpler than the world around
+    them: clean shapes, flat cel colour with one soft shadow tone, a fine coloured line
+    rather than heavy black ink, a restrained palette per figure, and expressive but
+    simple faces. Demons and spirits are characterful and a little whimsical rather than
+    grotesque. Faces of animal spirits are soft and rounded, with gentle readable
+    expressions, never snarling. Armour and helmets are plain Tang shapes: a rounded iron
+    bowl helmet with no side or neck flaps. Calm, quiet mood, as a still from a hand-drawn film.
+  epic: >-
+    Rendering: AAA game key art, painted with cinematic realism: the finish of a
+    flagship action game's cover art or a film's concept painting. Physically believable
+    materials in fine, tactile detail: individual strands of fur and hair, hammered and
+    pitted iron, lacquer worn through at the edges, frayed and wind-torn silk, wet stone,
+    moss and lichen, embers and ash. Dramatic chiaroscuro with one strong motivated key
+    light and deep shadow; volumetric shafts of light through mist, smoke or dust; rim
+    light that separates the figure from the background; atmospheric perspective over
+    vast mythic scale. A rich, controlled colour grade: desaturated earth and stone
+    tones with one or two saturated accents (cinnabar, jade, ember gold). Composed with
+    intent: a strong silhouette, leading lines and depth in three planes (foreground
+    detail, the figure, a deep background). Mood: awe and menace, as if the moment
+    before a fight. Never cartoonish, never flat, never plastic or glossy 3D.
   blend: >-
     Rendering: painted realism. Realistic light, atmosphere and material texture, but
     simplified clean shapes and soft cel-shaded forms with visible painterly brushwork.
@@ -58,6 +84,22 @@ kinds:
       centred and filling about two thirds of the height, standing on ground that belongs
       to the place they are met in the story. The background is that place, softly
       out of focus and darker than the figure so the silhouette reads at thumbnail size.
+    frames:
+      ghibli: >-
+        Picture: a full-figure character, head to feet, standing naturally within a wide,
+        bright scene of the place they are met in the story, as a still from a hand-drawn
+        film: the figure fills about half the height, a little off centre, in a relaxed,
+        characterful pose (a weight shift, a turn of the head), not stiffly facing the
+        viewer. The background is painted sharp and detailed, airy and full of daylight,
+        with sky and distance visible; the figure reads clearly by its simple shapes and
+        colours against it.
+      epic: >-
+        Picture: full-figure key art of the character, head to feet, seen from a slightly
+        low camera that gives them weight and presence, in a three-quarter view, filling
+        about three quarters of the height, standing in the place they are met in the
+        story. Foreground detail at the frame's edge (rocks, grass, smoke or debris) and a
+        deep, atmospheric background give three planes of depth. The silhouette is clear
+        against the light behind it.
   vista:
     ratio: "16:9"
     frame: >-
@@ -387,6 +429,106 @@ characters:
 
 # Framings a scene can pick with frame: instead of the scene kind's battle
 # framing. Same 16:9 still, a different moment.
+# Key-art briefs for portraits: the moment, the camera and light, and the
+# details that make the picture. Used by every direction.
+shots:
+  黑熊精: >-
+    Dusk on Black Wind Mountain, just outside the mouth of his cave. He has stepped out
+    onto a ledge of black rock above a sea of cloud, spear grounded beside him, robe and
+    long green sash lifting in the mountain wind that is his power: a dark gust curls
+    around his legs, carrying pine needles and grit. One paw rests on the sash knot; his
+    head is turned a little, small eyes catching the last light, calm and certain, a
+    lord in his own domain. Behind him the cave breathes out a faint black wind and the
+    glow of a fire deep inside. Late sun from the upper left gilds the edges of his fur,
+    the red lacquer of his helmet and the iron spearhead; below, the valleys are already
+    in blue shadow. Details: the black tassel streaming, worn gold edging on the
+    armour, moss on the rocks, the cave's carved stone lintel half hidden by vines.
+  白骨精: >-
+    A lonely mountain path at midday on White Tiger Ridge. She appears as a gentle young
+    village woman in a plain Tang blouse and wrap skirt, carrying a basket of food and
+    smiling kindly toward the viewer, as if offering it to weary travellers. Everything
+    about her is warm and harmless, except what the light gives away: her shadow on the
+    pale dusty path is the shadow of a skeleton, and a thin cold mist rises around her
+    feet where nothing else is misty. Bright sun from the upper left, crisp shadows,
+    old pines leaning over a drop into a valley of cloud. Details: wildflowers by the
+    path, the basket's woven lid, one strand of hair stirred by a wind that touches
+    nothing else, a few bleached bones half buried in the grass at the path's edge.
+  红孩儿: >-
+    The Fire Cloud Cave in the Withered Pine Ravine, in the heat of battle. The Red Boy
+    has the true proportions of a real, wiry seven-year-old boy (a child's head on a
+    child's body, never a big-headed chibi or baby), standing barefoot and wide-legged
+    on cracked, glowing rock, gripping his long fire-tipped spear in both hands. He
+    has just drawn a breath: a ribbon of true samadhi fire curls from his mouth and
+    nostrils and wraps around the spear. His hair is tied in two small tufts; his eyes
+    blaze with mischief and pride, a spoiled prince showing off. Five small carts of
+    fire smoulder behind him. The light comes from the fire, orange and gold from
+    below, against a smoky violet sky and the black silhouettes of dead pines. Details:
+    embers spiralling upward, heat shimmer, ash drifting like snow, the spear's iron
+    head glowing red, his red belly-cloth and trousers stirred by the hot wind.
+  混世小妖: >-
+    Morning by a reedy river bend below Kanyuan Mountain. A burly, ugly-but-likeable
+    imp of the Havoc Monster's gang trudges along the muddy bank on his rounds, a
+    knotted wooden club over one shoulder, a stolen little monkey clinging to his back
+    and peeking over his shoulder (the gang raids Flower-Fruit Mountain). He has
+    stopped mid-step and looks toward the viewer, surprised and squaring up, more
+    bluster than menace. Soft morning sun from the upper left burns through river mist;
+    willows trail their branches in the water; dragonflies hover over the reeds.
+    Details: his patched leather jerkin and frayed sash, mud on his bare feet, a
+    rope-tied bundle of loot at his hip, cattails bending, light glittering on the
+    water, distant blue mountains.
+  混世魔王: >-
+    The mouth of the Water-Belly Cave on Kanyuan Mountain, where a waterfall pours past
+    the cave entrance into a dark pool. The Havoc Demon King, a towering brute, stands
+    on the wet rocks before his cave in the spray, his huge broad blade resting on one
+    shoulder, the other fist on his hip, laughing down at a challenger he does not take
+    seriously. Imps peer out from behind rocks and from the cave behind him. A shaft of
+    afternoon sun cuts through the spray and makes a small rainbow beside him. Details:
+    beads of water on his black iron armour and leather straps, his black silk robe
+    heavy and wet at the hem, moss and ferns on the cliff, the blade's nicked edge,
+    patterned boots planted on slick stone.
+  黄风怪: >-
+    Yellow Wind Ridge, a ridge of ochre sandstone and wind-bent pines under a hazy
+    golden sky. The Yellow Wind Demon stands on a rock spur in the teeth of his own
+    storm, trident planted, cheeks puffed as he blows: a great yellow wind tears out of
+    his mouth and rolls down the valley as a towering wall of golden sand that hides
+    the sun to a pale disc. His goose-yellow robe and the pheasant plumes on his helmet
+    stream sideways; his narrow marten's face is sly and delighted. Details: grit and
+    small pebbles flying, a pine bent almost flat, his round breast mirror flashing,
+    whiskers swept back, his tawny fur ruffled, distant sand devils on the plain.
+  金角大王: >-
+    Inside the Lotus Flower Cave on Flat-Top Mountain, a vast cavern turned into a demon
+    king's hall: carved stone pillars, hanging lanterns, incense haze, and through a
+    great opening behind him, a view of misty peaks in evening light. The Gold Horn King
+    sits at ease on a carved stone throne draped with a tiger skin, the seven-star sword
+    across his knees, one hand raised as he gives an order. He is bare-headed, with no
+    helmet or crown: his single golden horn rises from his brow and catches the lantern
+    light, his hair in a Tang topknot. The hall is Chinese, of the Tang: red-lacquered
+    columns and bracket sets, and through the opening only mountains and pines, no
+    buildings. The painting runs to the edges of the picture with no border. He is pleased with himself, a furnace boy playing king.
+    Lesser demons kneel at the foot of the steps. Details: the seven stars inlaid on the
+    blade, the rich brocade of his robe, smoke curling from a bronze censer, warm
+    lantern light against the cool blue evening outside.
+  铁扇公主: >-
+    The Flaming Mountains, seen from a high rocky shoulder of Emerald Cloud Mountain.
+    Princess Iron Fan stands tall and proud at the edge, mid-swing with her great
+    plantain-leaf fan, the size of a door, sweeping through the air in both hands; the
+    gust it makes rolls out across the valley, flattening the grass and bending the
+    trees, scattering leaves and clouds. Her flowered kerchief and the long ends of her
+    tiger-sinew sash fly behind her; her face is fierce, grieving and furious, a mother
+    whose son was taken. Late afternoon light, warm, with the red glow of the burning
+    mountains on the far horizon. Details: the veins of the green-gold leaf, her
+    blue-steel swords at her back, embroidered clouds on her robe, a hawk tumbling in
+    the gust.
+  玉兔精: >-
+    A moonlit palace garden in the Indian kingdom of Tianzhu: a lotus pond, a white
+    marble bridge, flowering trees and paper lanterns, a huge full moon low in a deep
+    blue sky. The false princess stands on the bridge in her moon-white and rose robes,
+    turned half away, glancing back over her shoulder with a secret, playful smile, the
+    short jade pestle held behind her back. Her shadow on the white marble is a rabbit's.
+    Petals drift on the night breeze. Details: moonlight on the water, a faint silver
+    glow around her, the pearls of her headdress, the soft upright tufts in her hair,
+    lantern light warm against the cool night, fireflies over the lotus leaves.
+
 scene_frames:
   entrance: >-
     Picture: a wide cinematic cut scene, one still from an animated film of the novel, at the

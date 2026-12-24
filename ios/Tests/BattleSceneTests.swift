@@ -67,6 +67,21 @@ final class LivingPaintingTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(art.size.height, scene.frameSize.height)
     }
 
+    func testALayeredFoeBreathesInFrontOfItsPlace() throws {
+        defer { Motion.reducedForTests = nil }
+        Motion.reducedForTests = false
+        let imp = Battle.Fighter(name: "混世小妖", english: "Imp of the Havoc Monster", rank: "minion", portrait: "portrait-混世小妖", hp: 36, maxHP: 36)
+        let scene = BattleScene(size: CGSize(width: 390, height: 250))
+        scene.show(imp, key: "1", boss: false)
+        let place = try XCTUnwrap(painting(scene), "the place without the figure")
+        let figure = try XCTUnwrap(scene.childNode(withName: "//figure") as? SKSpriteNode, "the figure on its own layer")
+        XCTAssertGreaterThan(figure.zPosition, place.zPosition)
+        XCTAssertNotNil(figure.action(forKey: "breathe"), "the figure breathes")
+        XCTAssertNil(place.action(forKey: "breathe"), "the place only drifts")
+        XCTAssertNotNil(place.action(forKey: "drift"))
+        XCTAssertNotNil(figure.action(forKey: "drift"))
+    }
+
     func testTheEdgesAndTheFeetHoldStill() {
         let g = LivingPainting.grid(breath: 1, swing: 1)
         let n = (LivingPainting.columns + 1) * (LivingPainting.rows + 1)
