@@ -24,31 +24,64 @@ struct BattlePainting: View {
     }
 }
 
-/// Who is fought, over the painting: the tribulation, the foe and its HP.
-struct FoeCard: View {
+/// Who is fought and how both sides stand. It heads the panel, not the
+/// painting: most foes' faces are where a card over it would lie.
+struct FightersHeader: View {
     let battle: Battle
     let title: String
-    let hp: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(battle.stage.map { "第\($0.number)难 \($0.name)" } ?? title).font(.caption).foregroundStyle(.secondary)
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+        let names = stacked(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+        let bars = stacked(HStackLayout(alignment: .bottom, spacing: 16))
+        VStack(alignment: .leading, spacing: 6) {
+            names {
                 Text(battle.foe.name).font(Theme.heading(26))
                 if let rank = battle.foe.rank {
                     Text(rank.uppercased()).font(.caption2.bold()).foregroundStyle(battle.boss ? Theme.cinnabar : .secondary)
                 }
+                if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                Text(battle.stage.map { "第\($0.number)难 \($0.name)" } ?? title).font(.caption).foregroundStyle(.secondary)
             }
-            if hp {
-                HPBar(label: battle.foe.name, hp: battle.foe.hp, maxHP: battle.foe.maxHP, tint: Theme.cinnabar, id: "battle.foe.hp", caption: battle.foe.english)
+            if battle.baigu == nil {
+                bars {
+                    HPBar(label: battle.foe.name, hp: battle.foe.hp, maxHP: battle.foe.maxHP, tint: Theme.cinnabar, id: "battle.foe.hp", caption: battle.foe.english)
+                    HPBar(label: battle.player.name, hp: battle.player.hp, maxHP: battle.player.maxHP, tint: Theme.jade, id: "battle.player.hp")
+                }
             } else if let en = battle.foe.english {
                 Text(en).font(.caption).foregroundStyle(.secondary)
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
-        .frame(maxWidth: 210, alignment: .leading)
-        .background(Theme.mist.opacity(0.94), in: .rect(cornerRadius: 14))
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1) // it lies over the painting
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Side by side, or one under another at accessibility sizes.
+    private func stacked(_ row: HStackLayout) -> AnyLayout {
+        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(row)
+    }
+}
+
+/// The answers to pick, in rows of equal tiles.
+struct AnswerRows: View {
+    let answers: [String]
+    let across: Int
+    let pick: (Int) -> Void
+
+    var body: some View {
+        // Not a lazy grid: that leaves out the answers below the screen,
+        // which VoiceOver and the tests then can't find.
+        VStack(spacing: 10) {
+            ForEach(Array(stride(from: 0, to: answers.count, by: across)), id: \.self) { first in
+                HStack(spacing: 10) {
+                    ForEach(first..<min(first + across, answers.count), id: \.self) { i in
+                        Button(answers[i]) { pick(i) }
+                            .buttonStyle(AnswerTile())
+                            .accessibilityIdentifier("battle.choice.\(i)")
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }
 
@@ -58,7 +91,7 @@ struct AnswerTile: ButtonStyle {
         configuration.label
             .font(.body.weight(.medium)).multilineTextAlignment(.center)
             .padding(.horizontal, 10).padding(.vertical, 8)
-            .frame(maxWidth: .infinity, minHeight: 68)
+            .frame(maxWidth: .infinity, minHeight: 68, maxHeight: .infinity)
             .foregroundStyle(configuration.isPressed ? .white : Theme.ink)
             .background(configuration.isPressed ? Theme.jade : Theme.tile, in: .rect(cornerRadius: 16))
             .contentShape(.rect(cornerRadius: 16))

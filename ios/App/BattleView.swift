@@ -4,8 +4,8 @@ import SwiftUI
 import UIKit
 
 /// A road battle, by the Mac's rules, inside the foe's painting: it fills the
-/// screen's top (BattlePainting) with the foe's card over it, and the panel
-/// under it holds the
+/// screen's top (BattlePainting) and the panel under it holds the foe and
+/// its HP, the
 /// pilgrim's, the question answered by how well the word is known (picked
 /// from four while learning, its pinyin typed once known, the character
 /// written against a boss: typed for now, handwriting comes later), the
@@ -38,34 +38,22 @@ struct BattleView: View {
     @FocusState private var typing: Bool
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
+        ZStack {
             Theme.mist.ignoresSafeArea()
             if let battle {
                 BattlePainting(scene: scene, foe: battle.foe)
-                GeometryReader { geo in
-                    ScrollView {
-                        // At least the screen's height, so the panel rests at
-                        // the bottom; taller, it scrolls up over the painting.
-                        VStack(spacing: 0) {
-                            top(battle)
-                            Spacer(minLength: typing ? 40 : 170)
-                            panel(battle)
-                        }
-                        .frame(minHeight: geo.size.height)
-                    }
-                    .scrollBounceBehavior(.basedOnSize)
-                }
-            } else {
-                Group {
-                    if let error {
-                        ContentUnavailableView("The battle didn't start", systemImage: "flame", description: Text(error))
-                    } else {
-                        ProgressView("A foe approaches…")
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            flee
+            VStack(spacing: 0) {
+                bar // over the painting; the panel scrolls up to it, not under it
+                if let battle {
+                    panels(battle)
+                } else if let error {
+                    ContentUnavailableView("The battle didn't start", systemImage: "flame", description: Text(error))
+                        .frame(maxHeight: .infinity)
+                } else {
+                    ProgressView("A foe approaches…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
         }
         .preferredColorScheme(.light) // the mist and the paintings are light
         .statusBarHidden()
@@ -215,50 +203,57 @@ struct BattleView: View {
 
     // MARK: Parts
 
-    /// Over the painting: the foe's card, and the combo under the Flee button.
-    private func top(_ b: Battle) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            FoeCard(battle: b, title: title, hp: b.baigu == nil)
-            Spacer(minLength: 0)
-            if b.combo > 1 {
-                Text("连击 ×\(b.combo)")
+    /// Along the top of the painting: the combo and the way out.
+    private var bar: some View {
+        HStack(spacing: 8) {
+            if let combo = battle?.combo, combo > 1 {
+                Text("连击 ×\(combo)")
                     .font(.headline.monospacedDigit()).foregroundStyle(.white)
-                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
                     .background(Theme.ink, in: .rect(cornerRadius: 14))
-                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                    .padding(.top, 60)
                     .accessibilityIdentifier("battle.combo")
             }
+            Spacer(minLength: 0)
+            Button { Task { await leave() } } label: {
+                Text(battle?.result == nil && battle != nil ? "Flee" : "Close")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    .padding(.horizontal, 14).frame(minWidth: 52, minHeight: 48)
+                    .background(Theme.mist.opacity(0.94), in: .rect(cornerRadius: 14))
+                    .contentShape(.rect(cornerRadius: 14))
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("battle.flee")
         }
-        .padding(.horizontal, 16).padding(.top, 8)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1) // it lies over the painting
+        .padding(.horizontal, 16).padding(.vertical, 8)
     }
 
-    /// Always in reach, however far the panel is scrolled.
-    private var flee: some View {
-        Button { Task { await leave() } } label: {
-            Text(battle?.result == nil && battle != nil ? "Flee" : "Close")
-                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                .padding(.horizontal, 14).frame(minWidth: 52, minHeight: 48)
-                .background(Theme.mist.opacity(0.94), in: .rect(cornerRadius: 14))
-                .contentShape(.rect(cornerRadius: 14))
+    /// The panel at the bottom of a space at least the screen's height;
+    /// taller, it scrolls up over the painting.
+    private func panels(_ b: Battle) -> some View {
+        GeometryReader { geo in
+            ScrollView {
+                VStack(spacing: 0) {
+                    Spacer(minLength: typing ? 40 : 150) // the foe's face stays in view
+                    panel(b)
+                }
+                .frame(minHeight: geo.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
         }
-        .buttonStyle(.plain)
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .accessibilityIdentifier("battle.flee")
-        .padding(.trailing, 16).padding(.top, 8)
     }
 
     /// The question and everything around it, on mist that fades into the
     /// painting above.
     private func panel(_ b: Battle) -> some View {
         VStack(spacing: 14) {
+            FightersHeader(battle: b, title: title)
             if let bg = b.baigu {
                 BaiguPanel(baigu: bg, choose: { i in Task { await move(.unmask(i)) } }, next: { Task { await move(.onward) } })
             } else {
                 if let phases = b.phases { PhaseStrip(phases: phases, now: b.phase ?? "") }
                 if let last = b.last { TurnBanner(turn: last) }
                 if let q = b.question, b.result == nil { question(q) }
-                HPBar(label: b.player.name, hp: b.player.hp, maxHP: b.player.maxHP, tint: Theme.jade, id: "battle.player.hp")
                 party(b)
             }
             if let error { Text(error).font(.footnote).foregroundStyle(Theme.cinnabar) }
@@ -295,13 +290,7 @@ struct BattleView: View {
             switch q.mode {
             case "choose":
                 // Two by two; one under another at accessibility sizes.
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 10) {
-                    ForEach(Array((q.choices ?? []).enumerated()), id: \.offset) { i, c in
-                        Button(c) { Task { await move(.choose(i)) } }
-                            .buttonStyle(AnswerTile())
-                            .accessibilityIdentifier("battle.choice.\(i)")
-                    }
-                }
+                AnswerRows(answers: q.choices ?? [], across: typeSize.isAccessibilitySize ? 1 : 2) { i in Task { await move(.choose(i)) } }
             case "tiles":
                 Text(q.built?.isEmpty == false ? q.built! : "…").font(.title2)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).padding(.horizontal, 10)
