@@ -56,7 +56,7 @@ struct BaiguPanel: View {
                 passage
                 VStack(alignment: .leading, spacing: 2) {
                     Text(baigu.question).font(.title3.weight(.semibold)).accessibilityIdentifier("baigu.question")
-                    Text(baigu.questionEnglish).font(.subheadline).foregroundStyle(.secondary)
+                    Text(baigu.questionEnglish).font(.subheadline).foregroundStyle(Theme.soft)
                 }
                 choices
                 verdict
@@ -87,14 +87,14 @@ struct BaiguPanel: View {
                     Text((d.seen == true ? "✓ " : "") + d.name)
                         .font(.caption.bold())
                         .padding(.horizontal, 8).padding(.vertical, 4)
-                        .foregroundStyle(now ? .white : .secondary)
+                        .foregroundStyle(now ? .white : Theme.soft)
                         .background(now ? Theme.cinnabar : Theme.slate.opacity(0.15), in: .capsule)
                 }
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("baigu.disguises")
             if baigu.phase != "won" {
-                Text("\(disguise.name) \(disguise.english) · \(skillLine)").font(.caption).foregroundStyle(.secondary)
+                Text("\(disguise.name) \(disguise.english) · \(skillLine)").font(.caption).foregroundStyle(Theme.soft)
                     .accessibilityIdentifier("baigu.disguise")
             }
         }
@@ -112,7 +112,7 @@ struct BaiguPanel: View {
         if hidden {
             HStack {
                 Text("\(disguise.name) tells her story aloud. Listen: her words show once you answer.")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(Theme.soft)
                 Spacer()
                 Button { Speaker.chinese(baigu.text) } label: { Label("Again", systemImage: "speaker.wave.2") }
                     .buttonStyle(.bordered)
@@ -121,7 +121,7 @@ struct BaiguPanel: View {
         } else {
             VStack(alignment: .leading, spacing: 6) {
                 if baigu.skill == "listening", !baigu.answered {
-                    Text("No voice to hear her by: read her story instead.").font(.caption).foregroundStyle(.secondary)
+                    Text("No voice to hear her by: read her story instead.").font(.caption).foregroundStyle(Theme.soft)
                 }
                 HStack {
                     Spacer()
@@ -145,7 +145,7 @@ struct BaiguPanel: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(baigu.text)
                 .accessibilityIdentifier("baigu.passage")
-                if let en = baigu.english { Text(en).font(.callout).foregroundStyle(.secondary) }
+                if let en = baigu.english { Text(en).font(.callout).foregroundStyle(Theme.soft) }
             }
         }
     }
@@ -155,7 +155,7 @@ struct BaiguPanel: View {
             Button { choose(i) } label: {
                 VStack(spacing: 2) {
                     Text(c.chinese).font(.title3)
-                    if !c.english.isEmpty { Text(c.english).font(.caption).foregroundStyle(.secondary) }
+                    if !c.english.isEmpty { Text(c.english).font(.caption).foregroundStyle(Theme.soft) }
                 }
                 .frame(maxWidth: .infinity, minHeight: 36)
             }
@@ -173,7 +173,7 @@ struct BaiguPanel: View {
                     Text("对！ Wukong sees through \(disguise.name) \(disguise.english)!").font(.headline).foregroundStyle(Theme.jade)
                 } else {
                     if let a = baigu.angry { Text(a).font(.body) }
-                    if let a = baigu.angryEnglish { Text(a).font(.caption).foregroundStyle(.secondary) }
+                    if let a = baigu.angryEnglish { Text(a).font(.caption).foregroundStyle(Theme.soft) }
                     Text("The party's morale −\(baigu.morale ?? 0). \(disguise.name) comes again.").font(.subheadline).foregroundStyle(Theme.cinnabar)
                 }
                 Button(action: next) {
@@ -192,7 +192,7 @@ struct BaiguPanel: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("胜利！ Victory").font(Theme.heading(24)).foregroundStyle(Theme.jade)
             if let w = baigu.won { Text(w) }
-            if let w = baigu.wonEnglish { Text(w).font(.caption).foregroundStyle(.secondary) }
+            if let w = baigu.wonEnglish { Text(w).font(.caption).foregroundStyle(Theme.soft) }
         }
     }
 }

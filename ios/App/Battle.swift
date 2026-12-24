@@ -237,7 +237,7 @@ struct HPBar: View {
             HStack {
                 Text(caption ?? label).font(.caption.bold())
                 Spacer()
-                Text("\(hp) / \(maxHP)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Text("\(hp) / \(maxHP)").font(.caption.monospacedDigit()).foregroundStyle(Theme.soft)
             }
             GeometryReader { geo in
                 ZStack(alignment: .leading) {

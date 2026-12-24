@@ -38,10 +38,10 @@ struct FightersHeader: View {
             names {
                 Text(battle.foe.name).font(Theme.heading(26))
                 if let rank = battle.foe.rank {
-                    Text(rank.uppercased()).font(.caption2.bold()).foregroundStyle(battle.boss ? Theme.cinnabar : .secondary)
+                    Text(rank.uppercased()).font(.caption2.bold()).foregroundStyle(battle.boss ? Theme.cinnabar : Theme.soft)
                 }
                 if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
-                Text(battle.stage.map { "第\($0.number)难 \($0.name)" } ?? title).font(.caption).foregroundStyle(.secondary)
+                Text(battle.stage.map { "第\($0.number)难 \($0.name)" } ?? title).font(.caption).foregroundStyle(Theme.soft)
             }
             if battle.baigu == nil {
                 bars {
@@ -49,7 +49,7 @@ struct FightersHeader: View {
                     HPBar(label: battle.player.name, hp: battle.player.hp, maxHP: battle.player.maxHP, tint: Theme.jade, id: "battle.player.hp")
                 }
             } else if let en = battle.foe.english {
-                Text(en).font(.caption).foregroundStyle(.secondary)
+                Text(en).font(.caption).foregroundStyle(Theme.soft)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -109,7 +109,7 @@ struct PhaseStrip: View {
                 Text("\(i + 1) " + (p == "grammar" ? "语法 Grammar" : "词汇 Vocabulary"))
                     .font(.caption.bold())
                     .padding(.horizontal, 10).padding(.vertical, 4)
-                    .foregroundStyle(p == now ? .white : .secondary)
+                    .foregroundStyle(p == now ? .white : Theme.soft)
                     .background(p == now ? Theme.cinnabar : Theme.slate.opacity(0.15), in: .capsule)
             }
         }
@@ -133,7 +133,7 @@ struct TurnBanner: View {
                         .font(.subheadline)
                 }
             }
-            ForEach(turn.hints ?? [], id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary) }
+            ForEach(turn.hints ?? [], id: \.self) { Text($0).font(.caption).foregroundStyle(Theme.soft) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
@@ -157,7 +157,7 @@ struct ResultLines: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(result.won ? "胜利！ Victory" : "败了 Defeat").font(Theme.heading(40)).minimumScaleFactor(0.6)
+                Text(result.won ? "胜利！ Victory" : "败了 Defeat").font(Theme.heading(40)).fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(result.won ? Theme.ink : Theme.cinnabar)
                     .accessibilityIdentifier("battle.result")
                 Text(result.won ? "\(foe) is beaten." : "\(foe) drives you back.").font(.headline)
@@ -165,11 +165,11 @@ struct ResultLines: View {
             if let w = baigu?.won {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(w)
-                    if let en = baigu?.wonEnglish { Text(en).font(.caption).foregroundStyle(.secondary) }
+                    if let en = baigu?.wonEnglish { Text(en).font(.caption).foregroundStyle(Theme.soft) }
                 }
             }
             if result.tongqian > 0 || result.yuanbao > 0 {
-                Text("+\(result.tongqian) 铜钱" + (result.yuanbao > 0 ? "  +\(result.yuanbao) 元宝" : "")).font(Theme.heading(24))
+                Text("+\(result.tongqian) 铜钱" + (result.yuanbao > 0 ? "  +\(result.yuanbao) 元宝" : "")).font(.title2.bold())
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text("Purse: \(result.purse.tongqian) 铜钱 · \(result.purse.yuanbao) 元宝")
@@ -178,7 +178,7 @@ struct ResultLines: View {
                 }
                 if let b = result.bonded, !b.isEmpty { Text("Bond +1: " + b.joined(separator: " · ")) }
             }
-            .font(.subheadline).foregroundStyle(.secondary)
+            .font(.subheadline).foregroundStyle(Theme.soft)
             if let loot = result.loot, !loot.isEmpty {
                 Text("Loot: " + loot.map { "\($0.name) \($0.english)" }.joined(separator: " · ")).font(.subheadline.weight(.semibold))
             }
@@ -213,7 +213,7 @@ struct ResultButtons: View {
                 Button { next() } label: { wide("On to \(n)", on: Theme.cinnabar) }
                     .accessibilityIdentifier("battle.next")
                 Button { back() } label: {
-                    Text("Leave the tribulation for now").font(.subheadline).foregroundStyle(Theme.ink)
+                    Text("Leave the tribulation for now").font(.subheadline).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
                 }
                 .accessibilityIdentifier("battle.done")
@@ -223,6 +223,7 @@ struct ResultButtons: View {
             }
         }
         .buttonStyle(.plain)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2) // two of them mustn't crowd out the lines
         .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 12)
         .background(Theme.mist)
     }

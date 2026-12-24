@@ -286,7 +286,7 @@ struct BattleView: View {
                         .accessibilityIdentifier("battle.foes")
                 }
             }
-            .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            .font(.caption).foregroundStyle(Theme.soft).multilineTextAlignment(.center)
         }
     }
 
@@ -332,7 +332,7 @@ struct BattleView: View {
                     .disabled(drawing.strokes.isEmpty || reading)
                     .accessibilityIdentifier("battle.strikeWritten")
                 }
-                Text("Write the character in the square.").font(.caption).foregroundStyle(.secondary)
+                Text("Write the character in the square.").font(.caption).foregroundStyle(Theme.soft)
             default:
                 HStack {
                     TextField(q.mode == "pinyin" ? "pinyin, e.g. ni3 hao3" : "汉字", text: $typed)
@@ -362,7 +362,7 @@ struct BattleView: View {
             VStack(spacing: 2) {
                 if let word = q.asked.word {
                     Text(word).font(Theme.heading(52)).minimumScaleFactor(0.5)
-                    Text(q.asked.line).font(.subheadline).foregroundStyle(.secondary)
+                    Text(q.asked.line).font(.subheadline).foregroundStyle(Theme.soft)
                 } else {
                     Text(q.prompt).font(.title3.weight(.semibold))
                 }
@@ -382,7 +382,7 @@ struct BattleView: View {
     @ViewBuilder private func party(_ b: Battle) -> some View {
         if !b.party.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text("The party").font(.caption.bold()).foregroundStyle(.secondary)
+                Text("The party").font(.caption.bold()).foregroundStyle(Theme.soft)
                 FlowLayout(spacing: 8, lineSpacing: 8) {
                     ForEach(b.party, id: \.name) { m in
                         Button { Task { await move(.ability(m.effect)) } } label: {
