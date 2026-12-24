@@ -1,11 +1,10 @@
 import XCTest
 
-/// A battle won at a large accessibility text size (#892): the result sheet
-/// opens at its medium height and can't be swiped away, so its lines must
-/// scroll inside the sheet, with the button kept on it, however tall they grow.
+/// A battle's end at a large accessibility text size (#892): its lines must
+/// scroll above the button that goes on, however tall they grow.
 @MainActor
 final class BattleTextSizeUITests: XCTestCase {
-    func testTheResultSheetScrollsItsLinesAtLargeText() throws {
+    func testTheResultScrollsItsLinesAtLargeText() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-fresh-progress", "-quiet", "-force-encounter",
@@ -49,13 +48,12 @@ final class BattleTextSizeUITests: XCTestCase {
         a.name = "battle-over-large-text"
         a.lifetime = .keepAlways
         add(a)
-        // A sheet that can't hold its lines squeezed them: the heading rose
-        // above the sheet's top edge (and every line was cut short with "…").
-        let grabber = app.buttons["Sheet Grabber"]
-        XCTAssertTrue(grabber.exists, "the result sheet should show its grabber")
-        XCTAssertGreaterThanOrEqual(result.frame.minY, grabber.frame.minY,
-                                    "the result heading should start inside the sheet, not above its top edge")
-        XCTAssertTrue(done.isHittable, "the result sheet's only way out should be on the sheet, not below it")
+        // The lines scroll between the Flee button (Close, by now) and the
+        // way back, which stays on the screen with its whole label.
+        XCTAssertGreaterThanOrEqual(result.frame.minY, app.buttons["battle.flee"].frame.maxY,
+                                    "the result heading should start below the top bar")
+        XCTAssertTrue(done.isHittable, "the way out should be on the screen, not below it")
+        XCTAssertNil(done.cutOff(in: app), "the way out should show its whole label")
         done.tap()
         XCTAssertTrue(position.waitForExistence(timeout: 10), "back to the road")
     }

@@ -143,69 +143,95 @@ struct TurnBanner: View {
     }
 }
 
-/// How the battle ended: what it paid, a stage cleared and who joins, and
-/// on to the stage's next foe or back to the road.
-struct ResultSheet: View {
+/// How the battle ended, in the panel under the painting the foe has left:
+/// what it paid, a stage cleared and who joins.
+struct ResultLines: View {
     let result: Battle.Result
     let stage: Battle.Stage?
     let foe: String
-    let backTo: String
-    let next: () -> Void
-    let back: () -> Void
+    /// The last answer, shown after a defeat so its right answer is seen.
+    let last: Battle.Turn?
+    /// The White Bone Demon's tribulation closes with its own words.
+    let baigu: Baigu?
 
     var body: some View {
-        VStack(spacing: 12) {
-            ScrollView { lines.frame(maxWidth: .infinity, alignment: .leading) }
-                .scrollBounceBehavior(.basedOnSize)
-            buttons
-        }
-        .padding(24)
-        .presentationDetents([.medium, .large])
-    }
-
-    /// Scrolls at large text sizes: the sheet can't be swiped away, so the
-    /// lines must never squeeze the buttons off it (#892).
-    private var lines: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(result.won ? "胜利！ Victory" : "败了 Defeat").font(Theme.heading(30))
-                .foregroundStyle(result.won ? Theme.jade : Theme.cinnabar)
-                .accessibilityIdentifier("battle.result")
-            Text(result.won ? "\(foe) is beaten." : "\(foe) drives you back.").font(.headline)
-            if result.xp > 0 || result.accuracy > 0 { // the White Bone Demon's disguises ask no words
-                Text("XP \(result.xp) · \(result.accuracy)% right · best combo \(result.maxCombo)").font(.subheadline.monospacedDigit())
+            VStack(alignment: .leading, spacing: 2) {
+                Text(result.won ? "胜利！ Victory" : "败了 Defeat").font(Theme.heading(40)).minimumScaleFactor(0.6)
+                    .foregroundStyle(result.won ? Theme.ink : Theme.cinnabar)
+                    .accessibilityIdentifier("battle.result")
+                Text(result.won ? "\(foe) is beaten." : "\(foe) drives you back.").font(.headline)
+            }
+            if let w = baigu?.won {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(w)
+                    if let en = baigu?.wonEnglish { Text(en).font(.caption).foregroundStyle(.secondary) }
+                }
             }
             if result.tongqian > 0 || result.yuanbao > 0 {
-                Text("+\(result.tongqian) 铜钱" + (result.yuanbao > 0 ? "  +\(result.yuanbao) 元宝" : "")).font(.title3.bold()).foregroundStyle(Theme.ochre)
+                Text("+\(result.tongqian) 铜钱" + (result.yuanbao > 0 ? "  +\(result.yuanbao) 元宝" : "")).font(Theme.heading(24))
             }
-            Text("Purse: \(result.purse.tongqian) 铜钱 · \(result.purse.yuanbao) 元宝").font(.caption).foregroundStyle(.secondary)
-            if let b = result.bonded, !b.isEmpty { Text("Bond +1: " + b.joined(separator: " · ")).font(.subheadline) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Purse: \(result.purse.tongqian) 铜钱 · \(result.purse.yuanbao) 元宝")
+                if result.xp > 0 || result.accuracy > 0 { // the White Bone Demon's disguises ask no words
+                    Text("XP \(result.xp) · \(result.accuracy)% right · best combo \(result.maxCombo)").monospacedDigit()
+                }
+                if let b = result.bonded, !b.isEmpty { Text("Bond +1: " + b.joined(separator: " · ")) }
+            }
+            .font(.subheadline).foregroundStyle(.secondary)
             if let loot = result.loot, !loot.isEmpty {
-                Text("Loot: " + loot.map { "\($0.name) \($0.english)" }.joined(separator: " · ")).font(.subheadline).foregroundStyle(Theme.jade)
+                Text("Loot: " + loot.map { "\($0.name) \($0.english)" }.joined(separator: " · ")).font(.subheadline.weight(.semibold))
             }
             if let n = result.cleared, let s = stage, s.number == n {
-                Label("第\(n)难 \(s.name) is cleared.", systemImage: "checkmark.seal").foregroundStyle(Theme.jade)
+                Label("第\(n)难 \(s.name) is cleared.", systemImage: "checkmark.seal").font(.headline)
             }
             ForEach(result.joined ?? [], id: \.name) { j in
-                Label("\(j.name) \(j.english) joins the party!", systemImage: "person.badge.plus").foregroundStyle(Theme.ochre)
+                Label("\(j.name) \(j.english) joins the party!", systemImage: "person.badge.plus").font(.headline)
             }
+            if !result.won, let last { TurnBanner(turn: last) }
             if result.fell == true {
                 Text("Your companions carry you back to the last town, to wake with half your HP.").font(.subheadline)
             }
             if let e = result.error { Text(e).font(.footnote).foregroundStyle(Theme.cinnabar) }
         }
+        .foregroundStyle(Theme.ink)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The ways on from a battle's end. They stay at the bottom of the screen
+/// while the lines scroll above them, so no text size pushes them off (#892).
+struct ResultButtons: View {
+    let result: Battle.Result
+    let backTo: String
+    let next: () -> Void
+    let back: () -> Void
+
+    var body: some View {
+        VStack(spacing: 4) {
+            if let n = result.next {
+                Button { next() } label: { wide("On to \(n)", on: Theme.cinnabar) }
+                    .accessibilityIdentifier("battle.next")
+                Button { back() } label: {
+                    Text("Leave the tribulation for now").font(.subheadline).foregroundStyle(Theme.ink)
+                        .frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
+                }
+                .accessibilityIdentifier("battle.done")
+            } else {
+                Button { back() } label: { wide("Back to \(backTo)", on: Theme.cinnabar) }
+                    .accessibilityIdentifier("battle.done")
+            }
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 12)
+        .background(Theme.mist)
     }
 
-    @ViewBuilder private var buttons: some View {
-        if let n = result.next {
-            Button { next() } label: { Text("On to \(n)").frame(maxWidth: .infinity, minHeight: 36) }
-                .buttonStyle(.borderedProminent).tint(Theme.cinnabar)
-                .accessibilityIdentifier("battle.next")
-            Button("Leave the tribulation for now", action: back).frame(maxWidth: .infinity)
-                .accessibilityIdentifier("battle.done")
-        } else {
-            Button { back() } label: { Text("Back to \(backTo)").frame(maxWidth: .infinity, minHeight: 36) }
-                .buttonStyle(.borderedProminent).tint(Theme.jade)
-                .accessibilityIdentifier("battle.done")
-        }
+    private func wide(_ text: String, on colour: Color) -> some View {
+        Text(text).font(.body.weight(.semibold)).foregroundStyle(.white).multilineTextAlignment(.center)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .background(colour, in: .rect(cornerRadius: 16))
+            .contentShape(.rect(cornerRadius: 16))
     }
 }

@@ -4,14 +4,14 @@ import SwiftUI
 import UIKit
 
 /// A road battle, by the Mac's rules, inside the foe's painting: it fills the
-/// screen's top (BattlePainting) and the panel under it holds the foe and
-/// its HP, the
-/// pilgrim's, the question answered by how well the word is known (picked
+/// screen's top (BattlePainting) and the panel under it holds the foe's HP and
+/// the pilgrim's, the question answered by how well the word is known (picked
 /// from four while learning, its pinyin typed once known, the character
 /// written against a boss: typed for now, handwriting comes later), the
 /// party's abilities and the combo. A boss shows its two phases, its words
-/// and then a sentence laid in tiles as the finishing blow. The end opens
-/// a sheet that goes on to a stage's next foe or back to the road.
+/// and then a sentence laid in tiles as the finishing blow. At the
+/// end the panel says what came of it (ResultLines), over the way on to a
+/// stage's next foe or back to the road (ResultButtons).
 struct BattleView: View {
     let start: BattleStart
     /// Called once the battle has started.
@@ -47,6 +47,10 @@ struct BattleView: View {
                 bar // over the painting; the panel scrolls up to it, not under it
                 if let battle {
                     panels(battle)
+                    if let r = battle.result {
+                        ResultButtons(result: r, backTo: start.atCamp ? "camp" : start.inTown ? "town" : "the road",
+                                      next: { Task { await move(.nextFoe) } }, back: { Task { await leave() } })
+                    }
                 } else if let error {
                     ContentUnavailableView("The battle didn't start", systemImage: "flame", description: Text(error))
                         .frame(maxHeight: .infinity)
@@ -58,11 +62,6 @@ struct BattleView: View {
         .preferredColorScheme(.light) // the mist and the paintings are light
         .statusBarHidden()
         .task { await begin() }
-        .sheet(item: Binding(get: { battle?.result.map { ResultItem(result: $0) } }, set: { _ in })) { item in
-            ResultSheet(result: item.result, stage: battle?.stage, foe: battle?.foe.name ?? "",
-                        backTo: start.atCamp ? "camp" : start.inTown ? "town" : "the road", next: { Task { await move(.nextFoe) } }, back: { Task { await leave() } })
-                .interactiveDismissDisabled()
-        }
         .fullScreenCover(item: Binding(get: { clip.map { Clip(url: $0) } }, set: { if $0 == nil { clip = nil } })) { c in
             CutScenePlayer(url: c.url) { clip = nil }
         }
@@ -240,6 +239,7 @@ struct BattleView: View {
                 .frame(minHeight: geo.size.height)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .id(b.result != nil) // the end is read from its top
         }
     }
 
@@ -247,8 +247,14 @@ struct BattleView: View {
     /// painting above.
     private func panel(_ b: Battle) -> some View {
         VStack(spacing: 14) {
-            FightersHeader(battle: b, title: title)
-            if let bg = b.baigu {
+            if let r = b.result {
+                ResultLines(result: r, stage: b.stage, foe: b.foe.name, last: b.last, baigu: b.baigu)
+            } else {
+                FightersHeader(battle: b, title: title)
+            }
+            if b.result != nil {
+                EmptyView()
+            } else if let bg = b.baigu {
                 BaiguPanel(baigu: bg, choose: { i in Task { await move(.unmask(i)) } }, next: { Task { await move(.onward) } })
             } else {
                 if let phases = b.phases { PhaseStrip(phases: phases, now: b.phase ?? "") }
@@ -398,5 +404,4 @@ struct BattleView: View {
     }
 }
 
-private struct ResultItem: Identifiable { let result: Battle.Result; var id: Int { result.xp &* 31 &+ result.tongqian } }
 private struct Clip: Identifiable { let url: URL; var id: URL { url } }
