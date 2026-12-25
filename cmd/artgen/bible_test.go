@@ -207,3 +207,22 @@ func TestScenesComposeFromTheNovel(t *testing.T) {
 		t.Error("a scene with someone who has no sheet should be an error")
 	}
 }
+
+// A tall scene fills the phone's screen: 9:16, its own framing and the
+// tall one, and a cast named in English though no game content lists them.
+func TestTallScenesFillThePhone(t *testing.T) {
+	p := testComposer(t)
+	j, err := p.job("scene", "mother-shields")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j.Ratio != "9:16" {
+		t.Errorf("a tall scene is 9:16, got %s", j.Ratio)
+	}
+	if !strings.Contains(j.Prompt, strings.TrimSpace(p.b.SceneFrames["tall"])) || !strings.Contains(j.Prompt, "a tall cinematic") || strings.Contains(j.Prompt, "a wide cinematic") {
+		t.Errorf("mother-shields should be framed as a tall picture:\n%s", j.Prompt)
+	}
+	if want := (figure{"殷温娇", "Yin Wenjiao"}); len(j.Keep) != 2 || j.Keep[0] != want {
+		t.Errorf("keep %v, want %v first", j.Keep, want)
+	}
+}
