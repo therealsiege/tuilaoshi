@@ -142,7 +142,9 @@ func (c *Core) Reading(id string) (string, error) {
 		if title, lines, err = c.chapterReading(key); err != nil {
 			return "", err
 		}
-		vocab = journey.StoryGlossary()
+		if vocab, err = c.chapterVocab(); err != nil {
+			return "", err
+		}
 	case "private":
 		eps, err := c.store.PrivateEpisodes()
 		if err != nil {
@@ -251,7 +253,10 @@ func glossLine(text, linePinyin string, known map[string]bool, glossary map[stri
 		if t.Word && n > 0 {
 			switch {
 			case syl != nil && han+n <= len(syl):
-				tok.Pinyin = strings.Join(syl[han:han+n], "")
+				// The gloss keeps its spaces (Huāguǒ Shān) where both spell the same.
+				if as := strings.Join(syl[han:han+n], ""); !strings.EqualFold(as, strings.ReplaceAll(tok.Pinyin, " ", "")) {
+					tok.Pinyin = as
+				}
 			case tok.Pinyin == "":
 				tok.Pinyin = dict.Word(t.Text)
 			}

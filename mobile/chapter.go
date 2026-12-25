@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/therealsiege/tuilaoshi/internal/journey"
+	"github.com/therealsiege/tuilaoshi/internal/model"
 	"github.com/therealsiege/tuilaoshi/internal/road"
 )
 
@@ -216,4 +217,29 @@ func (c *Core) chapterReading(key string) (string, []readingLine, error) {
 		lines = append(lines, l)
 	}
 	return chapterTitle(n), lines, nil
+}
+
+// chapterVocab glosses a chapter's scene: the story's names, and each word
+// a chapter teaches by the card it teaches it with, where the decks hold
+// others for the same character (看 kàn, to look, not kān, to guard).
+func (c *Core) chapterVocab() ([]model.Card, error) {
+	decks, err := c.decks()
+	if err != nil {
+		return nil, err
+	}
+	vocab := journey.StoryGlossary()
+	for n := range journey.AllTribulations() {
+		ch := journey.ChapterAt(n + 1)
+		if ch == nil {
+			continue
+		}
+		for _, w := range ch.Words {
+			for _, cd := range decks[w.Word] {
+				if cd.ID == w.Card {
+					vocab = append(vocab, cd)
+				}
+			}
+		}
+	}
+	return vocab, nil
 }

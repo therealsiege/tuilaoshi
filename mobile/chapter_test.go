@@ -104,6 +104,11 @@ func TestANewPlayerPlaysChapterOne(t *testing.T) {
 	if err := json.Unmarshal([]byte(text), &read); err != nil || len(read.Lines) != 7 {
 		t.Fatalf("scene %s %v", text, err)
 	}
+	// The chapter's own card, not another of the same character, and a name's spaces.
+	glosses := map[string]string{
+		"看":   "kàn to look, to see, to read, to watch; to visit",
+		"花果山": "Huāguǒ Shān Flower-Fruit Mountain (Sun Wukong's home)",
+	}
 	for _, l := range read.Lines {
 		if l.English == "" {
 			t.Errorf("a line without English: %+v", l)
@@ -111,6 +116,9 @@ func TestANewPlayerPlaysChapterOne(t *testing.T) {
 		for _, tok := range l.Tokens {
 			if tok.Word && (tok.Pinyin == "" || tok.English == "") {
 				t.Errorf("%q has no gloss: %+v", tok.Text, tok)
+			}
+			if want := glosses[tok.Text]; want != "" && tok.Pinyin+" "+tok.English != want {
+				t.Errorf("%s is glossed %q, want %q", tok.Text, tok.Pinyin+" "+tok.English, want)
 			}
 		}
 	}
