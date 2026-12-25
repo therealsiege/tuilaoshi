@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -224,5 +226,32 @@ func TestTallScenesFillThePhone(t *testing.T) {
 	}
 	if want := (figure{"殷温娇", "Yin Wenjiao"}); len(j.Keep) != 2 || j.Keep[0] != want {
 		t.Errorf("keep %v, want %v first", j.Keep, want)
+	}
+}
+
+// Every full-screen chapter scene is in the iPhone app's catalogue, and so
+// is everyone in it: as one of the chapters' people, or as a foe's portrait.
+func TestTallScenesAreInTheApp(t *testing.T) {
+	const catalog = "../../ios/App/Assets.xcassets"
+	has := func(set string) bool {
+		pics, err := filepath.Glob(filepath.Join(catalog, set+".imageset", "*.jpg"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = os.Stat(filepath.Join(catalog, set+".imageset", "Contents.json"))
+		return err == nil && len(pics) == 1
+	}
+	for _, s := range testComposer(t).b.Scenes {
+		if !s.Tall {
+			continue
+		}
+		if !has("Chapters/chapter-" + s.ID) {
+			t.Errorf("no Chapters/chapter-%s.imageset", s.ID)
+		}
+		for _, n := range s.Cast {
+			if !has("Chapters/cast-"+n) && !has("Portraits/portrait-"+n) {
+				t.Errorf("scene %s: no picture of %s in the app", s.ID, n)
+			}
+		}
 	}
 }
