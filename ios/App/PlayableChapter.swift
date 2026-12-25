@@ -83,17 +83,26 @@ private struct ChapterPage: UIViewRepresentable {
       const start = document.querySelector('#start'), snd = document.querySelector('#snd');
       if (!start) return;
       const css = 'position:fixed;right:max(12px,env(safe-area-inset-right));z-index:5;display:grid;place-items:center;';
-      const make = (html, label, style, act) => {
+      const make = (parent, html, label, style, act) => {
         const b = document.createElement('button');
         b.className = 'card'; b.innerHTML = html; b.setAttribute('aria-label', label);
-        b.style.cssText = css + style; b.onclick = act; document.body.append(b); return b;
+        b.style.cssText = css + style; b.onclick = act; parent.append(b); return b;
       };
-      const study = make('<span><span class="zh">营地</span> Study</span>', 'Study',
+      const study = make(start, '<span><span class="zh">营地</span> Study</span>', 'Study',
         'top:max(12px,env(safe-area-inset-top));height:52px;padding:0 18px;font-weight:700',
         () => webkit.messageHandlers.chapter.postMessage('leave'));
-      const home = make('<svg viewBox="0 0 28 28" width="28" fill="none" stroke="#3f4a4f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14L14 5l10 9"/><path d="M7 12v11h14V12" fill="#cfe3dd"/></svg>',
+      const home = make(document.body, '<svg viewBox="0 0 28 28" width="28" fill="none" stroke="#3f4a4f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14L14 5l10 9"/><path d="M7 12v11h14V12" fill="#cfe3dd"/></svg>',
         'Back to the title', 'top:calc(max(12px,env(safe-area-inset-top)) + 62px);width:52px;height:52px',
         () => location.reload());
+      // On an upright iPhone the corner belongs to the title, so Study goes
+      // under the two ways to play.
+      const narrow = matchMedia('(max-width:600px)');
+      const place = () => {
+        study.style.position = narrow.matches ? 'static' : 'fixed';
+        study.style.marginTop = narrow.matches ? '12px' : '';
+      };
+      narrow.addEventListener('change', place);
+      place();
       // Only on a change: setting it again would wake the observer forever.
       const hide = (b, on) => { if (b.hidden !== on) b.hidden = on; };
       const show = () => {
