@@ -148,7 +148,7 @@ struct RecordSheet: View {
             Text("Chapter \(line.chapter) is won. You keep the pilgrims' record: write its line.").font(.subheadline)
             Text(line.english).font(.headline)
             Text(line.built.isEmpty ? "…" : line.built + (line.written == true ? "。" : ""))
-                .font(Theme.heading(26))
+                .font(.title.weight(.semibold)) // grows with the text size
                 .foregroundStyle(line.built.isEmpty ? .secondary : .primary)
                 .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
                 .padding(.horizontal, 10)

@@ -154,7 +154,7 @@ struct ReaderView: View {
                 Text(speaker).font(.caption.bold()).foregroundStyle(Theme.slate)
             }
             FlowLayout(spacing: 0, lineSpacing: 6) {
-                ForEach(Array(line.tokens.enumerated()), id: \.offset) { _, tok in
+                ForEach(Array(line.tokens.enumerated()), id: \.offset) { n, tok in
                     VStack(spacing: 0) {
                         if showPinyin {
                             // Pinyin over each word in its tones' colours; a blank over punctuation keeps the row even.
@@ -169,6 +169,7 @@ struct ReaderView: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(tok.word ? .isButton : [])
                     .accessibilityIdentifier(tok.word ? "word" : "")
+                    .layoutValue(key: StaysWithPrevious.self, value: n > 0 && Punctuation.joins(line.tokens[n - 1].text, tok.text))
                 }
             }
             if showEnglish, let en = line.english { Text(en).font(.callout).foregroundStyle(.secondary) }
@@ -239,6 +240,20 @@ struct ReaderView: View {
     }
 }
 
+/// Where a line of Chinese may not break: before a closing mark, or after
+/// an opening one.
+enum Punctuation {
+    private static let opening: Set<Character> = ["“", "‘", "《", "（", "「", "『", "【"]
+    private static let closing: Set<Character> = ["。", "，", "、", "？", "！", "：", "；", "”", "’", "》", "）", "」", "』", "】", "…"]
+
+    static func joins(_ before: String, _ after: String) -> Bool {
+        before.last.map(opening.contains) == true || after.first.map(closing.contains) == true
+    }
+}
+
+/// A child of FlowLayout that never starts a row the one before it isn't on.
+struct StaysWithPrevious: LayoutValueKey { static let defaultValue = false }
+
 /// Lays its children out in rows, wrapping like text.
 struct FlowLayout: Layout {
     var spacing: CGFloat = 4
@@ -266,16 +281,23 @@ struct FlowLayout: Layout {
 
     private func arrange(width: CGFloat, _ subviews: Subviews) -> [Row] {
         var rows = [Row()]
-        for i in subviews.indices {
-            let size = subviews[i].sizeThatFits(.unspecified)
-            if !rows[rows.count - 1].items.isEmpty, rows[rows.count - 1].width + spacing + size.width > width {
-                rows.append(Row())
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        var i = 0
+        while i < sizes.count {
+            var end = i + 1 // the children from i that stay together
+            while end < sizes.count, subviews[end][StaysWithPrevious.self] { end += 1 }
+            let together = sizes[i..<end].map(\.width).reduce(0, +) + spacing * CGFloat(end - i - 1)
+            for j in i..<end {
+                // A group wider than a row still breaks where it must.
+                let needed = j == i && together <= width ? together : sizes[j].width
+                if let last = rows.last, !last.items.isEmpty, last.width + spacing + needed > width { rows.append(Row()) }
+                var row = rows[rows.count - 1]
+                row.width += (row.items.isEmpty ? 0 : spacing) + sizes[j].width
+                row.height = max(row.height, sizes[j].height)
+                row.items.append(j)
+                rows[rows.count - 1] = row
             }
-            var row = rows[rows.count - 1]
-            row.width += (row.items.isEmpty ? 0 : spacing) + size.width
-            row.height = max(row.height, size.height)
-            row.items.append(i)
-            rows[rows.count - 1] = row
+            i = end
         }
         return rows
     }

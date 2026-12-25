@@ -49,4 +49,12 @@ final class ChapterTests: XCTestCase {
         XCTAssertEqual(line.built, "学习")
         XCTAssertNil(line.written)
     }
+
+    func testALineNeverBreaksAtAMark() {
+        XCTAssertTrue(Punctuation.joins("学习", "。”"))
+        XCTAssertTrue(Punctuation.joins("说", "：“"))
+        XCTAssertTrue(Punctuation.joins("：“", "你"))
+        XCTAssertFalse(Punctuation.joins("学生", "听"))
+        XCTAssertFalse(Punctuation.joins("。", "他"))
+    }
 }

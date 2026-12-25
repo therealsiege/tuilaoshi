@@ -97,13 +97,13 @@ struct RoadView: View {
                     // left over the map then takes, down to a strip of it round the pilgrim, so the pad always shows.
                     let cell = max(16, min(geo.size.width / across, (geo.size.height - reserved) / CGFloat(map.height)))
                     VStack(spacing: 10) {
-                        header(map)
+                        header(map).fixedSize(horizontal: false, vertical: true)
                         if let trail { TrailStrip(trail: trail, note: note) { c in Task { await change(c) } }.fixedSize(horizontal: false, vertical: true) }
                         board(map, cell: cell, width: geo.size.width)
                             .frame(minHeight: 60, maxHeight: cell * CGFloat(map.height))
                         bannerView.fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                        pad
+                        Spacer(minLength: 0).layoutPriority(-1) // after the map has what it can use
+                        pad.fixedSize()
                     }
                     .dynamicTypeSize(...DynamicTypeSize.xxxLarge) // larger, the words leave the map no room
                 }
@@ -404,7 +404,7 @@ struct RoadView: View {
             }
             GridRow {
                 padButton("west", "chevron.left", -1, 0)
-                Image(systemName: "figure.walk").foregroundStyle(.secondary).frame(width: 52, height: 44)
+                Image(systemName: "figure.walk").foregroundStyle(.secondary).frame(width: 52, height: 32)
                 padButton("east", "chevron.right", 1, 0)
             }
             GridRow {
@@ -417,7 +417,7 @@ struct RoadView: View {
 
     private func padButton(_ name: String, _ symbol: String, _ dx: Int, _ dy: Int) -> some View {
         Button { walk(dx, dy) } label: {
-            Image(systemName: symbol).font(.title3.bold()).frame(width: 52, height: 44)
+            Image(systemName: symbol).font(.title3.bold()).frame(width: 52, height: 32) // 46 high with its border
         }
         .buttonStyle(.bordered)
         .tint(Theme.jade)
