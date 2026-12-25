@@ -153,8 +153,9 @@ struct ReaderView: View {
             if let speaker = line.speaker, !speaker.isEmpty {
                 Text(speaker).font(.caption.bold()).foregroundStyle(Theme.slate)
             }
+            let pieces = Punctuation.split(line.tokens)
             FlowLayout(spacing: 0, lineSpacing: 6) {
-                ForEach(Array(line.tokens.enumerated()), id: \.offset) { n, tok in
+                ForEach(Array(pieces.enumerated()), id: \.offset) { n, tok in
                     VStack(spacing: 0) {
                         if showPinyin {
                             // Pinyin over each word in its tones' colours; a blank over punctuation keeps the row even.
@@ -169,7 +170,7 @@ struct ReaderView: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(tok.word ? .isButton : [])
                     .accessibilityIdentifier(tok.word ? "word" : "")
-                    .layoutValue(key: StaysWithPrevious.self, value: n > 0 && Punctuation.joins(line.tokens[n - 1].text, tok.text))
+                    .layoutValue(key: StaysWithPrevious.self, value: n > 0 && Punctuation.joins(pieces[n - 1].text, tok.text))
                 }
             }
             if showEnglish, let en = line.english { Text(en).font(.callout).foregroundStyle(.secondary) }
@@ -246,6 +247,14 @@ enum Punctuation {
     private static let opening: Set<Character> = ["“", "‘", "《", "（", "「", "『", "【"]
     private static let closing: Set<Character> = ["。", "，", "、", "？", "！", "：", "；", "”", "’", "》", "）", "」", "』", "】", "…"]
 
+    /// Marks that close and then open (：“) as two, so a row can break between them.
+    static func split(_ tokens: [Reading.Token]) -> [Reading.Token] {
+        tokens.flatMap { t -> [Reading.Token] in
+            guard !t.word, let at = t.text.firstIndex(where: opening.contains), at > t.text.startIndex else { return [t] }
+            return [t.text[..<at], t.text[at...]].map { .init(text: String($0), word: false, pinyin: nil, english: nil, inDeck: nil) }
+        }
+    }
+
     static func joins(_ before: String, _ after: String) -> Bool {
         before.last.map(opening.contains) == true || after.first.map(closing.contains) == true
     }
@@ -280,6 +289,7 @@ struct FlowLayout: Layout {
     private struct Row { var items: [Int] = []; var width: CGFloat = 0; var height: CGFloat = 0 }
 
     private func arrange(width: CGFloat, _ subviews: Subviews) -> [Row] {
+        let width = width + 0.01 // widths summed in another order differ by a hair; a row laid out at its own width must not break
         var rows = [Row()]
         let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
         var i = 0

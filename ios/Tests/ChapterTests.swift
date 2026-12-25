@@ -54,6 +54,9 @@ final class ChapterTests: XCTestCase {
         XCTAssertTrue(Punctuation.joins("学习", "。”"))
         XCTAssertTrue(Punctuation.joins("说", "：“"))
         XCTAssertTrue(Punctuation.joins("：“", "你"))
+        XCTAssertFalse(Punctuation.joins("：", "“"), "a row may start with the opening quote")
+        let marks = Reading.Token(text: "：“", word: false, pinyin: nil, english: nil, inDeck: nil)
+        XCTAssertEqual(Punctuation.split([marks]).map(\.text), ["：", "“"])
         XCTAssertFalse(Punctuation.joins("学生", "听"))
         XCTAssertFalse(Punctuation.joins("。", "他"))
     }
