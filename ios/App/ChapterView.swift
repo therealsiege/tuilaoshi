@@ -62,21 +62,25 @@ struct ChapterStrip: View {
     var body: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(chapter.title).font(.subheadline.bold()).lineLimit(2)
+                Text(chapter.line.map { "Chapter \($0.chapter) is won" } ?? chapter.title).font(.subheadline.bold())
                 if let w = chapter.words {
                     Text(progress(w)).font(.caption).foregroundStyle(.secondary)
                         .accessibilityIdentifier("chapter.words")
                 }
             }
             Spacer(minLength: 0)
-            if let line = chapter.line {
-                Button("Write the record") { write(line) }
-                    .accessibilityIdentifier("chapter.write")
-            } else if chapter.toRead != nil {
-                Button("Read") { read() }
-                    .accessibilityLabel("Read the chapter")
-                    .accessibilityIdentifier("chapter.read")
+            Group {
+                if let line = chapter.line {
+                    Button("Write") { write(line) }
+                        .accessibilityLabel("Write its line of the record")
+                        .accessibilityIdentifier("chapter.write")
+                } else if chapter.toRead != nil {
+                    Button("Read") { read() }
+                        .accessibilityLabel("Read the chapter")
+                        .accessibilityIdentifier("chapter.read")
+                }
             }
+            .fixedSize() // the words beside it wrap instead
         }
         .buttonStyle(.borderedProminent).tint(Theme.jade)
         .padding(12)
@@ -156,10 +160,11 @@ struct RecordSheet: View {
                     .buttonStyle(.borderedProminent).tint(Theme.jade)
                     .accessibilityIdentifier("record.done")
             } else {
-                tiles
+                // Over the tiles, where a wrong order is seen at any text size.
                 if let n = line.note, !n.isEmpty {
                     Text(n).font(.subheadline).foregroundStyle(Theme.cinnabar).accessibilityIdentifier("record.note")
                 }
+                tiles
                 HStack {
                     Button("Undo") { Task { await place(nil) } }.disabled(line.built.isEmpty)
                         .accessibilityIdentifier("record.undo")

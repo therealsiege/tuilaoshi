@@ -24,7 +24,7 @@ next_review: 2026-11-11
 
 ## Example Sentences
 
-- 老师勉励学生努力学习。(Lǎoshī miǎnlì xuéshēng nǔlì xuéxí.) — The teacher encourages students to study hard.
+- 老师勉励学生努力学习。(Lǎoshī miǎnlì xuésheng nǔlì xuéxí.) — The teacher encourages students to study hard.
 
 ## Notes
 

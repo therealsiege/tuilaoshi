@@ -24,7 +24,7 @@ next_review: 2026-11-11
 
 ## Example Sentences
 
-- 老师指导学生做实验。(Lǎoshī zhǐdǎo xuéshēng zuò shíyàn.) — The teacher guides students in doing experiments.
+- 老师指导学生做实验。(Lǎoshī zhǐdǎo xuésheng zuò shíyàn.) — The teacher guides students in doing experiments.
 
 ## Notes
 

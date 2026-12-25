@@ -93,17 +93,19 @@ struct RoadView: View {
         Group {
             if let map {
                 GeometryReader { geo in
-                    // As wide as across cells, and short enough on a small phone to leave the rest room.
+                    // As wide as across cells, and short enough on a small phone to leave the rest room. What is
+                    // left over the map then takes, down to a strip of it round the pilgrim, so the pad always shows.
                     let cell = max(16, min(geo.size.width / across, (geo.size.height - reserved) / CGFloat(map.height)))
                     VStack(spacing: 10) {
                         header(map)
-                        if let trail { TrailStrip(trail: trail, note: note) { c in Task { await change(c) } } }
+                        if let trail { TrailStrip(trail: trail, note: note) { c in Task { await change(c) } }.fixedSize(horizontal: false, vertical: true) }
                         board(map, cell: cell, width: geo.size.width)
-                            .frame(height: cell * CGFloat(map.height))
-                        bannerView
+                            .frame(minHeight: 60, maxHeight: cell * CGFloat(map.height))
+                        bannerView.fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                         pad
                     }
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge) // larger, the words leave the map no room
                 }
                 .padding(.vertical)
                 .background(alignment: .top) { vista(map) }
@@ -153,7 +155,7 @@ struct RoadView: View {
     }
 
     /// Height kept for the header, the trail, the banner and the pad.
-    private let reserved: CGFloat = 330
+    private let reserved: CGFloat = 410
 
     private func load() async {
         do {
@@ -271,7 +273,7 @@ struct RoadView: View {
     /// The region drawn by SpriteKit, the camera on the pilgrim.
     private func board(_ map: RoadMap, cell: CGFloat, width: CGFloat) -> some View {
         SpriteView(scene: scene, options: [.allowsTransparency])
-            .frame(width: width, height: CGFloat(map.height) * cell)
+            .frame(width: width)
             .onChange(of: Board(map: map, cell: cell, pos: pos), initial: true) { _, b in
                 scene.onStep = { walk($0, $1) }
                 scene.show(b.map, cell: b.cell, pos: b.pos)

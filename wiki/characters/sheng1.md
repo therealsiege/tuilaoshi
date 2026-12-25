@@ -19,7 +19,7 @@ next_review: 2026-11-09
 
 ## Compounds
 
-- 学生 (xuéshēng) — student
+- 学生 (xuésheng) — student
 - 生日 (shēngrì) — birthday
 - 生活 (shēnghuó) — life, livelihood
 - 先生 (xiānshēng) — Mr., sir, teacher

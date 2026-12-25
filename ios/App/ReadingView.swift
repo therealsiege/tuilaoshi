@@ -100,6 +100,7 @@ struct ReaderView: View {
     @Environment(Engine.self) private var engine
     @State private var reading: Reading?
     @State private var selected: (line: Int, token: Reading.Token)?
+    @ScaledMetric(relativeTo: .title2) private var wordSize: CGFloat = 24
     @State private var showEnglish = false
     @State private var showPinyin = false
     @State private var clips = ClipPlayer()
@@ -159,8 +160,9 @@ struct ReaderView: View {
                             // Pinyin over each word in its tones' colours; a blank over punctuation keeps the row even.
                             if tok.word, let p = tok.pinyin { Pinyin.coloured(p).font(.caption) } else { Text(" ").font(.caption) }
                         }
-                        Text(tok.text).font(.system(size: 24))
+                        Text(tok.text).font(.system(size: wordSize))
                     }
+                    .padding(.horizontal, showPinyin && tok.word ? 3 : 0) // or one word's pinyin runs into the next
                     .background(highlight(i, tok), in: .rect(cornerRadius: 4))
                     .foregroundStyle(marked.contains(tok.text) ? Theme.cinnabar : .primary)
                     .onTapGesture { if tok.word { selected = (i, tok); status = "" } }
@@ -186,16 +188,14 @@ struct ReaderView: View {
                 Spacer()
                 Button { hear(line) } label: { Image(systemName: "speaker.wave.2") }
                     .accessibilityLabel("Read the line aloud")
-                NavigationLink(value: LookupQuery(text: tok.text)) { Text("More") }
+                NavigationLink(value: LookupQuery(text: tok.text)) { Text("More").fixedSize() }
                     .accessibilityIdentifier("gloss.more")
             }
             Text(tok.english ?? "Not in your decks or this text's word list yet.")
                 .foregroundStyle(tok.english == nil ? .secondary : .primary)
-            HStack {
-                Button("I didn't know it") { Task { await mark(tok) } }
-                    .disabled(tok.inDeck != true || marked.contains(tok.text))
-                Button("Sentence card") { Task { await keep(tok, line) } }
-                    .disabled(tok.english == nil)
+            ViewThatFits(in: .horizontal) {
+                HStack { glossButtons(tok, line) }.fixedSize()
+                VStack(alignment: .leading) { glossButtons(tok, line) }
             }
             .buttonStyle(.bordered)
             if !status.isEmpty { Text(status).font(.footnote).foregroundStyle(.secondary) }
@@ -203,6 +203,14 @@ struct ReaderView: View {
         .padding()
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.background.secondary)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1) // larger, it covers the text it glosses
+    }
+
+    @ViewBuilder private func glossButtons(_ tok: Reading.Token, _ line: Reading.Line) -> some View {
+        Button("I didn't know it") { Task { await mark(tok) } }
+            .disabled(tok.inDeck != true || marked.contains(tok.text))
+        Button("Sentence card") { Task { await keep(tok, line) } }
+            .disabled(tok.english == nil)
     }
 
     /// The line from the text's own recording when it has one, else read aloud.

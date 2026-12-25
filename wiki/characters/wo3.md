@@ -26,7 +26,7 @@ next_review: 2026-11-09
 
 ## Example Sentences
 
-- 我是学生。(Wǒ shì xuéshēng.) — I am a student.
+- 我是学生。(Wǒ shì xuésheng.) — I am a student.
 - 我很喜欢中国菜。(Wǒ hěn xǐhuān Zhōngguó cài.) — I really like Chinese food.
 - 请告诉我。(Qǐng gàosù wǒ.) — Please tell me.
 

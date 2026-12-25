@@ -41,7 +41,11 @@ type chapterState struct {
 	Line    *chapterLine  `json:"line,omitempty"`    // a chapter won whose line isn't written yet
 }
 
-func chapterTitle(n int, title string) string { return fmt.Sprintf("第%d难 %s", n, title) }
+// chapterTitle names a chapter as the road and its battle do.
+func chapterTitle(n int) string {
+	t := journey.TribulationAt(n)
+	return fmt.Sprintf("第%d难 %s %s", n, t.Name, t.English)
+}
 
 // Chapter is the chapter the journey stands at, as JSON: its scene and
 // whether it is still to read (see MarkChapterRead), how many of the words
@@ -58,7 +62,7 @@ func (c *Core) Chapter() (string, error) {
 		return "null", nil
 	}
 	n := w.Stage.Number
-	out := chapterState{Number: n, Title: chapterTitle(n, w.Stage.Name+" "+w.Stage.English)}
+	out := chapterState{Number: n, Title: chapterTitle(n)}
 	if ch := journey.ChapterAt(n); ch != nil {
 		out.Opening = ch.Opening
 	}
@@ -67,7 +71,7 @@ func (c *Core) Chapter() (string, error) {
 		if err != nil {
 			return "", err
 		}
-		out.Title, out.Scene, out.Unread = chapterTitle(n, sc.Title), chapterID(n), !seen
+		out.Scene, out.Unread = chapterID(n), !seen
 	}
 	// Won early, a chapter's words are still the ones to learn.
 	for _, at := range []int{n - 1, n} {
@@ -161,7 +165,7 @@ func (c *Core) chapterReadings() ([]readingItem, error) {
 	var out []readingItem
 	for n := 1; n <= len(journey.AllTribulations()); n++ {
 		if sc := journey.SceneFor(n); sc != nil && reached(w, n) {
-			out = append(out, readingItem{ID: chapterID(n), Title: chapterTitle(n, sc.Title), Tag: "chapter"})
+			out = append(out, readingItem{ID: chapterID(n), Title: chapterTitle(n), Tag: "chapter"})
 		}
 	}
 	return out, nil
@@ -211,5 +215,5 @@ func (c *Core) chapterReading(key string) (string, []readingLine, error) {
 		}
 		lines = append(lines, l)
 	}
-	return chapterTitle(n, sc.Title), lines, nil
+	return chapterTitle(n), lines, nil
 }

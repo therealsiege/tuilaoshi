@@ -19,7 +19,7 @@ next_review: 2026-11-09
 
 ## Compounds
 
-- 学生 (xuéshēng) — student
+- 学生 (xuésheng) — student
 - 学校 (xuéxiào) — school
 - 学习 (xuéxí) — to study, to learn
 - 大学 (dàxué) — university

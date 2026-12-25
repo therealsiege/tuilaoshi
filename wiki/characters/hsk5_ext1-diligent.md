@@ -24,7 +24,7 @@ next_review: 2026-11-11
 
 ## Example Sentences
 
-- 他是个勤奋的学生。(Tā shì gè qínfèn de xuéshēng.) — He is a diligent student.
+- 他是个勤奋的学生。(Tā shì gè qínfèn de xuésheng.) — He is a diligent student.
 
 ## Notes
 

@@ -20,7 +20,7 @@ next_review: 2026-11-09
 
 ## Example Sentences
 
-- 我是学生。(Wǒ shì xuéshēng.) — I am a student.
+- 我是学生。(Wǒ shì xuésheng.) — I am a student.
 - 她是老师。(Tā shì lǎoshī.) — She is a teacher.
 - 这是我的书。(Zhè shì wǒ de shū.) — This is my book.
 
