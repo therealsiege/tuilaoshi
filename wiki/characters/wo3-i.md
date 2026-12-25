@@ -23,7 +23,7 @@ next_review: 2026-11-11
 
 ## Example Sentences
 
-- 我是学生。(Wǒ shì xuéshēng.) — I am a student.
+- 我是学生。(Wǒ shì xuésheng.) — I am a student.
 
 ## Notes
 

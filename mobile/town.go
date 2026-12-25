@@ -72,7 +72,7 @@ func (c *Core) currentStage() (int, error) {
 
 // ReachStage records tribulations 1 to n-1 cleared today, and enough
 // characters known to open tribulation n (wiki.Store.MarkKnown), so the
-// journey stands at it. It is for the app's UI tests, which launch with
+// journey stands at it, its scene read and the record written up to it. It is for the app's UI tests, which launch with
 // -fresh-progress -reach-stage N and need a town or a tribulation a new
 // pilgrim hasn't reached.
 func (c *Core) ReachStage(n int) error {
@@ -98,8 +98,13 @@ func (c *Core) ReachStage(n int) error {
 		if err := c.store.RecordStageCleared(i, time.Now()); err != nil {
 			return err
 		}
+		if ch := journey.ChapterAt(i); ch != nil {
+			if err := c.store.WriteRecord(i, ch.Record.Text()); err != nil {
+				return err
+			}
+		}
 	}
-	return nil
+	return c.store.MarkSceneSeen(n) // the tribulation fights at once
 }
 
 func marshal(v any) (string, error) {

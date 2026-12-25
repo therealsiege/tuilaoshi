@@ -200,7 +200,7 @@ func TestCalculateProgress(t *testing.T) {
 		wantPct       float64
 	}{
 		// Each tribulation's own place (content/tribulations.yaml).
-		{1, 0, "灵山", 0},
+		{1, 0, "花果山", 0},
 		{10, 9, "观音禅院", 9.0 / 81 * 100},
 		{50, 49, "火焰山", 49.0 / 81 * 100},
 		{81, 81, "长安", 100},
@@ -245,10 +245,10 @@ func TestStagesOpenByMasteryAndClearByWinning(t *testing.T) {
 
 func TestEarlyStagesCountLearnedLaterMastered(t *testing.T) {
 	last := content.Progression.LearningUntil
-	early, late := Stages(Counts{}, nil)[1], Stages(Counts{}, nil)[last]
+	early, late := Stages(Counts{}, nil)[2], Stages(Counts{}, nil)[last]
 	learner := Counts{Learned: late.Unlock, Mastered: 0}
-	if s := Stages(learner, clearedThrough(1)); s[1].Status != StageOpen {
-		t.Errorf("stage 2 with %d learned characters is %v, want open", early.Unlock, s[1].Status)
+	if s := Stages(learner, clearedThrough(2)); s[2].Status != StageOpen {
+		t.Errorf("stage 3 with %d learned characters is %v, want open", early.Unlock, s[2].Status)
 	}
 	if s := Stages(learner, clearedThrough(last)); s[last].Status != StageLocked {
 		t.Errorf("stage %d opened on learned characters; it counts mastered ones", last+1)

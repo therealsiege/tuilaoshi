@@ -7,3 +7,6 @@ learning_interval: 2  # review interval (days) at which a character counts as le
 # open along the road: episode n at tribulation 1 + (n-1) * episode_step,
 # rounded down. The 98 series' 52 episodes spread over the 81 tribulations.
 episode_step: 1.5
+# Where a chapter lists its words (chapters.yaml), the next chapter opens
+# once this share of them, in percent, is learned (learning_interval).
+chapter_share: 80

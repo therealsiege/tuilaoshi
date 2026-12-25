@@ -29,7 +29,7 @@ next_review: 2026-11-09
 
 - 我是美国人。(Wǒ shì Měiguó rén.) — I am American.
 - 这是什么？(Zhè shì shénme?) — What is this?
-- 他不是老师，他是学生。(Tā bú shì lǎoshī, tā shì xuéshēng.) — He is not a teacher; he is a student.
+- 他不是老师，他是学生。(Tā bú shì lǎoshī, tā shì xuésheng.) — He is not a teacher; he is a student.
 
 ## Notes
 

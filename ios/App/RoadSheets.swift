@@ -89,12 +89,16 @@ enum RoadSheet: Identifiable, Equatable {
     case event(RoadEvent)
     case plot(RoadPlot)
     case gate(RoadGate)
+    case scene(Chapter, ReadingItem, fight: Bool) // a chapter to read, before its battle or on its own
+    case line(RecordLine)
 
     var id: String {
         switch self {
         case .event(let e): "event-\(e.id)"
         case .plot(let p): "plot-\(p.night)"
         case .gate(let g): "gate-\(g.region)"
+        case .scene(_, let item, _): item.id
+        case .line(let l): "line-\(l.chapter)"
         }
     }
 }
@@ -152,7 +156,7 @@ struct TrailStrip: View {
 
 /// A sheet's frame: a scrolling column of its content and, at the foot,
 /// the button to walk on once met.
-private struct SheetFrame<Content: View>: View {
+struct SheetFrame<Content: View>: View {
     let title: String
     @ViewBuilder let content: Content
 

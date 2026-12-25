@@ -15,6 +15,7 @@ func TestScenesAreCompleteAndSpokenByPartyMembers(t *testing.T) {
 	for _, c := range content.Companions {
 		joined[c.Name] = c.Stage
 	}
+	joined["孙悟空"] = 1 // chapters 1 to 4 tell his own story, from before the road
 	for _, sc := range content.Story.Scenes {
 		if TribulationAt(sc.Stage) == nil {
 			t.Errorf("scene %q is for stage %d, which doesn't exist", sc.Title, sc.Stage)

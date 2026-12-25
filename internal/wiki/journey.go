@@ -53,6 +53,7 @@ type journeyRecord struct {
 	Errands      map[string]string   `yaml:"errands,omitempty"`       // town id -> the day its errand was taken
 	Deeds        []Deed              `yaml:"deeds,omitempty"`         // errands done and sacks haggled, for the gazette
 	GrammarGates []string            `yaml:"grammar_gates,omitempty"` // regions whose grammar gate (语法关) is passed
+	Record       map[int]string      `yaml:"record,omitempty"`        // the scribe's record: chapter -> the line written
 }
 
 // journeyDoc names the save of the journey being played (see progress.go).

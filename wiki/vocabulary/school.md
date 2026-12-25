@@ -21,7 +21,7 @@ tags: [HSK1, school]
 | 图书馆 | túshūguǎn | library | 我喜欢在图书馆学习。 |
 | 老师 | lǎoshī | teacher | 王老师教我们中文。 |
 | 同学 | tóngxué | classmate | 我和同学一起吃午饭。 |
-| 学生 | xuéshēng | student | 这个学校有两千个学生。 |
+| 学生 | xuésheng | student | 这个学校有两千个学生。 |
 
 ## Example Sentences
 

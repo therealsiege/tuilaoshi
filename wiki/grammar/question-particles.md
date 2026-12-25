@@ -26,7 +26,7 @@ Neither 吗 nor 呢 carries lexical tone in connected speech — both are neutra
 
 ## Example Sentences
 
-- 你是学生吗？(Nǐ shì xuéshēng ma?) — Are you a student?
+- 你是学生吗？(Nǐ shì xuésheng ma?) — Are you a student?
 - 你好吗？(Nǐ hǎo ma?) — How are you? (literally: Are you well?)
 - 他是中国人吗？(Tā shì Zhōngguó rén ma?) — Is he Chinese?
 - 我很好，你呢？(Wǒ hěn hǎo, nǐ ne?) — I'm fine, and you?
@@ -35,17 +35,17 @@ Neither 吗 nor 呢 carries lexical tone in connected speech — both are neutra
 ## Negation
 
 吗 questions are negated in the answer, not in the question itself:
-- Q: 你是学生吗？(Nǐ shì xuéshēng ma?) — Are you a student?
-- A: 不是，我不是学生。(Bú shì, wǒ bú shì xuéshēng.) — No, I'm not a student.
+- Q: 你是学生吗？(Nǐ shì xuésheng ma?) — Are you a student?
+- A: 不是，我不是学生。(Bú shì, wǒ bú shì xuésheng.) — No, I'm not a student.
 
 Do not combine 吗 with negative statements to ask questions — use affirmative-negative (A-not-A) form instead:
-- 你是不是学生？(Nǐ shì bu shì xuéshēng?) — Are you a student (or not)?
+- 你是不是学生？(Nǐ shì bu shì xuésheng?) — Are you a student (or not)?
 
 ## Common Errors
 
 - Adding 吗 to a question that already has a question word: ✗ 你去哪里吗？ ✓ 你去哪里？(Nǐ qù nǎlǐ?) — Where are you going?
 - Using 呢 without established context: ✗ 呢？(out of the blue) ✓ 我去图书馆，你呢？(Wǒ qù túshūguǎn, nǐ ne?) — I'm going to the library, and you?
-- Combining 吗 with A-not-A form: ✗ 你是不是学生吗？ ✓ 你是不是学生？(Nǐ shì bu shì xuéshēng?)
+- Combining 吗 with A-not-A form: ✗ 你是不是学生吗？ ✓ 你是不是学生？(Nǐ shì bu shì xuésheng?)
 
 ## Related Patterns
 

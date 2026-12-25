@@ -105,6 +105,7 @@ func IsMastered(p model.Page) bool {
 // (answered correctly at least once) and those mastered.
 type Counts struct {
 	Learned, Mastered int
+	Words             [chapters]int // each chapter's own words learned (chapters.yaml), chapter 1 first
 }
 
 // CountProgress counts the character pages being learned and mastered.
@@ -115,6 +116,7 @@ func CountProgress(pages []model.Page) Counts {
 			c.Learned++
 		}
 	}
+	countWords(&c, pages)
 	return c
 }
 
@@ -396,6 +398,13 @@ func buildQuests(counts Counts, streak, reviewedToday int, nextBoss *Boss) []Que
 
 // NeedText says what a locked stage still needs, e.g. "learn 6 more characters".
 func NeedText(s Stage, c Counts) string {
+	if ch := opener(s.Number); ch != nil {
+		n := ch.short(c)
+		if n == 1 {
+			return fmt.Sprintf("learn 1 more word of chapter %d", ch.Number)
+		}
+		return fmt.Sprintf("learn %d more words of chapter %d", n, ch.Number)
+	}
 	verb := "master"
 	if CountsLearning(s.Number) {
 		verb = "learn"
@@ -410,6 +419,9 @@ func NeedText(s Stage, c Counts) string {
 // HowToOpen says what moves a sealed stage's count: a character is learned
 // when a review moves it to a 2-day interval, mastered at 7 days.
 func HowToOpen(s Stage) string {
+	if opener(s.Number) != nil {
+		return "Review due words at camp (c, then r): a word counts as learned once right answers move it to 2+ days."
+	}
 	if CountsLearning(s.Number) {
 		return "Review due words at camp (c, then r): a character counts as learned once a right answer moves it to 2+ days."
 	}

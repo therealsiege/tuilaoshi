@@ -23,7 +23,7 @@ next_review: 2026-11-11
 
 ## Example Sentences
 
-- 好学生能举一反三。(Hǎo xuéshēng néng jǔ yī fǎn sān.) — Good students can learn by analogy.
+- 好学生能举一反三。(Hǎo xuésheng néng jǔ yī fǎn sān.) — Good students can learn by analogy.
 
 ## Notes
 

@@ -96,9 +96,11 @@ struct ReadingListView: View {
 /// or keep it with its sentence as a card.
 struct ReaderView: View {
     let item: ReadingItem
+    var intro: String? // told in English before the text
     @Environment(Engine.self) private var engine
     @State private var reading: Reading?
     @State private var selected: (line: Int, token: Reading.Token)?
+    @ScaledMetric(relativeTo: .title2) private var wordSize: CGFloat = 24
     @State private var showEnglish = false
     @State private var showPinyin = false
     @State private var clips = ClipPlayer()
@@ -110,6 +112,7 @@ struct ReaderView: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
+                    if let intro { Text(intro).font(.callout).foregroundStyle(.secondary) }
                     if let reading {
                         ForEach(reading.lines.indices, id: \.self) { i in line(i, reading.lines[i]) }
                     } else if let error {
@@ -150,21 +153,24 @@ struct ReaderView: View {
             if let speaker = line.speaker, !speaker.isEmpty {
                 Text(speaker).font(.caption.bold()).foregroundStyle(Theme.slate)
             }
+            let pieces = Punctuation.split(line.tokens)
             FlowLayout(spacing: 0, lineSpacing: 6) {
-                ForEach(Array(line.tokens.enumerated()), id: \.offset) { _, tok in
+                ForEach(Array(pieces.enumerated()), id: \.offset) { n, tok in
                     VStack(spacing: 0) {
                         if showPinyin {
                             // Pinyin over each word in its tones' colours; a blank over punctuation keeps the row even.
                             if tok.word, let p = tok.pinyin { Pinyin.coloured(p).font(.caption) } else { Text(" ").font(.caption) }
                         }
-                        Text(tok.text).font(.system(size: 24))
+                        Text(tok.text).font(.system(size: wordSize))
                     }
+                    .padding(.horizontal, showPinyin && tok.word ? 3 : 0) // or one word's pinyin runs into the next
                     .background(highlight(i, tok), in: .rect(cornerRadius: 4))
                     .foregroundStyle(marked.contains(tok.text) ? Theme.cinnabar : .primary)
                     .onTapGesture { if tok.word { selected = (i, tok); status = "" } }
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(tok.word ? .isButton : [])
                     .accessibilityIdentifier(tok.word ? "word" : "")
+                    .layoutValue(key: StaysWithPrevious.self, value: n > 0 && Punctuation.joins(pieces[n - 1].text, tok.text))
                 }
             }
             if showEnglish, let en = line.english { Text(en).font(.callout).foregroundStyle(.secondary) }
@@ -184,16 +190,14 @@ struct ReaderView: View {
                 Spacer()
                 Button { hear(line) } label: { Image(systemName: "speaker.wave.2") }
                     .accessibilityLabel("Read the line aloud")
-                NavigationLink(value: LookupQuery(text: tok.text)) { Text("More") }
+                NavigationLink(value: LookupQuery(text: tok.text)) { Text("More").fixedSize() }
                     .accessibilityIdentifier("gloss.more")
             }
             Text(tok.english ?? "Not in your decks or this text's word list yet.")
                 .foregroundStyle(tok.english == nil ? .secondary : .primary)
-            HStack {
-                Button("I didn't know it") { Task { await mark(tok) } }
-                    .disabled(tok.inDeck != true || marked.contains(tok.text))
-                Button("Sentence card") { Task { await keep(tok, line) } }
-                    .disabled(tok.english == nil)
+            ViewThatFits(in: .horizontal) {
+                HStack { glossButtons(tok, line) }.fixedSize()
+                VStack(alignment: .leading) { glossButtons(tok, line) }
             }
             .buttonStyle(.bordered)
             if !status.isEmpty { Text(status).font(.footnote).foregroundStyle(.secondary) }
@@ -201,6 +205,14 @@ struct ReaderView: View {
         .padding()
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.background.secondary)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1) // larger, it covers the text it glosses
+    }
+
+    @ViewBuilder private func glossButtons(_ tok: Reading.Token, _ line: Reading.Line) -> some View {
+        Button("I didn't know it") { Task { await mark(tok) } }
+            .disabled(tok.inDeck != true || marked.contains(tok.text))
+        Button("Sentence card") { Task { await keep(tok, line) } }
+            .disabled(tok.english == nil)
     }
 
     /// The line from the text's own recording when it has one, else read aloud.
@@ -229,6 +241,28 @@ struct ReaderView: View {
     }
 }
 
+/// Where a line of Chinese may not break: before a closing mark, or after
+/// an opening one.
+enum Punctuation {
+    private static let opening: Set<Character> = ["“", "‘", "《", "（", "「", "『", "【"]
+    private static let closing: Set<Character> = ["。", "，", "、", "？", "！", "：", "；", "”", "’", "》", "）", "」", "』", "】", "…"]
+
+    /// Marks that close and then open (：“) as two, so a row can break between them.
+    static func split(_ tokens: [Reading.Token]) -> [Reading.Token] {
+        tokens.flatMap { t -> [Reading.Token] in
+            guard !t.word, let at = t.text.firstIndex(where: opening.contains), at > t.text.startIndex else { return [t] }
+            return [t.text[..<at], t.text[at...]].map { .init(text: String($0), word: false, pinyin: nil, english: nil, inDeck: nil) }
+        }
+    }
+
+    static func joins(_ before: String, _ after: String) -> Bool {
+        before.last.map(opening.contains) == true || after.first.map(closing.contains) == true
+    }
+}
+
+/// A child of FlowLayout that never starts a row the one before it isn't on.
+struct StaysWithPrevious: LayoutValueKey { static let defaultValue = false }
+
 /// Lays its children out in rows, wrapping like text.
 struct FlowLayout: Layout {
     var spacing: CGFloat = 4
@@ -255,17 +289,25 @@ struct FlowLayout: Layout {
     private struct Row { var items: [Int] = []; var width: CGFloat = 0; var height: CGFloat = 0 }
 
     private func arrange(width: CGFloat, _ subviews: Subviews) -> [Row] {
+        let width = width + 0.01 // widths summed in another order differ by a hair; a row laid out at its own width must not break
         var rows = [Row()]
-        for i in subviews.indices {
-            let size = subviews[i].sizeThatFits(.unspecified)
-            if !rows[rows.count - 1].items.isEmpty, rows[rows.count - 1].width + spacing + size.width > width {
-                rows.append(Row())
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        var i = 0
+        while i < sizes.count {
+            var end = i + 1 // the children from i that stay together
+            while end < sizes.count, subviews[end][StaysWithPrevious.self] { end += 1 }
+            let together = sizes[i..<end].map(\.width).reduce(0, +) + spacing * CGFloat(end - i - 1)
+            for j in i..<end {
+                // A group wider than a row still breaks where it must.
+                let needed = j == i && together <= width ? together : sizes[j].width
+                if let last = rows.last, !last.items.isEmpty, last.width + spacing + needed > width { rows.append(Row()) }
+                var row = rows[rows.count - 1]
+                row.width += (row.items.isEmpty ? 0 : spacing) + sizes[j].width
+                row.height = max(row.height, sizes[j].height)
+                row.items.append(j)
+                rows[rows.count - 1] = row
             }
-            var row = rows[rows.count - 1]
-            row.width += (row.items.isEmpty ? 0 : spacing) + size.width
-            row.height = max(row.height, size.height)
-            row.items.append(i)
-            rows[rows.count - 1] = row
+            i = end
         }
         return rows
     }

@@ -179,6 +179,7 @@ func mergeJourney(a, b journeyRecord, bNewer bool) journeyRecord {
 
 	out.Cleared = mergeKeys(a.Cleared, b.Cleared, minDay)
 	out.Seen = unionSet(a.Seen, b.Seen)
+	out.Record = mergeKeys(a.Record, b.Record, maxOf[string])
 	out.Owned = unionSet(a.Owned, b.Owned)
 	out.Defeated = unionSet(a.Defeated, b.Defeated)
 	out.Claimed = unionSet(a.Claimed, b.Claimed)

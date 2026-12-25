@@ -3,57 +3,75 @@
 # Names and story words not in the decks go in the glossary at the end.
 scenes:
   - stage: 1
-    title: 金蝉遭贬 The Golden Cicada Falls
+    title: 猴王出世 The Monkey King Is Born
     text:
-      - 很久很久以前，灵山上有一位佛祖。
-      - 佛祖讲经的时候，他的徒弟金蝉子没有好好听。
-      - 佛祖很不高兴，把金蝉子送到了人间。
-      - 金蝉子要在人间学习很多年，才能回来。
-    english: Long, long ago, a Buddha lived on Spirit Mountain. While the Buddha taught the scriptures, his disciple Golden Cicada did not listen well. The Buddha was displeased and sent Golden Cicada down to the human world, where he must learn for many years before he can return.
-    speaker: 唐僧
-    line: 这是我的第一难。
-    line_english: This is my first tribulation.
+      - 这是花果山。山上有一个大石头。
+      - 看，石头开了！
+      - 一个小猴子说：“你好！”
+      - 山上有很多猴子。一个猴子说：“看，水！”
+      - 小猴子说：“我进！”
+      - 他说：“这是一个家！很大，很好！”
+    text_pinyin:
+      - Zhè shì Huāguǒ Shān. Shān shàng yǒu yī gè dà shítou.
+      - Kàn, shítou kāi le!
+      - "Yī gè xiǎo hóuzi shuō: “Nǐ hǎo!”"
+      - "Shān shàng yǒu hěn duō hóuzi. Yī gè hóuzi shuō: “Kàn, shuǐ!”"
+      - "Xiǎo hóuzi shuō: “Wǒ jìn!”"
+      - "Tā shuō: “Zhè shì yī gè jiā! Hěn dà, hěn hǎo!”"
+    text_english:
+      - This is Flower-Fruit Mountain. On the mountain there is a big stone.
+      - Look, the stone has opened!
+      - "A little monkey says: “Hello!”"
+      - "There are many monkeys on the mountain. One monkey says: “Look, water!”"
+      - "The little monkey says: “I'll go in!”"
+      - "He says: “This is a home! It's big, and it's good!”"
+    english: This is Flower-Fruit Mountain. On the mountain there is a big stone. Look, the stone has opened! Out comes a little monkey, who says hello. There are many monkeys on the mountain. One of them sees a waterfall. "I'll go in!" says the little monkey. Behind the water he finds a home, big and good.
+    speaker: 孙悟空
+    line: 你好！我是美猴王。
+    line_english: Hello! I am the Monkey King.
   - stage: 2
-    title: 出胎几杀 Nearly Killed at Birth
+    title: 龙宫取宝 The Dragon King's Treasure
     text:
-      - 金蝉子在人间出生了，他叫陈玄奘。
-      - 他还没出生，坏人就杀了他的爸爸。
-      - 坏人还想杀这个孩子。
-      - 他的妈妈非常害怕，可是她一定要保护孩子。
-    english: Golden Cicada was born into the human world as Chen Xuanzang. Before he was born, bad men killed his father, and they wanted to kill the child too. His mother was terrified, but she was determined to protect him.
-    speaker: 唐僧
-    line: 妈妈，谢谢你保护了我。
-    line_english: Mother, thank you for protecting me.
+      - 美猴王有了新名字，叫孙悟空。
+      - 他去东海找龙王，想要一件好武器。
+      - 龙王给他看了很多武器，他都说太轻了。
+      - 海里有一根又大又重的铁棒。孙悟空说：“小一点儿！”铁棒真的变小了。
+    english: The Monkey King had a new name, Sun Wukong. He went to the Dragon King in the East Sea to ask for a good weapon. The Dragon King showed him many, and he said every one was too light. In the sea stood an iron staff, huge and heavy. "Smaller!" said Sun Wukong, and the staff really did shrink.
+    speaker: 孙悟空
+    line: 这根铁棒是我的了！
+    line_english: This staff is mine now!
   - stage: 3
-    title: 满月抛江 Cast into the River
+    title: 官封弼马温 Keeper of Heaven's Horses
     text:
-      - 孩子满一个月的时候，妈妈没有办法了。
-      - 她把孩子放在一块木板上，送到了江里。
-      - 江水带着孩子走了很远很远。
-      - 一位老和尚在江边看见了他，把他带回了寺里。
-    english: When the baby was one month old, his mother had no other way. She laid him on a wooden board and set him on the river. The river carried him far, far away, until an old monk saw him from the bank and took him back to the temple.
-    speaker: 唐僧
-    line: 是江水把我送到了师父身边。
-    line_english: It was the river that brought me to my master.
+      - 玉帝请孙悟空来天宫工作。
+      - 他每天照顾天上的马，马都很喜欢他。
+      - 有一天他问：“我的工作重要吗？”别人都笑了。
+      - 孙悟空很生气，回花果山了。
+    english: The Jade Emperor invited Sun Wukong to work in the Heavenly Palace. Every day he looked after heaven's horses, and the horses all liked him. One day he asked, "Is my job important?" Everyone laughed. Sun Wukong was angry and went home to Flower-Fruit Mountain.
+    speaker: 孙悟空
+    line: 我不在这儿工作了！
+    line_english: I don't work here any more!
   - stage: 4
-    title: 寻亲报冤 Finding His Mother
+    title: 大闹天宫 Havoc in Heaven
     text:
-      - 孩子长大了，成了一个和尚，大家叫他玄奘。
-      - 十八岁那年，他知道了自己的故事。
-      - 他去江州找到了妈妈，又请外公帮忙。
-      - 最后，坏人被抓住了，一家人终于在一起了。
-    english: The child grew up and became a monk named Xuanzang. At eighteen he learned his own story. He went to Jiangzhou, found his mother, and asked his grandfather for help. In the end the bad men were caught, and the family was together at last.
-    speaker: 唐僧
-    line: 家人在一起，就是最大的幸福。
-    line_english: Being together as a family is the greatest happiness.
+      - 孙悟空又来到天宫，吃了很多桃子。
+      - 天宫里没有人能打赢他。
+      - 佛祖问他：“你能跳出我的手吗？”
+      - 孙悟空跳了很远，可是他还在佛祖的手里。
+      - 佛祖把他放在一座大山下面，让他在那儿等一个人。
+    english: Sun Wukong came back to the Heavenly Palace and ate a great many peaches. No one in heaven could beat him. The Buddha asked, "Can you jump out of my hand?" Sun Wukong jumped a very long way, but he was still in the Buddha's hand. The Buddha put him under a great mountain, to wait there for someone.
+    speaker: 孙悟空
+    line: 我要等谁？
+    line_english: Who am I waiting for?
   - stage: 5
     title: 出城逢虎 A Tiger on the Road
     text:
-      - 皇帝让玄奘去西天取经，还给了他一个新名字：唐三藏。
+      - 五百年以后，长安有一个和尚，叫玄奘。
+      - 皇帝让他去西天取经，还给了他一个新名字：唐三藏。
       - 唐僧离开了长安，走上了往西的路。
       - 没走多远，路上就出现了一只老虎。
       - 唐僧非常害怕，可是他没有回头。
-    english: The emperor sent Xuanzang west to fetch the scriptures and gave him a new name, Tang Sanzang. Tang Sanzang left Chang'an and set out on the road west. He had not gone far when a tiger appeared on the road. He was terrified, but he did not turn back.
+    english: Five hundred years later, there was a monk in Chang'an called Xuanzang. The emperor sent him west to fetch the scriptures and gave him a new name, Tang Sanzang. Tang Sanzang left Chang'an and set out on the road west. He had not gone far when a tiger appeared on the road. He was terrified, but he did not turn back.
     speaker: 唐僧
     line: 路再难走，我也要往西走。
     line_english: However hard the road, I will keep going west.
@@ -172,14 +190,9 @@ glossary:
   - {word: 灵山, pinyin: Língshān, meaning: Spirit Mountain}
   - {word: 佛祖, pinyin: Fózǔ, meaning: the Buddha}
   - {word: 讲经, pinyin: jiǎngjīng, meaning: to teach the scriptures}
-  - {word: 金蝉子, pinyin: Jīnchánzǐ, meaning: Golden Cicada (Tang Sanzang in a past life)}
   - {word: 人间, pinyin: rénjiān, meaning: the human world}
-  - {word: 陈玄奘, pinyin: Chén Xuánzàng, meaning: "Chen Xuanzang (Tang Sanzang's birth name)"}
   - {word: 玄奘, pinyin: Xuánzàng, meaning: Xuanzang}
-  - {word: 木板, pinyin: mùbǎn, meaning: wooden board}
   - {word: 和尚, pinyin: héshang, meaning: Buddhist monk}
-  - {word: 江州, pinyin: Jiāngzhōu, meaning: Jiangzhou (a city)}
-  - {word: 外公, pinyin: wàigōng, meaning: maternal grandfather}
   - {word: 西天, pinyin: xītiān, meaning: the Western Paradise (India)}
   - {word: 取经, pinyin: qǔjīng, meaning: to fetch the scriptures}
   - {word: 唐三藏, pinyin: Táng Sānzàng, meaning: Tang Sanzang}

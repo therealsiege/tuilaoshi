@@ -15,7 +15,7 @@ tags: [HSK2, occupations]
 |------|--------|---------|---------|
 | 医生 | yīshēng | doctor | 她是一位医生。 |
 | 老师 | lǎoshī | teacher | 王老师教我们中文。 |
-| 学生 | xuéshēng | student | 我是大学生。 |
+| 学生 | xuésheng | student | 我是大学生。 |
 | 工人 | gōngrén | worker | 工人们在工厂工作。 |
 | 司机 | sījī | driver | 司机开车很小心。 |
 | 服务员 | fúwùyuán | waiter/waitress | 服务员，买单！ |

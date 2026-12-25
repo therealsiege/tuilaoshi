@@ -59,6 +59,11 @@ type Store struct {
 	// carries none). Empty means none.
 	Content string
 
+	// Course is what the journey's chapters teach (journey.Course): the
+	// words of the chapter being played are learned first (see gentle.go).
+	// Empty leaves every new word in HSK order.
+	Course []CourseChapter
+
 	// fsrs is whether reviews are spaced with FSRS, not the classic
 	// scheduler. The app sets it from the learner's settings with
 	// SetScheduler, which may run while a review is recorded.
@@ -175,6 +180,7 @@ func (s *Store) ListPages() ([]model.Page, error) {
 			withSchedule(&pages[i], sch)
 		}
 	}
+	withWords(pages, schedules)
 	return pages, nil
 }
 
@@ -234,6 +240,24 @@ func withSchedule(p *model.Page, sch wordSchedule) {
 	p.LastReviewed = parseDate(sch.LastReviewed)
 	p.ReviewInterval = sch.ReviewInterval
 	p.NextReview = parseDate(sch.NextReview)
+}
+
+// withWords gives each vocabulary page the saved intervals of its rows.
+func withWords(pages []model.Page, schedules map[string]wordSchedule) {
+	rows := map[string]map[string]int{} // page path -> card ID -> interval
+	for id, sch := range schedules {
+		page, _, isRow := strings.Cut(id, "#")
+		if !isRow {
+			continue
+		}
+		if rows[page] == nil {
+			rows[page] = map[string]int{}
+		}
+		rows[page][id] = sch.ReviewInterval
+	}
+	for i := range pages {
+		pages[i].Words = rows[pages[i].Path]
+	}
 }
 
 // ListPagesByType returns pages matching the given type.

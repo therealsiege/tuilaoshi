@@ -355,9 +355,16 @@ func (m Model) renderMenu() string {
 // companion's word.
 func (m Model) renderJourney() string {
 	st := m.journeyState
-	line := fmt.Sprintf("  %s  Level %d %s · %s %s · Tribulation %d %s", ui.SubtitleStyle.Render("Journey"),
-		st.Level.N, ui.MutedStyle.Render(fmt.Sprintf("(%d/%d)", st.Level.Into, st.Level.Need)),
-		ui.ChineseStyle.Render(st.Rank.Name), st.Rank.English, st.Progress.Tribulation, st.Progress.Location)
+	rank := ui.ChineseStyle.Render(st.Rank.Name) + " " + st.Rank.English
+	where := func(rank string) string {
+		return fmt.Sprintf("  %s  Level %d %s · %s · Tribulation %d %s", ui.SubtitleStyle.Render("Journey"),
+			st.Level.N, ui.MutedStyle.Render(fmt.Sprintf("(%d/%d)", st.Level.Into, st.Level.Need)),
+			rank, st.Progress.Tribulation, st.Progress.Location)
+	}
+	line := where(rank)
+	if m.width > 0 && lipgloss.Width(line) > m.width { // a long place name in a narrow window
+		line = where(ui.ChineseStyle.Render(st.Rank.Name))
+	}
 	if m.xp > 0 {
 		line += fmt.Sprintf(" · %s XP", thousands(m.xp))
 	}

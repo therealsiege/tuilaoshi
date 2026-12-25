@@ -17,6 +17,8 @@ _Grammar pattern pages — structure, examples, and usage notes_
 ## Vocabulary
 _Vocabulary grouped by topic_
 
+- [[vocabulary/first-words]] — the everyday words a beginner needs in almost every sentence
+
 <!-- New vocabulary pages added here as: - [[vocabulary/topic-name]] — brief description -->
 
 ## Characters

@@ -8,6 +8,8 @@ type Scene struct {
 	Stage       int      `yaml:"stage"`
 	Title       string   `yaml:"title"`
 	Text        []string `yaml:"text"`
+	TextPinyin  []string `yaml:"text_pinyin,omitempty"`  // a line's pinyin, beside Text
+	TextEnglish []string `yaml:"text_english,omitempty"` // a line's English, beside Text
 	English     string   `yaml:"english"`
 	Speaker     string   `yaml:"speaker"` // companion who speaks the closing line
 	Line        string   `yaml:"line"`

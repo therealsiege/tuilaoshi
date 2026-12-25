@@ -1,0 +1,40 @@
+# What each chapter (a tribulation) teaches. While the learner is on a
+# chapter its words are taught first and its battles ask them, and the next
+# chapter opens once progression.yaml's chapter_share of them is learned.
+# Chapters without an entry keep the old way: words in HSK order, opened by
+# the count of characters.
+#
+# card is the word's card in the wiki: a page, or page#word for a row of a
+# vocabulary page. The chapter's scene (scenes.yaml) may use only words
+# taught up to then and the story glossary; chapters_test.go checks it.
+# opening is what the player, the pilgrims' scribe, is told first. record is
+# the line the scribe writes once the chapter is won, laid from tiles.
+- number: 1
+  opening: "You are the scribe who keeps the record of the journey to the West. It begins long before the road, on a mountain by the sea, with a stone. Every chapter won, you add one line."
+  words:
+    - {word: 山, card: vocabulary/nature.md#山}
+    - {word: 石头, card: vocabulary/nature.md#石头}
+    - {word: 猴子, card: vocabulary/practical-nature-animals.md#猴子}
+    - {word: 水, card: characters/shui3.md}
+    - {word: 大, card: characters/da4.md}
+    - {word: 小, card: characters/xiao3.md}
+    - {word: 开, card: characters/kai1.md}
+    - {word: 进, card: characters/jin4.md}
+    - {word: 你, card: characters/ni3.md}
+    - {word: 好, card: characters/hao3.md}
+    - {word: 我, card: characters/wo3.md}
+    - {word: 是, card: characters/shi4.md}
+    - {word: 他, card: characters/ta1.md}
+    - {word: 这, card: characters/zhe4.md}
+    - {word: 看, card: characters/kan4.md}
+    - {word: 说, card: characters/shuo1.md}
+    - {word: 叫, card: characters/jiao4.md}
+    - {word: 一, card: vocabulary/numbers.md#一}
+    - {word: 个, card: characters/ge4.md}
+    - {word: 有, card: characters/you3.md}
+    - {word: 上, card: characters/shang4.md}
+    - {word: 了, card: characters/le5-completed.md}
+    - {word: 很, card: characters/hen3.md}
+    - {word: 多, card: characters/duo1.md}
+    - {word: 家, card: characters/jia1.md}
+  record: {words: [小, 猴子, 叫, 美猴王], english: "The little monkey is called the Monkey King."}

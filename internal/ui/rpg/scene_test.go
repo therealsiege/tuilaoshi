@@ -19,7 +19,7 @@ func TestStageSceneShowsOnceBeforeTheFight(t *testing.T) {
 	uitest.Golden(t, "scene", m.View())
 
 	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("e")})
-	if !strings.Contains(m.View(), "Long, long ago") {
+	if !strings.Contains(m.View(), "This is Flower-Fruit Mountain") {
 		t.Error("e did not show the translation")
 	}
 	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRight})
