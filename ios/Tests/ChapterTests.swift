@@ -23,7 +23,7 @@ final class ChapterTests: XCTestCase {
         let item = try XCTUnwrap(chapter.toRead, "the scene is still to read")
 
         let scene = try JSONDecoder().decode(Reading.self, from: json { core.reading(item.id, error: $0) })
-        XCTAssertEqual(scene.lines.first?.text, "这是灵山。")
+        XCTAssertEqual(scene.lines.first?.text, "这是花果山。山上有一个大石头。")
         XCTAssertTrue(scene.lines.allSatisfy { $0.english?.isEmpty == false })
 
         try core.markChapterRead(1)

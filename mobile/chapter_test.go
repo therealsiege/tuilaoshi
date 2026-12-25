@@ -143,16 +143,16 @@ func TestANewPlayerPlaysChapterOne(t *testing.T) {
 	if ch.Number != 2 || ch.Scene != "" || ch.Line == nil || ch.Line.Chapter != 1 {
 		t.Fatalf("chapter 1 won: %+v", ch)
 	}
-	for _, w := range []string{"学习", "人间", "去"} {
+	for _, w := range []string{"美猴王", "猴子", "叫"} {
 		lay(t, c, w)
 	}
-	if l := lay(t, c, "金蝉子"); l.Laid != "wrong" || l.Written || l.Built != "" {
+	if l := lay(t, c, "小"); l.Laid != "wrong" || l.Written || l.Built != "" {
 		t.Errorf("laid out of order: %+v", l)
 	}
-	for _, w := range []string{"金蝉子", "去", "人间"} {
+	for _, w := range []string{"小", "猴子", "叫"} {
 		lay(t, c, w)
 	}
-	if l := lay(t, c, "学习"); !l.Written || l.Laid != "right" || l.Built != "金蝉子去人间学习" {
+	if l := lay(t, c, "美猴王"); !l.Written || l.Laid != "right" || l.Built != "小猴子叫美猴王" {
 		t.Errorf("laid in order: %+v", l)
 	}
 	if chapterNow(t, c).Line != nil {

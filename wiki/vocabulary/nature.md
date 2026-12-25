@@ -14,6 +14,7 @@ tags: [HSK2, nature]
 | Word | Pinyin | Meaning | Example |
 |------|--------|---------|---------|
 | 山 | shān | mountain | 那座山很高。 |
+| 石头 | shítou | stone, rock | 山上有一个大石头。 |
 | 河 | hé | river | 河里的水很清。 |
 | 海 | hǎi | sea, ocean | 我想去看海。 |
 | 湖 | hú | lake | 湖边的风景很美。 |

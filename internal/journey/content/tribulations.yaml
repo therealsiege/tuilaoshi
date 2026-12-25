@@ -1,31 +1,32 @@
 - number: 1
-  name: 金蝉遭贬
-  english: The Golden Cicada Falls
-  desc: The Golden Cicada, a disciple of the Buddha, is banished from paradise for inattention during a sermon and condemned to ten reincarnations in the mortal world.
-  location: 灵山
+  name: 猴王出世
+  english: The Monkey King Is Born
+  desc: On Flower-Fruit Mountain a stone splits open and a monkey climbs out. He leaps through a waterfall, finds a home behind it for all the monkeys, and becomes their king.
+  location: 花果山
   unlock: 0
   demon: 混世魔王
   theme: first-steps
 - number: 2
-  name: 出胎几杀
-  english: Nearly Killed at Birth
-  desc: The infant Chen Xuanzang is marked for death when bandits murder his father and seize his mother on the road to his father's government post.
-  location: 洪江
+  name: 龙宫取宝
+  english: The Dragon King's Treasure
+  desc: Back from his training with a new name, Sun Wukong visits the Dragon King of the East Sea and leaves with an iron staff that grows and shrinks at a word.
+  location: 东海龙宫
   unlock: 6
   theme: rivers
 - number: 3
-  name: 满月抛江
-  english: Cast into the River at Full Moon
-  desc: His mother sets the newborn adrift on a wooden plank in the Yangtze to save him from the bandit Liu Hong, tying a letter of blood to his swaddling clothes.
-  location: 长江
+  name: 官封弼马温
+  english: Keeper of Heaven's Horses
+  desc: The Jade Emperor gives Sun Wukong a post in heaven. He tends the horses gladly, until he learns how lowly the job is and goes home in a temper.
+  location: 天宫
   unlock: 16
+  theme: horses
 - number: 4
-  name: 寻亲报冤
-  english: Seeking Parents, Avenging Wrongs
-  desc: The young monk discovers his true origins, finds his mother, and brings the murderer Liu Hong to justice, reuniting the broken family.
-  location: 江州
+  name: 大闹天宫
+  english: Havoc in Heaven
+  desc: Sun Wukong eats heaven's peaches and beats every general sent against him, until the Buddha wagers he can't leap out of his palm and shuts him under a mountain.
+  location: 天宫
   unlock: 29
-  theme: family
+  theme: contests
 - number: 5
   name: 出城逢虎
   english: Encountering a Tiger Outside the City

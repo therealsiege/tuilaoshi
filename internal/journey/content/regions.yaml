@@ -2,7 +2,7 @@
 # from..to, drawn as a tile map with its towns on the path, a marker for
 # each tribulation, and the last one as the demon's lair. Terrain picks the
 # map's look: mountain, forest, river, desert, fire, palace, cave.
-- {id: lingshan-origins, name: 灵山与江州, english: "Vulture Peak to Jiangzhou", from: 1, to: 4, terrain: river}
+- {id: lingshan-origins, name: 花果山, english: "Flower-Fruit Mountain", from: 1, to: 4, terrain: river}
 - {id: changan, name: 长安城外, english: "Beyond Chang'an", from: 5, to: 7, terrain: forest}
 - {id: liangjie, name: 两界山, english: "Mountain of Two Frontiers", from: 8, to: 10, terrain: mountain}
 - {id: heifeng, name: 黑风山, english: "Black Wind Mountain", from: 11, to: 12, terrain: forest}

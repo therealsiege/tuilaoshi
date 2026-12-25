@@ -200,7 +200,7 @@ func TestCalculateProgress(t *testing.T) {
 		wantPct       float64
 	}{
 		// Each tribulation's own place (content/tribulations.yaml).
-		{1, 0, "灵山", 0},
+		{1, 0, "花果山", 0},
 		{10, 9, "观音禅院", 9.0 / 81 * 100},
 		{50, 49, "火焰山", 49.0 / 81 * 100},
 		{81, 81, "长安", 100},

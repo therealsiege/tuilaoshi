@@ -17,3 +17,4 @@ Chronological record of all wiki activity.
 ## [2026-12-24] content | First words
 - Added vocabulary/first-words.md: 12 everyday words that had no card (学习, 我们, 什么, 没有…)
 - Chapter 1 of the journey now teaches 25 words of its own (internal/journey/content/chapters.yaml)
+- Added 石头 to vocabulary/nature.md for the Monkey King's birth

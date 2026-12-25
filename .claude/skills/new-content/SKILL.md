@@ -14,7 +14,7 @@ Content is data: `internal/journey/content/*.yaml` is embedded in the binary (`c
 | Riddle (字谜) | `riddles.yaml` | `Riddle` (`riddles.go`) | `riddle`, `answer` (one character), `pinyin` (of the answer), `english`, `explain` |
 | Trail event | `events.yaml` | `Event` (`events.go`) | `id`, `terrains`, `text`/`english`, `choices[{text, english, needs?, outcome, result, result_english}]` |
 | Town, request | `towns.yaml` | `Town`, `SideQuest` (`towns.go`) | town `id,name,english,stage,desc,desc_english`; quest `id` (unique across all towns: `QuestByID`), `giver/giver_english`, `title`, `text/english`, `question/question_english`, `choices` + `english_choices` (right answer first) |
-| Tribulation | `tribulations.yaml` (+ its scene in `scenes.yaml`) | `Tribulation`, `Scene` | exactly 81, numbered in order; names from the ch. 99 list |
+| Tribulation | `tribulations.yaml` (+ its scene in `scenes.yaml`) | `Tribulation`, `Scene` | exactly 81, numbered in order; 1-4 tell the Monkey King's story, the rest take their names from the ch. 99 list |
 | Grammar gate | `grammar_gates.yaml` | `GrammarGate` (`grammargates.go`) | one per region: `region,pattern,pinyin,explain,markers,tail,examples[{chinese,english}],sentences[{words,english,also?}]` |
 | Dialogue line | `dialogue.yaml` | `Dialogue` | `speaker`, `english` (speaker's name), `line`, `pinyin`, `translation`, `trigger` |
 | Episode | `episodes.yaml` | `episodeBook` | `lines[{speaker, zh, en}]`; `original: true` only for verbatim novel lines; speakers must be companions, demons or in `cast` |
