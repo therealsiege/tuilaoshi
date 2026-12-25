@@ -19,6 +19,9 @@ targets:
       - name: Copy the wiki (content only)
         script: ./copy-wiki.sh
         basedOnDependencyAnalysis: false
+      - name: Copy the playable chapter, if there is one
+        script: ./copy-chapter.sh
+        basedOnDependencyAnalysis: false
     entitlements:
       path: App/TuiLaoShi.entitlements
       properties:
@@ -42,14 +45,18 @@ targets:
         NSMicrophoneUsageDescription: Shadowing listens while you say a line back, to show which characters were heard.
         NSSpeechRecognitionUsageDescription: Shadowing turns what you say into Chinese text, on this iPhone where it can, to score it by character.
         LSSupportsOpeningDocumentsInPlace: true
-        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        # The study screens stay upright on an iPhone (Orientation, in
+        # PlayableChapter.swift); the chapter turns.
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        # An iPad app has to turn every way, or the upload is refused.
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.therealsiege.tuilaoshi
         CODE_SIGN_STYLE: Automatic
-        # iPhone only: portrait-only on iPad would fail the upload's
-        # multitasking check, and iPad would need its own screenshots.
-        TARGETED_DEVICE_FAMILY: "1"
+        # iPhone and iPad. The App Store would want iPad screenshots too;
+        # TestFlight doesn't.
+        TARGETED_DEVICE_FAMILY: "1,2"
         MARKETING_VERSION: 1.0.0
         CURRENT_PROJECT_VERSION: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

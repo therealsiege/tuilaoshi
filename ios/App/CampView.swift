@@ -3,6 +3,8 @@ import SwiftUI
 /// Camp: today's numbers, the stage being worked on, the party, and the
 /// doors to every other part of the game.
 struct CampView: View {
+    /// Opens the playable chapter; nil when this build carries none.
+    var playChapter: (() -> Void)?
     @Environment(Engine.self) private var engine
     @State private var today: Today?
     @State private var todayFailed: String?
@@ -17,6 +19,7 @@ struct CampView: View {
             case .ready(let camp):
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
+                        if let playChapter { PlayChapter(play: playChapter) }
                         CampFire(party: camp.party, term: camp.term)
                         header(camp)
                         numbers(camp)
@@ -285,6 +288,29 @@ private struct StageCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.cinnabar.opacity(0.5)))
+    }
+}
+
+/// The door back into the playable chapter.
+private struct PlayChapter: View {
+    let play: () -> Void
+
+    var body: some View {
+        Button(action: play) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("猴王出世").font(Theme.heading(24))
+                    Text("Play The Monkey King is born").font(.subheadline)
+                }
+                Spacer()
+                Image(systemName: "play.circle.fill").font(.largeTitle)
+            }
+            .padding()
+            .foregroundStyle(.white)
+            .background(Theme.jade, in: RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("camp.chapter")
     }
 }
 

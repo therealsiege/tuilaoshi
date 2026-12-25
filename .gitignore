@@ -44,5 +44,7 @@ wiki/crash.log
 
 # iOS build output (the Go core framework, Xcode builds)
 ios/build/
+# The playable chapter, put there by scripts/ios-chapter.sh
+ios/chapter/
 ios/*.xcodeproj/
 ios/DerivedData/
