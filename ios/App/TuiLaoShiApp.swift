@@ -1,20 +1,29 @@
 import SwiftUI
 
 /// The app's entry point: it opens the journey from the bundled wiki and
-/// starts at camp, the hub every other screen is reached from.
+/// starts in the playable chapter when the build carries one, else at camp,
+/// the hub every other screen is reached from.
 @main
 struct TuiLaoShiApp: App {
+    @UIApplicationDelegateAdaptor private var orientation: Orientation
+    @State private var inChapter = PlayableChapter.opensFirst
     @State private var engine = Engine()
     @State private var account = Account()
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
         WindowGroup {
-            NavigationStack {
-                if ProcessInfo.processInfo.arguments.contains("-cut-off-sample") {
-                    CutOffSample()
+            Group {
+                if inChapter, let folder = PlayableChapter.folder {
+                    PlayableChapterView(folder: folder) { inChapter = false }
                 } else {
-                    CampView()
+                    NavigationStack {
+                        if ProcessInfo.processInfo.arguments.contains("-cut-off-sample") {
+                            CutOffSample()
+                        } else {
+                            CampView(playChapter: PlayableChapter.folder == nil ? nil : { inChapter = true })
+                        }
+                    }
                 }
             }
             .environment(engine)
