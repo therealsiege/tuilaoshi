@@ -49,24 +49,11 @@ func TestPlainPreservesLeadingSpaces(t *testing.T) {
 
 func TestGoldenCreatesFileWhenUpdateSet(t *testing.T) {
 	dir := t.TempDir()
-	orig := os.Getenv("UPDATE_GOLDEN")
 	t.Setenv("UPDATE_GOLDEN", "1")
-	t.Cleanup(func() {
-		if orig == "" {
-			os.Unsetenv("UPDATE_GOLDEN")
-		}
-	})
 
 	// Golden writes to testdata/<name>.golden relative to the working directory,
 	// so chdir into our temp dir.
-	oldDir, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chdir(dir); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.Chdir(oldDir) })
+	t.Chdir(dir)
 
 	Golden(t, "sample", "hello world")
 
@@ -89,14 +76,7 @@ func TestGoldenMatchesExistingFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	oldDir, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chdir(dir); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.Chdir(oldDir) })
+	t.Chdir(dir)
 
 	// Should not fail when content matches.
 	Golden(t, "match", "expected")
