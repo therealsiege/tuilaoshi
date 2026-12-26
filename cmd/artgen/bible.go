@@ -44,6 +44,7 @@ type Scene struct {
 	Cast  []string `yaml:"cast"`
 	Place string   `yaml:"place"` // only when it happens away from the stage's region, as a backstory does
 	Frame string   `yaml:"frame"` // a key in scene_frames; empty is the scene kind's battle framing
+	Tall  bool     `yaml:"tall"`  // 9:16 to fill the phone's screen, framed by scene_frames' tall as well
 	Text  string   `yaml:"text"`
 }
 
@@ -279,8 +280,8 @@ func (p composer) town(id string) (Job, error) {
 	return Job{}, fmt.Errorf("no town %s", id)
 }
 
-// english is a character's English name from the game's content, else
-// their Chinese name.
+// english is a character's English name from the game's content, else the
+// name their sheet opens with, else their Chinese name.
 func (p composer) english(name string) string {
 	for _, c := range p.c.Companions {
 		if c.Name == name {
@@ -291,6 +292,9 @@ func (p composer) english(name string) string {
 		if e.Name == name {
 			return e.English
 		}
+	}
+	if n, _, ok := strings.Cut(p.b.Characters[name], ","); ok {
+		return n
 	}
 	return name
 }
@@ -309,6 +313,11 @@ func (p composer) scene(id string) (Job, error) {
 			}
 			frame = f
 		}
+		ratio := k.Ratio
+		if s.Tall {
+			ratio = "9:16"
+			frame = p.join(strings.Replace(frame, "a wide", "a tall", 1), p.b.SceneFrames["tall"])
+		}
 		place := p.place(p.regionAt(s.Stage))
 		if s.Place != "" {
 			place = "Place: " + strings.TrimSpace(s.Place)
@@ -324,7 +333,7 @@ func (p composer) scene(id string) (Job, error) {
 			keep = append(keep, figure{n, p.english(n)})
 		}
 		cast := "Who is in it, and how they look:\n" + strings.Join(sheets, "\n")
-		return Job{Kind: "scene", Name: s.ID, Ratio: k.Ratio, Keep: keep,
+		return Job{Kind: "scene", Name: s.ID, Ratio: ratio, Keep: keep,
 			Prompt: p.join(frame, "Scene: "+strings.TrimSpace(s.Text), cast, place, p.b.World, p.style(), p.b.Never)}, nil
 	}
 	return Job{}, fmt.Errorf("no scene %s", id)

@@ -28,7 +28,8 @@ In `cmd/artgen/bible.yaml`:
 - `characters:` key is the Chinese name, value one paragraph: who, where met, face,
   build, every costume piece with colours, the weapon exactly (shape, ends, bands, count).
 - `scenes:` add `- id: kebab-name`, `stage: N` (tribulation; its region is the place),
-  `cast: [中文名, ...]` (each needs a sheet in `characters:`), optional `place:` (away
+  `cast: [中文名, ...]` (each needs a sheet in `characters:`), optional `tall: true` (9:16, fills the phone; the
+  lowest third stays quiet for the game's words), optional `place:` (away
   from the stage's region), optional `frame: entrance|story|move` (default: battle),
   `text:` chapter, place, who does what with which weapon, the moment, and what anyone
   wears that differs from their sheet at this point in the story.
@@ -106,7 +107,7 @@ go run ./cmd/contactsheet -out "$D/pairs.jpg" -pairs -cols 2 -cell 380 -page 10 
 ## 7. Put it in the app
 
 ```bash
-scripts/ios-art.sh portraits   # or maps, vistas, towns, all
+scripts/ios-art.sh portraits   # or maps, vistas, towns, chapters, all
 ```
 
 It shrinks `$OUT/clean/{portrait,map,vista,town}` into `ios/App/Assets.xcassets`

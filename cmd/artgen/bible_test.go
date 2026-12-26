@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -205,5 +207,51 @@ func TestScenesComposeFromTheNovel(t *testing.T) {
 	p.b.Scenes = append(p.b.Scenes, Scene{ID: "stranger", Stage: 20, Cast: []string{"nobody"}, Text: "x"})
 	if _, err := p.job("scene", "stranger"); err == nil {
 		t.Error("a scene with someone who has no sheet should be an error")
+	}
+}
+
+// A tall scene fills the phone's screen: 9:16, its own framing and the
+// tall one, and a cast named in English though no game content lists them.
+func TestTallScenesFillThePhone(t *testing.T) {
+	p := testComposer(t)
+	j, err := p.job("scene", "mother-shields")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j.Ratio != "9:16" {
+		t.Errorf("a tall scene is 9:16, got %s", j.Ratio)
+	}
+	if !strings.Contains(j.Prompt, strings.TrimSpace(p.b.SceneFrames["tall"])) || !strings.Contains(j.Prompt, "a tall cinematic") || strings.Contains(j.Prompt, "a wide cinematic") {
+		t.Errorf("mother-shields should be framed as a tall picture:\n%s", j.Prompt)
+	}
+	if want := (figure{"殷温娇", "Yin Wenjiao"}); len(j.Keep) != 2 || j.Keep[0] != want {
+		t.Errorf("keep %v, want %v first", j.Keep, want)
+	}
+}
+
+// Every full-screen chapter scene is in the iPhone app's catalogue, and so
+// is everyone in it: as one of the chapters' people, or as a foe's portrait.
+func TestTallScenesAreInTheApp(t *testing.T) {
+	const catalog = "../../ios/App/Assets.xcassets"
+	has := func(set string) bool {
+		pics, err := filepath.Glob(filepath.Join(catalog, set+".imageset", "*.jpg"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = os.Stat(filepath.Join(catalog, set+".imageset", "Contents.json"))
+		return err == nil && len(pics) == 1
+	}
+	for _, s := range testComposer(t).b.Scenes {
+		if !s.Tall {
+			continue
+		}
+		if !has("Chapters/chapter-" + s.ID) {
+			t.Errorf("no Chapters/chapter-%s.imageset", s.ID)
+		}
+		for _, n := range s.Cast {
+			if !has("Chapters/cast-"+n) && !has("Portraits/portrait-"+n) {
+				t.Errorf("scene %s: no picture of %s in the app", s.ID, n)
+			}
+		}
 	}
 }

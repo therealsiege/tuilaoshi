@@ -10,14 +10,19 @@
 #   maps       Maps/map-REGION, 2048 px, painted to the region's tile map
 #   vistas     Vistas/vista-REGION, 1400 px, the region's title card
 #   towns      Towns/town-TOWN, 1600 px, the town's scene (9:16)
+#   chapters   Chapters/chapter-SCENE, 1600 px, the full-screen (9:16) scenes
+#              of the story's chapters, and Chapters/cast-NAME, 1200 px, their
+#              people. These are painted in a folder of their own (CHAPTERS,
+#              default "$HOME/TuiLaoShi art/episode-1/ghibli").
 #
-# Usage: scripts/ios-art.sh [portraits|maps|vistas|towns|all ...] (default all).
+# Usage: scripts/ios-art.sh [portraits|maps|vistas|towns|chapters|all ...] (default all).
 # Drafts (*.before.png, *.tryN.png, *.flared.png) and rejected/ are skipped.
 # The paintings themselves are only read.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 art=${ART:-"$HOME/TuiLaoShi art/clean"}
+chapters=${CHAPTERS:-"$HOME/TuiLaoShi art/episode-1/ghibli"}
 catalog=ios/App/Assets.xcassets
 quality=80
 
@@ -37,8 +42,8 @@ shrink() { # shrink SRC SET NAME PX: SRC as SET/NAME.jpg, at most PX on its long
   sips -s format jpeg -s formatOptions "$quality" -Z "$4" "$1" --out "$2/$3.jpg" > /dev/null
 }
 
-paintings() { # paintings KIND: the kind's finished paintings, one per line
-  find "$art/$1" -maxdepth 1 -type f -name '*.png' \
+paintings() { # paintings KIND [FOLDER]: the kind's finished paintings, one per line
+  find "${2:-$art}/$1" -maxdepth 1 -type f -name '*.png' \
     ! -name '*.before.png' ! -name '*.try[0-9]*.png' ! -name '*.flared.png' | LC_ALL=C sort
 }
 
@@ -94,7 +99,25 @@ towns() {
   echo "towns: $n in $out"
 }
 
-[ -d "$art" ] || { echo "no paintings at $art (set ART)" >&2; exit 1; }
+chapters() {
+  local out=$catalog/Chapters scenes=0 cast=0 f id
+  [ -d "$chapters/scene" ] && [ -d "$chapters/portrait" ] ||
+    { echo "chapters: no paintings at $chapters (set CHAPTERS); left as they are" >&2; return 0; }
+  folder "$out"
+  while IFS= read -r f; do
+    id=$(basename "$f" .png)
+    shrink "$f" "$out/chapter-$id.imageset" "$id" 1600
+    scenes=$((scenes + 1))
+  done < <(paintings scene "$chapters")
+  while IFS= read -r f; do
+    id=$(basename "$f" .png)
+    shrink "$f" "$out/cast-$id.imageset" "$id" 1200
+    cast=$((cast + 1))
+  done < <(paintings portrait "$chapters")
+  echo "chapters: $scenes scenes and $cast people in $out"
+}
+
+[ -d "$art" ] || [ "$*" = chapters ] || { echo "no paintings at $art (set ART)" >&2; exit 1; }
 [ $# -gt 0 ] || set -- all
 for kind in "$@"; do
   case $kind in
@@ -102,8 +125,9 @@ for kind in "$@"; do
     maps) regions map Maps map 2048 ;;
     vistas) regions vista Vistas vista 1400 ;;
     towns) towns ;;
-    all) portraits; regions map Maps map 2048; regions vista Vistas vista 1400; towns ;;
-    *) echo "usage: $0 [portraits|maps|vistas|towns|all ...]" >&2; exit 2 ;;
+    chapters) chapters ;;
+    all) portraits; regions map Maps map 2048; regions vista Vistas vista 1400; towns; chapters ;;
+    *) echo "usage: $0 [portraits|maps|vistas|towns|chapters|all ...]" >&2; exit 2 ;;
   esac
 done
 du -sh "$catalog"

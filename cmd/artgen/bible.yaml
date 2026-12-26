@@ -427,6 +427,54 @@ characters:
     her hair like a rabbit's ears. Her weapon is a short jade pestle for pounding herbs. Her
     true form is a pure white rabbit.
 
+  # Episode 1, chapters 1 to 4: the monk's childhood, and the scribe who hears it told.
+  书吏: >-
+    The young scribe, the player's own character, who keeps the record of the journey: a
+    slight, bright-eyed traveller of about twenty with an open, curious, friendly face that
+    reads as neither clearly a man nor a woman. Black hair in a simple topknot tied with a
+    plain dark cloth band, a few loose strands at the temples. A knee-length, round-collared
+    Tang robe of soft indigo blue with a worn brown leather belt, an undyed off-white
+    undershirt showing at the collar and cuffs, loose grey trousers tucked into cloth leg
+    wrappings, and straw travelling sandals over cloth socks with a plain rounded toe. On the
+    back, a light bamboo-framed book rack holding rolled scrolls tied with cord, with a small
+    round cloth sunshade over it. One bamboo writing brush is tucked through the topknot, a
+    small wooden ink case hangs from the belt, and the fingertips of the right hand are
+    stained with ink. No weapon. Every scroll and page shown is blank or rolled shut.
+  金蝉子: >-
+    Golden Cicada, the Buddha's second disciple, who will be reborn as Tang Sanzang: a slender
+    young monk who looks about twenty, with a shaven head and a gentle, dreamy, handsome face,
+    the same soft eyes and calm brow Tang Sanzang will have. He wears a simple monk's robe of
+    pale gold silk, thin and faintly translucent at the sleeves like a cicada's wing, over a
+    cream under-robe, the right shoulder bare, and a string of pale wooden prayer beads. He is
+    barefoot. No wings, no insect features, no staff, no crown. Absent-minded and kind.
+  殷温娇: >-
+    Yin Wenjiao, the mother of the child who becomes Tang Sanzang: a Tang minister's daughter
+    of about twenty, with a soft oval face, dark steady eyes and a brave, tired tenderness.
+    Black hair in a simple high Tang bun with one plain silver hairpin. An early-Tang ruqun: a
+    short cream blouse with narrow sleeves, a high-waisted wrap skirt in faded cinnabar red
+    tied above the waist, and a long pale jade-green shawl over her arms. No heavy make-up, no
+    white face paint, no wide sash.
+  刘洪: >-
+    Liu Hong, the river bandit, an ordinary wicked man and not a demon: a broad, heavy-shouldered
+    ferryman of about forty with weather-beaten skin, a flat nose, a short rough black beard and
+    small, greedy, watchful eyes. He has stolen a magistrate's place and wears the dead man's
+    clothes badly: a dark green round-collared official's robe, too tight across the shoulders
+    and open at the neck over a boatman's coarse brown shirt, a black futou cap a little
+    crooked, a leather belt with a short broad sabre in a plain scabbard, and a boatman's
+    muddy straw sandals still on his bare feet.
+  法明: >-
+    Faming, abbot of Gold Mountain Temple on the river: a small, thin, very old monk with a
+    shaven head, a deeply lined, merry, kind face, long white eyebrows that droop past the
+    corners of his eyes and a short wispy white beard. A patched grey-brown monk's robe with a
+    plain ochre kasaya over the left shoulder, dark wooden prayer beads round his neck, cloth
+    shoes, and a plain, crooked wooden walking stick.
+  少年玄奘: >-
+    Xuanzang at eighteen, long before he is Tang Sanzang: a slim young monk, not yet a man of
+    thirty, with a shaven head and the same gentle, handsome, calm face Tang Sanzang will have,
+    younger and more open. A plain, much-washed grey-brown novice's robe to the shin with a
+    cloth belt, white cloth leg wrappings and straw sandals, and a small cloth bundle tied
+    across his back. He has no crimson kasaya, no ringed staff, no crown and no horse yet.
+
 # Framings a scene can pick with frame: instead of the scene kind's battle
 # framing. Same 16:9 still, a different moment.
 # Key-art briefs for portraits: the moment, the camera and light, and the
@@ -668,6 +716,40 @@ shots:
     upper left bleaches the rock and throws short black shadows. Details: heat ripples
     off the ground, cracked red earth, ash drifting, a scorched lone tree, beads of
     sweat on his black hide, his robe's hem singed, a lizard darting into a crevice.
+  书吏: >-
+    Early morning on a country road outside a Tang river town. The scribe has stopped on a low
+    grassy rise to look back at the viewer with a quick, warm smile, one hand on the strap of
+    the bamboo book rack, the other reaching up for the brush in their hair, as if they have
+    just thought of a line to write down. Behind, the road winds down through willows and wet
+    fields to a wide, bright river. Details: scroll ends in the rack, dew on the grass, a
+    dragonfly by the sunshade, wind lifting the loose hair.
+  金蝉子: >-
+    A terrace high on Vulture Peak above a sea of cloud, in clear golden morning light. He
+    stands under an old flowering tree with his head a little tilted, listening to a cicada on
+    the trunk instead of to the sermon, a small, guilty smile on his face, one hand holding his
+    prayer beads. Details: petals drifting down, light through his thin sleeves, far red-columned
+    halls on the next peak.
+  殷温娇: >-
+    A riverside garden behind a magistrate's house in Jiangzhou, late afternoon. She stands by a
+    low wall under a willow, holding her newborn son close, wrapped in plain white cloth with
+    only his small sleeping face showing, and looks up from him toward the viewer, wary and
+    determined. Details: the wide river beyond the wall, willow leaves on the wind, the shawl
+    drawn round the child.
+  刘洪: >-
+    A wooden ferry landing on a wide grey river under a heavy evening sky. He stands on the wet
+    planks in his ill-fitting stolen robe, thumbs hooked in his belt, looking down his nose at
+    the viewer with a sour, suspicious smile. Details: his old ferry boat tied up behind him,
+    mooring ropes, reeds bending, one low bar of orange light on the water.
+  法明: >-
+    The stone river steps below Gold Mountain Temple at first light. He has come down for water
+    and has turned to the viewer with a surprised, delighted smile, leaning on his crooked
+    stick, a wooden bucket beside him. Details: river mist, an old pine leaning over the steps,
+    a red-columned temple hall half hidden above, a white egret in the shallows.
+  少年玄奘: >-
+    A mountain path below a small temple on a fresh spring morning. He has just set out on foot
+    to find his mother and has paused at the turn of the path, one hand pressed to the front of
+    his robe where a folded cloth letter is tucked, looking ahead with hope and a little fear.
+    Details: plum blossom, a stream beside the path, the river shining far below.
   眼看喜: >-
     A bright spring morning on the mountain road just below the Mountain of Two
     Frontiers. He has leapt out from behind a boulder onto the path, a scrawny robber in
@@ -1042,6 +1124,11 @@ scene_frames:
     first, the figures arranged so every one is a readable silhouette with clear space between
     them, gestures and faces that tell the moment without words, and light that sets its mood:
     wonder, relief, warmth or awe. No blood, wounds or gore.
+  tall: >-
+    The picture is tall, for a phone held upright, and fills the screen behind the game's words:
+    keep the faces and the action between a fifth and three fifths of the way down, the top
+    fifth calm and open, and the lowest third simple and quiet (ground, water, floor or paper)
+    with nothing important in it. The painting runs to every edge, with no blank paper margin.
   move: >-
     Picture: a short battle-move cut scene: one character alone, full figure from head to feet,
     in a single clear, dynamic pose that reads at a glance even at thumbnail size, filling about
@@ -1641,6 +1728,111 @@ scenes:
       Zhu Bajie trudges after with his rake over his shoulder; Sha Wujing brings up the rear
       with the luggage on his shoulder pole. Long morning shadows, a fresh wind, the whole road
       ahead.
+
+  # Episode 1, chapters 1 to 4: one full-screen painting for each chapter's scene, one for
+  # the opening that frames them, and one behind the record's line.
+  - id: scribe-hears
+    stage: 1
+    frame: story
+    tall: true
+    cast: [书吏, 法明]
+    place: >-
+      The veranda of Gold Mountain Temple (金山寺) above the great river at dusk: plain timber
+      columns, a worn wooden floor, one paper lantern, the river and far hills turning blue.
+    text: >-
+      The start of the game. The old abbot sits cross-legged on the veranda telling how the
+      journey really began, one thin hand lifted toward the evening sky as he draws the
+      story in the air. The young scribe kneels facing him, leaning in, brush ready over a
+      blank unrolled scroll, eyes wide. In the clouds where the abbot points, the last light
+      faintly suggests a far mountain with a glow on its peak. Lantern light on both faces;
+      quiet, intimate and full of promise.
+  - id: cicada-sleeps
+    stage: 1
+    frame: story
+    tall: true
+    cast: [金蝉子, 如来佛祖]
+    place: >-
+      The preaching terrace on Vulture Peak (灵山) above a sea of cloud: broad pale stone,
+      flowering trees, red-columned halls on the far peaks.
+    text: >-
+      The Buddha is teaching. High in the picture he sits on his lotus throne in a soft
+      halo, serene, one hand raised in teaching, looking toward one student with patient
+      sadness. Rows of monks sit below him on straw mats, seen from behind, all upright and
+      listening. In the middle of the picture, nearest to us and largest, Golden Cicada has
+      fallen fast asleep where he sits, chin on his chest, prayer beads slipping from his
+      fingers, petals settled on his shoulders, a small cicada resting on his sleeve. Gentle
+      comedy, painted with reverence. Only one Golden Cicada, and he is the only one asleep.
+  - id: mother-shields
+    stage: 2
+    frame: story
+    tall: true
+    cast: [殷温娇, 刘洪]
+    place: >-
+      A room in the magistrate's house at Jiangzhou (江州) at night: red-lacquered columns, a
+      lattice window open on the dark river, one oil lamp on a low table.
+    text: >-
+      The bandit who killed her husband and took his place has come for the child. Liu Hong
+      fills the doorway at the back of the room, a heavy dark shape edged by the light
+      behind him, one hand held out for the baby, his sabre still in its scabbard. In front,
+      nearest to us, Yin Wenjiao kneels by the lamp with her back half turned to him,
+      holding her newborn son tight, wrapped in white cloth with only his small face
+      showing, her other hand raised behind her to ask for one more day. Her face, in the
+      warm lamplight, is frightened and very determined. The child sleeps. Tense, with no
+      violence shown.
+  - id: river-adrift
+    stage: 3
+    frame: story
+    tall: true
+    cast: [法明]
+    place: >-
+      The great river (长江) below Gold Mountain Temple on a clear, cold night: wide slow
+      silver water, a huge full moon low over far hills, a short, low wooden jetty reaching
+      into the picture from the right edge.
+    text: >-
+      A newborn baby sleeps on a broad wooden plank floating on the moonlit river, wrapped
+      snugly in white cloth, a small folded cloth letter with nothing written on it tucked
+      in beside him. The old abbot has heard a cry: he kneels at the end of the jetty, whole
+      and seen from the side, leaning out with both arms open to draw the child in, his
+      lined face full of wonder, a paper lantern standing on the boards behind him. The
+      jetty, the lantern, the abbot and the plank are all in the middle band of the picture,
+      just above its centre: he is on the right, the child close before his hands on the
+      left, on the bright path of the moon. Below them the whole lower two fifths of the
+      picture is only dark, calm water with a few soft moonlit ripples: no steps, bank,
+      reeds, stick or figure there. Lonely, then suddenly kind.
+  - id: mother-found
+    stage: 4
+    frame: story
+    tall: true
+    cast: [少年玄奘, 殷温娇]
+    place: >-
+      The gate of the magistrate's house at Jiangzhou (江州) on a bright spring morning: a
+      tiled gatehouse with red columns, a flowering plum tree over the wall, the river
+      shining beyond.
+    text: >-
+      Eighteen years later. The young monk has walked all the way from his mountain temple
+      and found his mother. Yin Wenjiao, now a woman of nearly forty with a few threads of
+      grey in her hair and the same silver hairpin, faded cinnabar skirt and jade-green
+      shawl, has run out through the gate and holds his face in both hands, weeping and
+      laughing at once; Xuanzang holds her sleeves, tears on his cheeks, smiling. The old
+      folded letter, only plain worn cloth, is in his hand. Plum petals fall round them in
+      the sun. The two figures stand close together, alone, the clear heart of the picture.
+      Relief and joy.
+  - id: scribe-writes
+    stage: 1
+    frame: story
+    tall: true
+    cast: [书吏]
+    place: >-
+      A small, plain travellers' room at night: a low wooden desk under an open round
+      window, the full moon and a far line of blue mountains outside.
+    text: >-
+      The scribe writes the record. Seen from the front across the desk, in the upper half
+      of the picture, the scribe bends over the work by the light of one small oil lamp,
+      brush held upright and about to touch the page, with a calm, absorbed half-smile; the
+      bamboo book rack leans on the wall behind. A long sheet of cream paper is unrolled
+      over the desk toward us and fills the whole lower half of the picture, wide, softly
+      lit and completely blank, with no marks or lines. An ink stone, a water dropper and a
+      tied scroll sit at its edges. Warm lamplight against blue night.
 
   # Battle moves: one character alone in a clear pose, for the battle screen.
   - id: wukong-strike
