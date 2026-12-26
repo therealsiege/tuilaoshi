@@ -49,11 +49,11 @@ func TestNewServesSSE(t *testing.T) {
 	if err != nil {
 		t.Fatalf("POST: %v", err)
 	}
-	defer resp.Body.Close()
+	defer closeBody(t, resp)
 	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/event-stream") {
 		t.Errorf("Content-Type = %q, want text/event-stream", ct)
 	}
-	body, _ := io.ReadAll(resp.Body)
+	body := readAll(t, resp)
 	if !strings.Contains(string(body), "回答") {
 		t.Error("response body does not contain reply text")
 	}
@@ -61,7 +61,10 @@ func TestNewServesSSE(t *testing.T) {
 
 func TestNewRecordsRequests(t *testing.T) {
 	srv := New(t, "ok")
-	req, _ := http.NewRequest("POST", srv.URL+"/test", strings.NewReader(`{"key":"value"}`))
+	req, err := http.NewRequest("POST", srv.URL+"/test", strings.NewReader(`{"key":"value"}`))
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer tok123")
 	req.Header.Set("X-Api-Key", "sk-test")
@@ -69,7 +72,7 @@ func TestNewRecordsRequests(t *testing.T) {
 	if err != nil {
 		t.Fatalf("POST: %v", err)
 	}
-	resp.Body.Close()
+	closeBody(t, resp)
 	reqs := srv.Requests()
 	if len(reqs) != 1 {
 		t.Fatalf("got %d requests, want 1", len(reqs))
@@ -95,11 +98,11 @@ func TestRefuseReturnsErrorStatus(t *testing.T) {
 	if err != nil {
 		t.Fatalf("POST: %v", err)
 	}
-	defer resp.Body.Close()
+	defer closeBody(t, resp)
 	if resp.StatusCode != http.StatusTooManyRequests {
 		t.Errorf("status = %d, want %d", resp.StatusCode, http.StatusTooManyRequests)
 	}
-	body, _ := io.ReadAll(resp.Body)
+	body := readAll(t, resp)
 	if !strings.Contains(string(body), "refused") {
 		t.Error("error body does not contain refused message")
 	}
@@ -109,19 +112,25 @@ func TestRefuseZeroRestoresReplies(t *testing.T) {
 	srv := New(t, "回来了")
 	srv.Refuse(500)
 	// First request should fail.
-	resp, _ := http.Post(srv.URL+"/x", "application/json", strings.NewReader(`{}`))
-	resp.Body.Close()
+	resp, err := http.Post(srv.URL+"/x", "application/json", strings.NewReader(`{}`))
+	if err != nil {
+		t.Fatalf("first post: %v", err)
+	}
+	closeBody(t, resp)
 	if resp.StatusCode != 500 {
 		t.Fatalf("expected 500, got %d", resp.StatusCode)
 	}
 	// Restore normal replies.
 	srv.Refuse(0)
-	resp, _ = http.Post(srv.URL+"/x", "application/json", strings.NewReader(`{}`))
-	defer resp.Body.Close()
+	resp, err = http.Post(srv.URL+"/x", "application/json", strings.NewReader(`{}`))
+	if err != nil {
+		t.Fatalf("second post: %v", err)
+	}
+	defer closeBody(t, resp)
 	if resp.StatusCode != 200 {
 		t.Fatalf("after Refuse(0) status = %d, want 200", resp.StatusCode)
 	}
-	body, _ := io.ReadAll(resp.Body)
+	body := readAll(t, resp)
 	if !strings.Contains(string(body), "回来了") {
 		t.Error("response does not contain reply text after Refuse(0)")
 	}
@@ -134,8 +143,8 @@ func TestMultipleRepliesAdvance(t *testing.T) {
 		if err != nil {
 			t.Fatalf("request %d: %v", i, err)
 		}
-		body, _ := io.ReadAll(resp.Body)
-		resp.Body.Close()
+		body := readAll(t, resp)
+		closeBody(t, resp)
 		if !strings.Contains(string(body), want) {
 			t.Errorf("request %d: body does not contain %q", i, want)
 		}
@@ -151,8 +160,26 @@ func TestInvalidBodyReturns400(t *testing.T) {
 	if err != nil {
 		t.Fatalf("POST: %v", err)
 	}
-	resp.Body.Close()
+	closeBody(t, resp)
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Errorf("status = %d, want 400", resp.StatusCode)
 	}
+}
+
+// closeBody closes a response body and fails the test if that errors.
+func closeBody(t *testing.T, resp *http.Response) {
+	t.Helper()
+	if err := resp.Body.Close(); err != nil {
+		t.Errorf("closing response body: %v", err)
+	}
+}
+
+// readAll reads a whole response body and fails the test if that errors.
+func readAll(t *testing.T, resp *http.Response) []byte {
+	t.Helper()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("reading response body: %v", err)
+	}
+	return body
 }
