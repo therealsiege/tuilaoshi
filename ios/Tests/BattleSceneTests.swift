@@ -83,6 +83,38 @@ final class LivingPaintingTests: XCTestCase {
         XCTAssertNotNil(figure.action(forKey: "drift"))
     }
 
+    /// The scene is made before the screen sizes it: the painting must fill
+    /// the size it ends up with, not the one it was first painted at.
+    func testThePaintingRefitsWhenTheScreenSizesTheScene() throws {
+        let scene = BattleScene(size: CGSize(width: 390, height: 300))
+        scene.show(bear, key: "1", boss: true)
+        scene.size = CGSize(width: 430, height: 640)
+        let art = try XCTUnwrap(painting(scene))
+        XCTAssertEqual(scene.frameSize, scene.size, "the painting's frame is the whole scene")
+        XCTAssertGreaterThanOrEqual(art.size.width, 430)
+        XCTAssertGreaterThanOrEqual(art.size.height, 640)
+        XCTAssertEqual(art.position.y + art.size.height / 2, 320, accuracy: 0.5, "its top, with the head, is kept")
+    }
+
+    func testABeatenFoeLeavesItsPlaceEmpty() throws {
+        let imp = Battle.Fighter(name: "混世小妖", english: nil, rank: "minion", portrait: "portrait-混世小妖", hp: 0, maxHP: 36)
+        let scene = BattleScene(size: CGSize(width: 390, height: 560))
+        scene.show(imp, key: "1", boss: false)
+        scene.end(won: true)
+        let figure = try XCTUnwrap(scene.childNode(withName: "//figure"))
+        XCTAssertNotNil(figure.action(forKey: "vanish"), "the foe goes")
+        XCTAssertNil(painting(scene)?.action(forKey: "vanish"), "its place stays")
+    }
+
+    /// The fade must be on the painting itself: on the node around it, it
+    /// didn't show.
+    func testABeatenFoeInASinglePaintingPales() throws {
+        let scene = BattleScene(size: CGSize(width: 390, height: 560))
+        scene.show(bear, key: "1", boss: true)
+        scene.end(won: true)
+        XCTAssertNotNil(try XCTUnwrap(painting(scene)).action(forKey: "pale"))
+    }
+
     func testTheEdgesAndTheFeetHoldStill() {
         let g = LivingPainting.grid(breath: 1, swing: 1)
         let n = (LivingPainting.columns + 1) * (LivingPainting.rows + 1)

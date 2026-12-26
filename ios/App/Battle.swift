@@ -33,6 +33,19 @@ struct Battle: Decodable, Equatable, Sendable {
         let tiles: [RoadGate.Tile]?
         let built: String?
         let seconds: Int?
+
+        /// The prompt's one word, to show large, and the question about it;
+        /// no word where the prompt isn't about one (its whole text is the line).
+        var asked: (word: String?, line: String) {
+            // As internal/rpg words them (question.go, modes.go).
+            for (before, after, line) in [("What does ", " mean?", "What does it mean?"),
+                                          ("What is the pinyin for ", "?", "What is its pinyin?"),
+                                          ("Type the pinyin for ", ", with tone numbers (ni3 hao3)", "Type its pinyin, with tone numbers (ni3 hao3)")]
+            where prompt.hasPrefix(before) && prompt.hasSuffix(after) && prompt.count > before.count + after.count {
+                return (String(prompt.dropFirst(before.count).dropLast(after.count)), line)
+            }
+            return (nil, prompt)
+        }
     }
     struct Turn: Decodable, Equatable, Sendable {
         let correct: Bool
@@ -217,13 +230,14 @@ struct HPBar: View {
     let maxHP: Int
     let tint: Color
     let id: String
+    var caption: String? // shown in the label's place
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack {
-                Text(label).font(.caption.bold())
+                Text(caption ?? label).font(.caption.bold())
                 Spacer()
-                Text("\(hp) / \(maxHP)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Text("\(hp) / \(maxHP)").font(.caption.monospacedDigit()).foregroundStyle(Theme.soft)
             }
             GeometryReader { geo in
                 ZStack(alignment: .leading) {

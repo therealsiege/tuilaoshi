@@ -18,4 +18,18 @@ final class BattleTests: XCTestCase {
         XCTAssertTrue(try battle(asking: 2).asksAnew(after: first))
         XCTAssertFalse(try battle(asking: 1).asksAnew(after: first))
     }
+
+    /// The word is shown large in the engine's own wordings; other prompts
+    /// keep their whole line.
+    func testTheWordAskedAboutIsTakenFromThePrompt() {
+        func asked(_ prompt: String) -> [String?] {
+            let q = Battle.Question(number: 1, prompt: prompt, mode: "choose", category: "", choices: nil, tiles: nil, built: nil, seconds: nil).asked
+            return [q.word, q.line]
+        }
+        XCTAssertEqual(asked("What does 相信 mean?"), ["相信", "What does it mean?"])
+        XCTAssertEqual(asked("What is the pinyin for 相信?"), ["相信", "What is its pinyin?"])
+        XCTAssertEqual(asked("Type the pinyin for 相信, with tone numbers (ni3 hao3)"), ["相信", "Type its pinyin, with tone numbers (ni3 hao3)"])
+        let other = "Which Chinese word means \"to believe\"?"
+        XCTAssertEqual(asked(other), [nil, other])
+    }
 }

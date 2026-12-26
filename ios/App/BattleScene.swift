@@ -2,20 +2,23 @@ import SpriteKit
 import SwiftUI
 
 /// The foe drawn with SpriteKit, as a living painting (LivingPainting):
-/// each new foe steps in (a boss through a red haze), breathes while it
-/// waits, reels with the damage shown when struck, lunges when the
-/// pilgrim misses, and bursts into ink when beaten. A burning question has an incense stick at the side
-/// that burns down with the seconds. BattleView keeps the question and
-/// the answers; the rules stay in the Go engine.
+/// the painting fills the scene, each new foe steps in (a boss through a
+/// red haze), breathes while it waits, reels with the damage shown when
+/// struck, lunges when the pilgrim misses, and bursts into ink when beaten:
+/// one painted on its own layer leaves its place empty. A burning question
+/// has an incense stick at the side that burns down with the seconds.
+/// BattleView keeps the question and the answers; the rules stay in the Go
+/// engine.
 @MainActor
 final class BattleScene: SKScene {
     private let stage = SKNode()     // everything that shakes
-    private let foe = SKNode()       // the portrait, cropped round
+    private let foe = SKNode()       // the painting
     private let incense = SKNode()
     private let stick = SKSpriteNode(color: UIColor(Theme.ochre), size: .zero)
     private let ember = SKShapeNode(circleOfRadius: 3)
     private var haze: SKEmitterNode?
     private var dark: SKSpriteNode? // a lost battle's dusk
+    private var shown: Battle.Fighter? // the foe painted, repainted when the scene is sized
     private(set) var foeKey: String? // which foe of the battle is shown
     /// How much of the incense is left, 0 to 1; nil when no stick burns.
     private(set) var incenseLeft: Double?
@@ -26,17 +29,13 @@ final class BattleScene: SKScene {
         backgroundColor = .clear
         addChild(stage)
         stage.addChild(foe)
-        if !Motion.reduced {
-            let mist = Weather.mist.emitter(over: size)
-            mist.zPosition = -1
-            stage.addChild(mist)
-        }
         stick.anchorPoint = CGPoint(x: 0.5, y: 0)
         ember.fillColor = UIColor(Theme.cinnabar)
         ember.strokeColor = .clear
         ember.glowWidth = 4
         incense.addChild(stick)
         incense.addChild(ember)
+        incense.zPosition = 12 // in front of the painting
         incense.isHidden = true
         addChild(incense)
     }
@@ -46,42 +45,70 @@ final class BattleScene: SKScene {
     override func didChangeSize(_ oldSize: CGSize) {
         super.didChangeSize(oldSize)
         foe.position = CGPoint(x: size.width / 2, y: size.height / 2)
-        incense.position = CGPoint(x: size.width - 28, y: 16)
+        incense.position = CGPoint(x: size.width - 24, y: size.height * 0.34)
+        haze?.position = CGPoint(x: size.width / 2, y: size.height / 2)
+        haze?.particlePositionRange = CGVector(dx: size.width, dy: size.height)
+        if let shown, size != oldSize { // the painting is cut to the scene's size
+            let arriving = painting?.action(forKey: "arrive") != nil
+            paint(shown, arriving: arriving)
+        }
         if let left = incenseLeft { burn(left) }
     }
 
-    /// The painting's frame: the scene, less room at the sides for the stick.
-    var frameSize: CGSize { CGSize(width: max(60, size.width - 64), height: max(60, size.height - 8)) }
-    private var side: CGFloat { frameSize.width }
+    /// The painting's frame: the whole scene.
+    var frameSize: CGSize { CGSize(width: max(60, size.width), height: max(60, size.height)) }
 
-    /// Shows the foe; a new one (a new key: a stage's next fight) steps in
-    /// from the right.
+    /// The painting, or the slate that stands in for one. Fades run on it
+    /// and on the figure, not on the crop node or `foe` around them: on an
+    /// iPhone 17 Pro simulator a fade of `foe` left the painting unchanged.
+    private var painting: SKNode? { foe.childNode(withName: "//painting") ?? foe.children.first }
+    /// The foe on its own layer, and its shadow; none in a single painting.
+    private var figure: SKSpriteNode? { foe.childNode(withName: "//figure") as? SKSpriteNode }
+    private var shadow: SKNode? { foe.childNode(withName: "//shadow") }
+
+    /// Shows the foe; a new one (a new key: a stage's next fight) comes out
+    /// of the mist, stepping in from the right where it has its own layer.
     func show(_ f: Battle.Fighter, key: String, boss: Bool) {
         guard key != foeKey else { return }
         foeKey = key
+        shown = f
         dark?.removeFromParent()
-        foe.removeAllChildren()
         foe.removeAllActions()
         foe.alpha = 1
         foe.setScale(1)
-        // The foe's node stays centred (the scene may still be sizing);
-        // the portrait inside it walks in.
-        let p = portrait(f)
-        p.position = CGPoint(x: size.width / 2 + side, y: 0)
-        p.alpha = 0
-        foe.addChild(p)
-        let arrive = SKAction.move(to: .zero, duration: 0.45)
-        arrive.timingMode = .easeOut
-        p.run(.group([arrive, .fadeIn(withDuration: 0.3)]))
-        if Motion.reduced { p.position = .zero } // it appears where it stands
+        paint(f, arriving: true)
         haze?.removeFromParent()
         haze = nil
         if boss, !Motion.reduced {
             let h = Weather.embers.emitter(over: size)
             h.position = CGPoint(x: size.width / 2, y: size.height / 2)
-            h.zPosition = -0.5
+            h.zPosition = 5 // in front of the painting, which fills the scene
             stage.addChild(h)
             haze = h
+        }
+    }
+
+    private func paint(_ f: Battle.Fighter, arriving: Bool) {
+        let p = portrait(f)
+        foe.removeAllChildren()
+        foe.addChild(p)
+        guard arriving else { return }
+        for layer in [painting, figure].compactMap({ $0 }) {
+            layer.alpha = 0
+            layer.run(.fadeIn(withDuration: 0.5), withKey: "arrive")
+        }
+        if !Motion.reduced {
+            if let figure {
+                figure.position.x += 90
+                let step = SKAction.moveBy(x: -90, y: 0, duration: 0.5)
+                step.timingMode = .easeOut
+                figure.run(step)
+            } else {
+                p.setScale(1.08)
+                let settle = SKAction.scale(to: 1, duration: 0.5)
+                settle.timingMode = .easeOut
+                p.run(settle)
+            }
         }
     }
 
@@ -95,17 +122,15 @@ final class BattleScene: SKScene {
         if let name = f.portrait, let img = UIImage(named: name) {
             return LivingPainting.node(image: img, size: s)
         }
-        let crop = SKCropNode()
-        let mask = SKShapeNode(rect: CGRect(x: -s.width / 2, y: -s.height / 2, width: s.width, height: s.height), cornerRadius: 16)
-        mask.fillColor = .white
-        crop.maskNode = mask
-        crop.addChild(SKSpriteNode(color: UIColor(Theme.slate), size: s))
+        let node = SKNode()
+        node.addChild(SKSpriteNode(color: UIColor(Theme.slate), size: CGSize(width: s.width + LivingPainting.bleed * 2, height: s.height)))
         let mark = SKLabelNode(text: String(f.name.prefix(1)))
         mark.fontName = "PingFangSC-Semibold"
         mark.fontSize = min(s.width, s.height) * 0.4
         mark.verticalAlignmentMode = .center
-        crop.addChild(mark)
-        return crop
+        mark.zPosition = 1
+        node.addChild(mark)
+        return node
     }
 
     /// A turn landed: struck, the foe reels and the damage rises off it;
@@ -115,7 +140,12 @@ final class BattleScene: SKScene {
             if !Motion.reduced {
                 foe.run(.sequence([.moveBy(x: 10, y: 0, duration: 0.05), .moveBy(x: -20, y: 0, duration: 0.08), .moveBy(x: 10, y: 0, duration: 0.05)]))
             }
-            flash(UIColor(Theme.cinnabar), on: foe)
+            if let figure { // the foe reddens, not the place it stands in
+                let red = UIColor(Theme.cinnabar)
+                figure.run(.sequence([.colorize(with: red, colorBlendFactor: 0.6, duration: 0.05), .colorize(withColorBlendFactor: 0, duration: 0.3)]))
+            } else {
+                flash(UIColor(Theme.cinnabar), on: foe)
+            }
             if let damage, damage > 0 { float("-\(damage)", colour: UIColor(Theme.cinnabar)) }
         } else {
             if !Motion.reduced {
@@ -133,7 +163,7 @@ final class BattleScene: SKScene {
         label.fontName = "AvenirNext-Heavy"
         label.fontSize = 30
         label.fontColor = colour
-        label.position = CGPoint(x: foe.position.x + side * 0.3, y: foe.position.y + frameSize.height * 0.2)
+        label.position = CGPoint(x: foe.position.x + frameSize.width * 0.3, y: foe.position.y + frameSize.height * 0.2)
         label.zPosition = 30
         stage.addChild(label)
         label.run(.sequence([.group([.moveBy(x: 0, y: 40, duration: 0.7), .sequence([.wait(forDuration: 0.35), .fadeOut(withDuration: 0.35)])]),
@@ -144,7 +174,7 @@ final class BattleScene: SKScene {
         let s = node === self ? size : frameSize
         let f = SKSpriteNode(color: colour, size: s)
         f.position = node === self ? CGPoint(x: size.width / 2, y: size.height / 2) : .zero
-        f.alpha = 0.4
+        f.alpha = 0.3
         f.zPosition = 20
         node.addChild(f)
         f.run(.sequence([.fadeOut(withDuration: 0.3), .removeFromParent()]))
@@ -158,20 +188,26 @@ final class BattleScene: SKScene {
             return
         }
         incense.isHidden = false
-        let full = max(20, size.height - 40)
+        let full = max(20, size.height * 0.3)
         stick.size = CGSize(width: 4, height: full * left)
         ember.position = CGPoint(x: 0, y: full * left)
         ember.isHidden = left <= 0
     }
 
-    /// The battle ended: a beaten foe bursts into ink; a lost one looms
-    /// as the light goes.
+    /// The battle ended: a beaten foe bursts into ink, leaving its place
+    /// empty (a single painting pales instead); a lost one looms as the
+    /// light goes.
     func end(won: Bool) {
         foe.removeAllActions()
         burn(nil)
-        if won, Motion.reduced {
-            foe.run(.fadeOut(withDuration: 0.5))
-        } else if won {
+        if won {
+            if let figure {
+                figure.run(.fadeOut(withDuration: 0.5), withKey: "vanish")
+                shadow?.run(.fadeOut(withDuration: 0.5))
+            } else {
+                painting?.run(.fadeAlpha(to: 0.3, duration: 0.5), withKey: "pale")
+            }
+            guard !Motion.reduced else { return }
             let ink = SKEmitterNode()
             ink.particleTexture = Weather.dotTexture
             ink.particleColor = .black
@@ -186,9 +222,9 @@ final class BattleScene: SKScene {
             ink.particleScaleRange = 0.4
             ink.particleAlphaSpeed = -1.1
             ink.position = foe.position
+            ink.particlePositionRange = CGVector(dx: 60, dy: 160) // about the foe's size
             ink.zPosition = 25
             stage.addChild(ink)
-            foe.run(.group([.fadeOut(withDuration: 0.5), .scale(to: 0.6, duration: 0.5)]))
         } else {
             if !Motion.reduced { foe.run(.scale(to: 1.06, duration: 0.6)) }
             let d = SKSpriteNode(color: .black, size: size)
