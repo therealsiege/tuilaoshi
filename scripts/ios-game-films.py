@@ -20,8 +20,10 @@ def fail(why):
 
 
 # The way in, as the film shows it. Behind the film Monkey is put where its last
-# picture has him: in the great hall, turned to you, arms open.
-FILM_IN = '''const filmIn=K0=>{const X=CAVE,y=K0[1];return through(2,{end:FILM3,F0:LEAP.F,t:.9,lead:.25,out:3.2,arc:[.7,2.0,0],la:.7,OUT:[[X+.35,y+1.28,K0[2]+4.9],[X+.26,y+1.51,K0[2]]],stage(){
+# picture has him: in the great hall, turned to you, arms open. The camera stays
+# on him for the question that follows (let go, it ends up behind the scribe), and
+# on a wide screen it looks down a little, so the words don't cover him.
+FILM_IN = '''const filmIn=K0=>{const X=CAVE,y=K0[1];return through(2,{end:FILM3,F0:LEAP.F,t:.9,next(){tall||shot([X+.35,y+1.28,K0[2]+4.9],[X+.26,y+.45,K0[2]],{t:1.6,ease:1.6,f:cam.fov})},OUT:[[X+.35,y+1.28,K0[2]+4.9],[X+.26,y+1.51,K0[2]]],stage(){
   toCave();rest(king);king.mv=null;pet.arc=null;pet.pose='idle';pet.pv=1;pet.p.set(...K0);pet.h=0;pet.stay=true;pet.open=1;me.p.set(X-.5,floorAt(X-.5,2.9,3,.1)[0],2.9);me.h=Math.PI;me.busy='look';view.d=5}})};
 '''
 
@@ -38,9 +40,11 @@ EDITS = [
     ('await wayIn(K0);', 'if(!await filmIn(K0))await wayIn(K0);'),
 ]
 
-games = [f for f in folder.glob('s/game.*.js') if 'const FILM3=' in f.read_text(encoding='utf8')]
+# Later chapters' game files can carry chapter 1's code too: only the one its page loads counts.
+page = (folder / 'c1.html').read_text(encoding='utf8')
+games = [f for f in folder.glob('s/game.*.js') if f.name in page and 'const FILM3=' in f.read_text(encoding='utf8')]
 if len(games) != 1:
-    fail(f'{len(games)} chapters in {folder} have the waterfall film, not one')
+    fail(f"{len(games)} of the game files {folder}/c1.html loads have the waterfall film, not one")
 text = games[0].read_text(encoding='utf8')
 if MARK in text:
     print('ios-game-films: the films are in already')
