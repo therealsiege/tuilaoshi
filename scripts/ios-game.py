@@ -129,6 +129,7 @@ def main():
     subprocess.run([sys.executable, Path(__file__).with_name('ios-game-sound.py'), out], check=True)
     if os.environ.get('ART'):
         subprocess.run([sys.executable, Path(__file__).with_name('ios-game-elder.py'), os.environ['ART'], out], check=True)
+    subprocess.run([sys.executable, Path(__file__).with_name('ios-game-films.py'), out], check=True)
 
     addons = three(out)
     (out / MARK).write_text(json.dumps({'chapters': len(pages), 'three': THREE}) + '\n')
