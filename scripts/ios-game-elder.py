@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Puts the older Monkey King in the built 3D game: young and in leaves from
-chapter 1, and the warrior in armour from the moment in chapter 5 when he puts
-on the red clothes. His painted face, his eyes, his hair and his tail all move.
+"""Puts the older Monkey King in the built 3D game from chapter 5: thin and in
+leaves after his years under the mountain, and the warrior in armour from the
+moment he puts on the red clothes. His painted face, his eyes, his hair and his
+tail all move. In chapters 1 to 4 he stays the small young Monkey he was, with a
+gold crown in heaven (chapter 3) in place of the official's hat.
 
   scripts/ios-game-elder.py ART [FOLDER]     FOLDER is ios/chapter by default
 
@@ -77,18 +79,20 @@ if 'elder.js' in text(page(8)):
     print('ios-game-elder: already there')
     sys.exit()
 
-# ===== His files: the young body in chapters 1 to 5, the warrior's in 5 to 8
+# ===== His files: the body in leaves in chapter 5, the warrior's in 5 to 8.
+# Chapter 3 wants only the crown, which elder.js makes
 FILES = ('.js', '.jpg', '-faces.jpg', '-faces-a.jpg', '-iris.png', '-white.jpg')
 for who in ('young', 'warrior'):
     for x in FILES:
         if not (art / f'elder-{who}{x}').is_file():
             fail(f'no elder-{who}{x} in {art}')
         copies[folder / 's' / f'elder-{who}{x}'] = art / f'elder-{who}{x}'
-for n in range(1, 9):
-    add(n, ['elder.js', *(f'elder-{who}{x}' for who, here_ in (('young', n < 6), ('warrior', n > 4)) if here_ for x in FILES)])
+add(3, ['elder.js'])
+for n in range(5, 9):
+    add(n, ['elder.js', *(f'elder-{who}{x}' for who in ('young', 'warrior') if who == 'warrior' or n == 5 for x in FILES)])
 
 # ===== The cast: he is made where the last close-up Monkey was. That one stays
-# in chapters 1 and 2, whose little monkeys are made from him.
+# in chapters 1 to 4 (chapters 4 and 5 share this file).
 LOAD = (
     "const EL=await import('./elder.js'),el8=async n=>{const m=await import('./elder-'+n+'.js'),pic=x=>ld.loadAsync('elder-'+n+x),"
     "[c,f,fa,iris,white]=await Promise.all(['.jpg','-faces.jpg','-faces-a.jpg','-iris.png','-white.jpg'].map(pic));"
@@ -97,14 +101,14 @@ LOAD = (
     "K.rm=EL;K.face={uFaces:{value:f},uFaceA:{value:fa},uFaceC:{value:V3(...EL.WHO[n].face)},...mouthAt(L),lips:L};smooth(K);return K};"
     "const[h8,g8]=await Promise.all(['young','warrior'].filter(n=>NAMES['elder-'+n+'.jpg']).map(el8));k[1].hero=h8;if(g8){h8.next=g8;g8.next=h8}"
 )
-for f in {named(n, 'people.js') for n in range(1, 9)}:
+for f in {named(n, 'people.js') for n in range(5, 9)}:
     t = text(f)
     start, end = 'k[1].rich=await RM.kit(', 'k[1].rich.face=k[1].face'
     if t.count(start) != 1 or end not in t[t.index(start):]:
         fail(f'{f.name}: no close-up Monkey; update this script')
     a = t.index(start)
     b = t.index(';', t.index(end, a)) + 1
-    ready[f] = t[:a] + 'if(CH.n<3){' + t[a:b] + '}' + LOAD + t[b:]
+    ready[f] = t[:a] + 'if(CH.n<5){' + t[a:b] + '}else{' + LOAD + '}' + t[b:]
     change(f, 'if(k.rich&&!far)k=k.rich;', 'if(!far)k=k.hero||k.rich||k;')
     # his own tail is longer and slimmer
     change(f, 'L=.66/N;', 'L=(o.k.rm?.girth?o.k.H.bones[0][2][1]*.0145:.66)/N;')
@@ -119,8 +123,10 @@ LIFT = (
     "const r8=(W8.face[0]*1.05-.62)*Math.min(1,(y8-.3)*5);l=[l[0],l[1]+r8,l[2]];p=[p[0],p[1]+r8*.85,p[2]]}}"
 )
 HOLD = 'const h=loc(c,hr,hu,hf);hand(king'  # the staff, held at the length of his arms
-games = {n: named(n, 'game.js') for n in range(1, 9)}
-for f in games.values():
+games = {n: named(n, 'game.js') for n in (3, 5, 6, 7, 8)}
+for n, f in games.items():
+    if n < 5:
+        continue
     change(f, SHOT, SHOT + LIFT)
     if HOLD in text(f):
         change(f, HOLD, 'const A8=king.k.W?.arm||1,h=loc(c,hr*A8,hu*A8,hf*A8);hand(king')
@@ -131,22 +137,16 @@ def press(x, y, kind, at, turn, r):
     return f'{kind}.uHold.value.set({x},{y});{kind}.uHat.value.compose({at},{turn},V3({r},{r},{r})).invert()'
 
 
-# ===== What he wears on his head. Chapters 1 and 3: the eggshell and the wreath
-FIT = 'const FIT={c:{y:-.088,z:-.012,r:-.26,s:.63},h:{y:-.125,z:-.01,r:-.15,s:.142,by:-.03,bz:.02,br:.5}};'
-for n in (1, 3):
-    t = text(games[n])
-    found = re.findall(r'const FIT=\{c:\{[^}]*\},h:\{[^}]*\}\};', t)
-    if len(found) != 1:
-        fail(f'{games[n].name}: no FIT; update this script')
-    change(games[n], found[0], FIT)
+# ===== What he wears on his head
 # chapter 3: no official's cap for him but a small gold crown, which flies off
 # when he gets angry. The officials of heaven keep their caps
 change(games[3], "HV.cap=wear(king,capGeo(.92,'#3a2a34'))", 'HV.cap=crowned(king)')
-change(games[3], "const hat=mesh(capGeo(.92,'#3a2a34'),P.mPlain,scene,1),", 'const hat=king.k.rm.crown(scene),')
-change(games[3], 'function hatStep(){', 'function crowned(a){const h=wear(a,new T.BufferGeometry());scene.remove(h.o);h.o=a.k.rm.crown(scene);return h}\nfunction hatStep(){')
+change(games[3], "const hat=mesh(capGeo(.92,'#3a2a34'),P.mPlain,scene,1),", 'const hat=EL.crown(scene);hat.scale.setScalar(1.3);const ')
+change(games[3], "import*as T from'three';", "import*as T from'three';import*as EL from'./elder.js';")
+change(games[3], 'function hatStep(){', 'function crowned(a){const h=wear(a,new T.BufferGeometry());scene.remove(h.o);h.o=EL.crown(scene);return h}\nfunction hatStep(){')
 UP = 'if(h.up)h.o.position.add(V3(0,h.up,0))'
-change(games[3], UP, UP + ';if(h.a==king&&king.k.rm){const o=h.o,R=king.k.rm.uWorn;o.position.add(V3(0,.088,.003).applyQuaternion(o.quaternion));king.k.rm.sway(o);'
-       + press(1, 0, 'R', 'V3(0,-.100,0).applyQuaternion(o.quaternion).add(o.position)', 'o.quaternion', '.15').replace('V3(.15,.15,.15)', 'V3(.165,.128,.165)') + '}')
+change(games[3], UP, UP + ';if(h.a==king){const o=h.o,R=EL.uWorn;o.position.add(V3(0,.128,.006).applyQuaternion(o.quaternion));o.scale.multiplyScalar(1.3);EL.sway(o);'
+       + press(1, 0, 'R', 'V3(0,-.142,0).applyQuaternion(o.quaternion).add(o.position)', 'o.quaternion', '.15').replace('V3(.15,.15,.15)', 'V3(.29,.172,.29)') + '}')
 # chapter 5: the village hat and the gold band. His own red scarf
 # is painted on, so the loose one stays away
 g = games[5]
