@@ -3,7 +3,8 @@
 leaves after his years under the mountain, and the warrior in armour from the
 moment he puts on the red clothes. His painted face, his eyes, his hair and his
 tail all move. In chapters 1 to 4 he stays the small young Monkey he was, with a
-gold crown in heaven (chapter 3) in place of the official's hat.
+gold crown in heaven (chapter 3) in place of the official's hat and softer wet
+fur.
 
   scripts/ios-game-elder.py ART [FOLDER]     FOLDER is ios/chapter by default
 
@@ -114,6 +115,12 @@ for f in {named(n, 'people.js') for n in range(5, 9)}:
     change(f, 'L=.66/N;', 'L=(o.k.rm?.girth?o.k.H.bones[0][2][1]*.0145:.66)/N;')
     change(f, 'L/.66*1.15', '1.15/N')
     change(f, 'RM.girth(u,a)', '(o.k.rm?.girth||RM.girth)(u,a)')
+
+# ===== The small young Monkey's wet fur (chapters 1 and 3) shone like metal: as
+# soft now as the older one's
+for n in (1, 3):
+    WET = 'a.wetU.value=ease(clamp(w*1.6,0,1));'
+    change(named(n, 'monkey.js'), WET, WET[:-1] + '*.4;')
 
 # ===== The cameras were set for a face .62 m up. Those that look at him look
 # as much higher as his face is now.
